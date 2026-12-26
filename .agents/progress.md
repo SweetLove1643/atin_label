@@ -10,7 +10,7 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | Đang làm (3/4 task) |
 | 2 | Autolabel nhanh, an toàn | Đang làm (1/5 task) |
-| 3 | Quản lý model trên web | Chưa |
+| 3 | Quản lý model trên web | Đang làm (1/3 task) |
 | 4 | Giao diện, thống kê | Chưa |
 | 5 | Editor, re-autolabel | Chưa |
 | 6 | Chuyển dữ liệu, phát hành | Chưa |
@@ -60,3 +60,11 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - **04:12 hết quota nhóm Claude trong agy.** P2-1 và P3-1 tự chuyển sang Gemini, giữ nguyên phần đang làm. Hai task này dùng hết 5 giờ và **50% quota tuần** của nhóm đó.
 - **04:20 Gemini còn 4%**, reset lúc 04:28. Bộ chạy tự chờ và chạy tiếp.
 - **04:30–04:40 máy thiếu RAM, cả 3 phiên agy bị dừng.** Docker chiếm 7,4 GB: build giao diện 2 GB, môi trường dev 1,1 GB, phần lớn còn lại là bộ nhớ đệm file. Xử lý: tắt môi trường dev khi không dùng (dữ liệu giữ nguyên), trả bộ nhớ đệm về Windows (RAM trống từ 1,9 lên 5,2 GB), mỗi lúc chỉ chạy một việc nặng. Không mất code: hai tiến trình agy còn sống được nối lại, phiên thứ ba chạy tiếp từ chỗ dở.
+- **P3-1 API quản lý model: xong.** Upload theo luồng, kiểm tra file trong tiến trình riêng, đăng ký, sửa, xoá vào thùng rác, giữ 3 phiên bản. 97 test đạt trong container.
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| Thêm model sẽ **luôn thất bại trên server** dù mọi test đạt | Giới hạn 2 GB tính trên bộ nhớ ảo; PyTorch bản CUDA cần 13 GB ảo, dù chỉ dùng 0,44 GB RAM (đo trên server) | Theo dõi RAM thật, vượt mức thì dừng tiến trình; thời gian chờ từ 30 lên 120 giây |
+| Tiến trình đọc file model lạ nhận được API key | Thừa hưởng biến môi trường | Bỏ mọi biến chứa KEY, TOKEN, SECRET, PASSWORD; có test |
+
+- **Thao tác trên server 04:50:** chạy một lệnh Python ngắn trong container `cvat_model_hub` để đo bộ nhớ, không dùng GPU. Tác dụng phụ: thư viện Ultralytics tự tạo file cài đặt `/root/.config/Ultralytics/settings.json` bên trong container đó. Không ảnh hưởng dịch vụ.
