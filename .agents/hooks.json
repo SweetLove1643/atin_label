@@ -1,0 +1,10 @@
+{
+  "scope-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "python ..\\dev\\agy\\guard.py", "timeout": 20 }]
+      }
+    ]
+  }
+}
