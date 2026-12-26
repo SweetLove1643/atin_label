@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 
 CVAT_ROOT_DIR = next(dir.parent for dir in Path(__file__).parents if dir.name == "tests")
 CVAT_DB_DIR = ASSETS_DIR / "cvat_db"
-CLICKHOUSE_INIT_SCRIPT = "/opt/cvat/components/analytics/clickhouse/init.py"
 PREFIX = "test"
 
 CONTAINER_NAME_FILES = ["docker-compose.tests.yml"]
@@ -32,7 +31,6 @@ DC_FILES = CONTAINER_NAME_FILES + [
     "tests/docker-compose.file_share.yml",
     "tests/docker-compose.moto.yml",
     "tests/docker-compose.pat_settings.yml",
-    "tests/docker-compose.webhook_receiver.yml",
 ]
 
 
@@ -42,8 +40,6 @@ class Container(str, Enum):
     WORKER_ANNOTATION = "cvat_worker_annotation"
     WORKER_IMPORT = "cvat_worker_import"
     WORKER_EXPORT = "cvat_worker_export"
-    WORKER_QUALITY_REPORTS = "cvat_worker_quality_reports"
-    WORKER_WEBHOOKS = "cvat_worker_webhooks"
     WORKER_UTILS = "cvat_worker_utils"
 
     def __str__(self):
@@ -144,10 +140,6 @@ def _kube_get_db_pod_name():
     return _kube_get_pod_name("app.kubernetes.io/name=postgresql")
 
 
-def _kube_get_clichouse_pod_name():
-    return _kube_get_pod_name("app.kubernetes.io/name=clickhouse")
-
-
 def _kube_get_redis_inmem_pod_name():
     return _kube_get_pod_name("app.kubernetes.io/name=redis")
 
@@ -196,15 +188,6 @@ def kube_exec_cvat_db(command):
     _run(["kubectl", "exec", pod_name, "--"] + command)
 
 
-def docker_exec_clickhouse_db(command):
-    _run(["docker", "exec", f"{PREFIX}_cvat_clickhouse_1"] + command)
-
-
-def kube_exec_clickhouse_db(command):
-    pod_name = _kube_get_clichouse_pod_name()
-    _run(["kubectl", "exec", pod_name, "--"] + command)
-
-
 def docker_exec_redis_inmem(command):
     return _run(["docker", "exec", f"{PREFIX}_cvat_redis_inmem_1"] + command)
 
@@ -235,26 +218,6 @@ def kube_restore_db():
             "/bin/sh",
             "-c",
             "PGPASSWORD=cvat_postgresql_postgres psql -U postgres -d postgres -v from=test_db -v to=cvat -f /tmp/restore.sql",
-        ]
-    )
-
-
-def docker_restore_clickhouse_db():
-    docker_exec_cvat(
-        [
-            "/bin/sh",
-            "-c",
-            f'python "{CLICKHOUSE_INIT_SCRIPT}" --clear',
-        ]
-    )
-
-
-def kube_restore_clickhouse_db():
-    kube_exec_cvat(
-        [
-            "/bin/sh",
-            "-c",
-            f'python "{CLICKHOUSE_INIT_SCRIPT}" --clear',
         ]
     )
 
@@ -409,7 +372,6 @@ def docker_compose(dc_files, cvat_root_dir):
         # use compatibility mode to have fixed names for containers (with underscores)
         # https://github.com/docker/compose#about-update-and-backward-compatibility
         "--compatibility",
-        f"--env-file={cvat_root_dir / 'tests/python/webhook_receiver/.env'}",
         *(f"--file={f}" for f in dc_files),
     ]
 
@@ -649,27 +611,6 @@ def restore_cvat_data_per_class(request):
         docker_restore_data_volumes()
     else:
         kube_restore_data_volumes()
-
-
-@pytest.fixture(scope="function")
-def restore_clickhouse_db_per_function(request):
-    # Note that autouse fixtures are executed first within their scope, so be aware of the order
-    # Pre-test DB setups (eg. with class-declared autouse setup() method) may be cleaned.
-    # https://docs.pytest.org/en/stable/reference/fixtures.html#autouse-fixtures-are-executed-first-within-their-scope
-    platform = request.config.getoption("--platform")
-    if platform == "local":
-        docker_restore_clickhouse_db()
-    else:
-        kube_restore_clickhouse_db()
-
-
-@pytest.fixture(scope="class")
-def restore_clickhouse_db_per_class(request):
-    platform = request.config.getoption("--platform")
-    if platform == "local":
-        docker_restore_clickhouse_db()
-    else:
-        kube_restore_clickhouse_db()
 
 
 @pytest.fixture(scope="function")

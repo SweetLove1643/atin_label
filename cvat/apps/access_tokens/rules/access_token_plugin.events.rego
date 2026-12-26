@@ -6,10 +6,8 @@ package access_token_plugin.events
 
 import rego.v1
 
-import data.utils
-
 # input: {
-#     "scope": <"send:events","dump:events","download:exported_file"> or null,
+#     "scope": <"send:events"> or null,
 #     "auth": {
 #         "user": {
 #             "id": <num>,
@@ -29,14 +27,8 @@ import data.utils
 #             "read_only": <bool>,
 #         },
 #     }
-#     "resource": {
-#         "rq_job": { "owner": { "id": <num> } } or null,
-#     } or null,
+#     "resource": null,
 # }
 
 
 default allow := false
-
-allow if {
-    input.scope in {utils.DOWNLOAD_EXPORTED_FILE, utils.DUMP_EVENTS}
-}

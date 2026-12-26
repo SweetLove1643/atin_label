@@ -3,30 +3,23 @@
 # SPDX-License-Identifier: MIT
 
 import csv
-import hashlib
-import hmac
 import importlib.util
 import itertools
 import json
 import os
 import re
 import site
-import socket
 import subprocess
 import sys
 import types
-import urllib.error
-import urllib.request
 import zipfile
 from pathlib import Path
-from time import sleep
 from unittest.mock import MagicMock
 
 import platformdirs
 import pytest
 from cvat_sdk import Client, models
 from cvat_sdk.core.auth import AuthStore, ProfileEntry
-from cvat_sdk.core.downloading import Downloader
 from cvat_sdk.core.proxies.projects import Project
 from cvat_sdk.core.proxies.tasks import ResourceType, Task
 from cvat_sdk.core.proxies.types import Location
@@ -41,18 +34,6 @@ from shared.utils.config import (
 from shared.utils.helpers import generate_image_file, generate_video_file
 
 EXAMPLES_DIR = Path(__file__).parents[3] / "cvat-sdk" / "examples"
-
-
-def receiver_target_url() -> str:
-    """The in-docker webhook receiver's URL, as the CVAT server sees it —
-    the same service the rest_api webhook tests deliver to.
-    """
-    env = {}
-    receiver_env = Path(__file__).parents[1] / "webhook_receiver" / ".env"
-    for line in receiver_env.read_text().splitlines():
-        name, _, value = line.strip().partition("=")
-        env[name] = value
-    return f"http://{env['SERVER_HOST']}:{env['SERVER_PORT']}/{env['PAYLOAD_ENDPOINT']}"
 
 
 # The bucket content summary printed by cloud_storage_register.py.
@@ -1710,57 +1691,6 @@ class TestExamples:
         )
         assert "Label 'bogus' not found in task" in result.stderr
 
-    def test_task_inspect_and_export(self):
-        task = self.make_task()
-        result = self.run_recipe(
-            "task_inspect_and_export.py",
-            args=["--task-id", str(task.id)],
-            with_cleanup=False,
-        )
-        assert "labels: ['object']" in result.stdout
-        local = self.tmp_path / f"task_{task.id}_dataset.zip"
-        assert local.exists() and local.stat().st_size > 0
-        events = self.tmp_path / f"task_{task.id}_events.csv"
-        assert events.exists() and events.stat().st_size > 0
-        assert "0 people currently assigned, 0 reworks" in result.stdout
-
-    # The wait for ClickHouse below plus a full recipe run needs more than the
-    # class-wide budget.
-    @pytest.mark.timeout(150)
-    def test_task_inspect_and_export_reports_assignment_and_rework(self):
-        task = self.make_task()
-        job = task.get_jobs()[0]
-        me = self.client.users.retrieve_current_user()
-        job.update(models.PatchedJobWriteRequest(assignee=me.id))
-        job.update(models.PatchedJobWriteRequest(state="rejected"))
-
-        # Events reach ClickHouse asynchronously. Retrying the whole recipe would
-        # pay for an interpreter start and a dataset export on every miss, so wait
-        # here on the cheap half only - the event log export - and reuse the
-        # recipe's own counter, so the wait and the recipe agree by construction.
-        # The recipe then runs once, on data already known to be there.
-        recipe = load_recipe("task_inspect_and_export.py")
-        probe_path = self.tmp_path / "events_probe.csv"
-        for _ in range(20):
-            probe_path.unlink(missing_ok=True)
-            Downloader(self.client).prepare_and_download_file_from_endpoint(
-                self.client.api_client.events_api.create_export_endpoint,
-                probe_path,
-                query_params={"task_id": task.id},
-            )
-            if recipe.count_reworks(probe_path) == 1:
-                break
-            sleep(1)
-        else:
-            pytest.fail("The exported event log never reported the job's rework")
-
-        result = self.run_recipe(
-            "task_inspect_and_export.py",
-            args=["--task-id", str(task.id)],
-            with_cleanup=False,
-        )
-        assert "1 people currently assigned, 1 reworks" in result.stdout
-
     @pytest.mark.with_external_services
     def test_task_create_from_cloud(self):
         result = self.run_recipe(
@@ -2052,156 +1982,3 @@ class TestExamples:
         assert (str(task.id), "Stats recipe task", "object", "polygon", "1") in body
         assert (str(task.id), "Stats recipe task", "defect", "rectangle", "1") in body
         assert (str(task.id), "Stats recipe task", "defect", "tag", "1") in body
-
-    @pytest.mark.with_external_services
-    def test_register_webhook(self):
-        project = self.make_project()
-        result = self.run_recipe(
-            "register_webhook.py",
-            args=[
-                "--project-id",
-                str(project.id),
-                "--target-url",
-                receiver_target_url(),
-                "--secret",
-                "recipe-secret",
-            ],
-        )
-        assert "Created webhook" in result.stdout
-        assert "Ping delivery: HTTP 200" in result.stdout
-        assert "1 deliveries, by status: 200 x1" in result.stdout
-        assert "Deleted webhook" in result.stdout
-
-    @pytest.mark.with_external_services
-    def test_register_webhook_organization(self):
-        org = self.client.organizations.create(models.OrganizationWriteRequest(slug="recipeswhorg"))
-        try:
-            result = self.run_recipe(
-                "register_webhook.py",
-                args=[
-                    "--org",
-                    org.slug,
-                    "--target-url",
-                    receiver_target_url(),
-                    "--secret",
-                    "recipe-secret",
-                ],
-            )
-            assert f"Created webhook" in result.stdout
-            assert f"organization {org.slug!r}" in result.stdout
-            assert "Deleted webhook" in result.stdout
-        finally:
-            org.remove()
-
-    def test_register_webhook_requires_scope(self):
-        result = self.run_recipe(
-            "register_webhook.py",
-            args=["--target-url", "http://example.com/payload", "--secret", "s"],
-            with_cleanup=False,
-            expect_failure=True,
-        )
-        assert "one of the arguments --project-id --org is required" in result.stderr
-
-    def post_webhook_event(
-        self, port: int, payload: dict, secret: str | None = "recipe-secret"
-    ) -> int:
-        """POST a payload to the monitor recipe's receiver the way the CVAT server
-        would: JSON body signed with HMAC-SHA256 in X-Signature-256. Pass
-        secret=None to send an unsigned (forged) delivery.
-        """
-        body = json.dumps(payload).encode()
-        if secret is not None:
-            signature = (
-                "sha256=" + hmac.new(secret.encode(), body, digestmod=hashlib.sha256).hexdigest()
-            )
-        else:
-            signature = "sha256=" + "0" * 64
-        request = urllib.request.Request(
-            f"http://localhost:{port}/payload",
-            data=body,
-            headers={"Content-Type": "application/json", "X-Signature-256": signature},
-        )
-        try:
-            with urllib.request.urlopen(request) as response:
-                return response.status
-        except urllib.error.HTTPError as error:
-            return error.code
-
-    def test_webhook_resource_monitoring(self):
-        project = self.make_project()
-        with socket.socket() as probe:
-            probe.bind(("", 0))
-            port = probe.getsockname()[1]
-
-        process = subprocess.Popen(
-            [
-                sys.executable,
-                str(EXAMPLES_DIR / "webhook_resource_monitoring.py"),
-                "--host",
-                BASE_URL,
-                "--token",
-                self.token,
-                "--project-id",
-                str(project.id),
-                "--public-url",
-                f"http://host.docker.internal:{port}/payload",
-                "--port",
-                str(port),
-                "--secret",
-                "recipe-secret",
-                "--max-events",
-                "2",
-                "--cleanup",
-            ],
-            cwd=self.tmp_path,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        try:
-            for _ in range(200):
-                if process.poll() is not None:
-                    break
-                try:
-                    with socket.create_connection(("localhost", port), timeout=0.1):
-                        break
-                except OSError:
-                    sleep(0.1)
-            else:
-                pytest.fail("The recipe's receiver never started listening")
-
-            assert self.post_webhook_event(port, {"event": "ping"}, secret=None) == 403
-            assert (
-                self.post_webhook_event(
-                    port,
-                    {
-                        "event": "create:task",
-                        "task": {"id": 1, "name": "Monitored"},
-                        "sender": {"username": "worker"},
-                    },
-                )
-                == 200
-            )
-            assert (
-                self.post_webhook_event(
-                    port,
-                    {
-                        "event": "create:task",
-                        "task": {"id": 2, "name": "Also monitored"},
-                        "sender": {"username": "worker"},
-                    },
-                )
-                == 200
-            )
-            stdout, stderr = process.communicate(timeout=60)
-        finally:
-            process.kill()
-
-        assert process.returncode == 0, f"stdout:\n{stdout}\nstderr:\n{stderr}"
-        assert "new task 1: 'Monitored'" in stdout
-        assert "new task 2: 'Also monitored'" in stdout
-        assert "Received 2 events: create:task x2" in stdout
-        assert "Rejected 1 deliveries with a bad signature" in stdout
-        assert "Deleted webhook" in stdout
-        hooks, _ = self.client.api_client.webhooks_api.list(project_id=project.id)
-        assert not hooks.results

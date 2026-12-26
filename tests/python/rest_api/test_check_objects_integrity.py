@@ -23,14 +23,7 @@ class TestGetResources:
     def test_check_objects_integrity(self, path: Path):
         with open(path) as f:
             endpoint = path.stem
-            if endpoint in [
-                "quality_settings",
-                "quality_reports",
-                "quality_conflicts",
-                "consensus_settings",
-            ]:
-                endpoint = "/".join(endpoint.split("_"))
-            elif endpoint == "access_tokens":
+            if endpoint == "access_tokens":
                 endpoint = "auth/access_tokens"
 
             if endpoint == "annotations":
@@ -61,26 +54,8 @@ class TestGetResources:
                         == {}
                     )
             else:
-                request_params = {}
-                if endpoint == "quality/reports":
-                    request_params["include_legacy"] = "true"
-
-                resp_results = config.get_paginated_collection("admin1", endpoint, **request_params)
+                resp_results = config.get_paginated_collection("admin1", endpoint)
                 json_objs = json.load(f)
-
-                if endpoint == "quality/settings":
-                    for collection in (json_objs["results"], resp_results):
-                        for settings in collection:
-                            settings.pop("updated_date", None)
-                            for requirement in settings.get("requirements", []):
-                                requirement.pop("created_date", None)
-                                requirement.pop("updated_date", None)
-                elif endpoint == "webhooks":
-                    # Queued deliveries can finish after the database has been restored.
-                    for collection in (json_objs["results"], resp_results):
-                        for webhook in collection:
-                            webhook.pop("last_status", None)
-                            webhook.pop("last_delivery_date", None)
 
                 assert (
                     DeepDiff(

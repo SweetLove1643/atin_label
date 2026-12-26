@@ -27,7 +27,6 @@ cachetools==5.5.2
     # via google-auth
 certifi==2026.10.19
     # via
-    #   clickhouse-connect
     #   kubernetes
     #   requests
 cffi==2.0.0
@@ -38,8 +37,6 @@ click==8.4.2
     # via
     #   nltk
     #   rq
-clickhouse-connect==1.3.0
-    # via -r cvat/requirements/base.in
 contourpy==1.2.1
     # via matplotlib
 crontab==1.0.4
@@ -174,8 +171,6 @@ lxml==6.1.3
     #   datumaro
     #   python3-saml
     #   xmlsec
-lz4==4.4.4
-    # via clickhouse-connect
 matplotlib==3.8.4
     # via datumaro
 mmh3==5.1.0
@@ -347,7 +342,6 @@ uritemplate==4.2.0
 urllib3==2.8.0
     # via
     #   botocore
-    #   clickhouse-connect
     #   kubernetes
     #   requests
 websocket-client==1.9.2
@@ -358,5 +352,3 @@ xmlsec==1.3.17
     # via
     #   -r cvat/requirements/base.in
     #   python3-saml
-zstandard==0.23.0
-    # via clickhouse-connect

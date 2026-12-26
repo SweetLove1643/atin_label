@@ -215,38 +215,8 @@ def comments():
 
 
 @pytest.fixture(scope="session")
-def webhooks():
-    with open(ASSETS_DIR / "webhooks.json") as f:
-        return Container(json.load(f)["results"])
-
-
-@pytest.fixture(scope="session")
 def labels():
     with open(ASSETS_DIR / "labels.json") as f:
-        return Container(json.load(f)["results"])
-
-
-@pytest.fixture(scope="session")
-def quality_reports():
-    with open(ASSETS_DIR / "quality_reports.json") as f:
-        return Container(json.load(f)["results"])
-
-
-@pytest.fixture(scope="session")
-def quality_conflicts():
-    with open(ASSETS_DIR / "quality_conflicts.json") as f:
-        return Container(json.load(f)["results"])
-
-
-@pytest.fixture(scope="session")
-def quality_settings():
-    with open(ASSETS_DIR / "quality_settings.json") as f:
-        return Container(json.load(f)["results"])
-
-
-@pytest.fixture(scope="session")
-def consensus_settings():
-    with open(ASSETS_DIR / "consensus_settings.json") as f:
         return Container(json.load(f)["results"])
 
 

@@ -29,20 +29,11 @@ urlpatterns = [
     path("django-rq/", include("django_rq.urls")),
 ]
 
-if apps.is_installed("cvat.apps.log_viewer"):
-    urlpatterns.append(path("", include("cvat.apps.log_viewer.urls")))
-
 if apps.is_installed("cvat.apps.events"):
     urlpatterns.append(path("api/", include("cvat.apps.events.urls")))
 
 if apps.is_installed("cvat.apps.lambda_manager"):
     urlpatterns.append(path("", include("cvat.apps.lambda_manager.urls")))
-
-if apps.is_installed("cvat.apps.webhooks"):
-    urlpatterns.append(path("api/", include("cvat.apps.webhooks.urls")))
-
-if apps.is_installed("cvat.apps.quality_control"):
-    urlpatterns.append(path("api/", include("cvat.apps.quality_control.urls")))
 
 if apps.is_installed("silk"):
     urlpatterns.append(path("profiler/", include("silk.urls")))
@@ -50,11 +41,5 @@ if apps.is_installed("silk"):
 if apps.is_installed("health_check"):
     urlpatterns.append(path("api/server/health/", include("health_check.urls")))
 
-if apps.is_installed("cvat.apps.consensus"):
-    urlpatterns.append(path("api/", include("cvat.apps.consensus.urls")))
-
 if apps.is_installed("cvat.apps.access_tokens"):
     urlpatterns.append(path("api/", include("cvat.apps.access_tokens.urls")))
-
-if apps.is_installed("cvat.apps.growth"):
-    urlpatterns.append(path("api/", include("cvat.apps.growth.urls")))
