@@ -130,12 +130,18 @@ def main():
             save(conversation=data["conversation_id"])
         say(f"exit {code}, status {data.get('status')}, {(time.time() - started) / 60:.1f} min")
 
-        if code == 0 and data.get("status") == "SUCCESS":
+        # A tool that agy refuses in headless mode ends the run with "SUCCESS" and an empty response.
+        denied = [d.get("display_name") for d in data.get("denied_actions") or []]
+        if code == 0 and data.get("status") == "SUCCESS" and (data.get("response") or "").strip():
+            if denied:
+                say(f"note: agy refused {denied}")
             save(status="needs-review")
             print(data.get("response", "")[-5000:])
             return 0
 
         prompt = f"You were interrupted. Check `git status` and `git diff`, then finish {task_file}. {RULES}"
+        if denied:
+            prompt += f" A tool call was refused ({denied}); do not repeat it, find another way or skip it."
         if quota().get(group, (0, 0))[0] < MIN_FRACTION:
             save(status="quota")
             continue

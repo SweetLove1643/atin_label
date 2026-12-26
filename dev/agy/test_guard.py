@@ -38,3 +38,8 @@ def test_write(path, expected):
 
 def test_read_outside():
     assert decide("view_file", AbsolutePath="C:\\Users\\someone\\.ssh\\config") == "deny"
+
+
+def test_read_git_dir():
+    assert decide("read_file", Path=f"{R}\\.git") == "deny"
+    assert decide("read_file", Path=f"{R}\\.gitignore") == "allow"

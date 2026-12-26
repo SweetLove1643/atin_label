@@ -93,6 +93,9 @@ def check(data):
         relative = path.relative_to(ROOT).as_posix()
         if path.name == ".env":
             return "deny", "no access to .env"
+        # agy's own permission layer refuses this and ends the headless run, so refuse it here first.
+        if relative == ".git" or relative.startswith(".git/"):
+            return "deny", "use git commands instead of reading .git; continue without it"
         if not readonly and any(relative == p or relative.startswith(p + "/") for p in PROTECTED):
             return "deny", f"protected path: {relative}"
     return "allow", ""
