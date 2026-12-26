@@ -11,6 +11,7 @@
 | :-- | :-- | :-- |
 | Vai trò | Giữ nguyên | App mới của team |
 | Địa chỉ | `192.168.1.183:8080` | `192.168.1.183:8088` |
+| Thư mục trên server | `/mnt/atin/cvat` | `/mnt/atin/atinlabel` |
 | Database, file, tài khoản | Của CVAT | **Riêng hoàn toàn** |
 | Autolabel | Nuclio + model-hub cũ | Engine AI riêng, không có Nuclio |
 
@@ -43,7 +44,7 @@ Không đặt hạn 24h. Mỗi phase chỉ đóng khi đạt nghiệm thu.
 | 6 | [08-chuyen-du-lieu-va-phat-hanh.md](08-chuyen-du-lieu-va-phat-hanh.md) | Import từ CVAT, chạy trên server | **Team dùng thử** |
 | 7 | [07-ai-nang-cao.md](07-ai-nang-cao.md) | SAM 2, tìm bằng chữ, chạy hàng loạt | |
 
-Phase 6 làm trước Phase 7 để team dùng sớm. Bằng chứng cho các vấn đề cần sửa: [00-review.md](00-review.md).
+Làm đủ cả 8 phase; Phase 6 trước Phase 7 để team dùng sớm. Bằng chứng cho các vấn đề cần sửa: [00-review.md](00-review.md).
 
 ## 4. Quyết định cần bạn xác nhận
 

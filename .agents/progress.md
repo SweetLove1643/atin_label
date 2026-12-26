@@ -14,6 +14,7 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | 4 | Giao diện, thống kê | Chưa |
 | 5 | Editor, re-autolabel | Chưa |
 | 6 | Chuyển dữ liệu, phát hành | Chưa |
+| 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
 
 ## 2026-12-27: Phase 0
 
@@ -38,3 +39,4 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 **Lưu ý**
 - Docker trên máy này có sẵn 7 volume `cvat_*` từ trước. Không đụng tới.
 - Kiểm tra model-hub trước khi sửa: 64 đạt, 2 lỗi, 1 bỏ qua.
+- **P0-5 model-hub: xong.** agy làm 8,3 phút, đạt QC ngay vòng đầu. Preload model lạ chỉ cảnh báo một dòng, `/health` thành công không còn ghi log, test không phụ thuộc registry thật nữa. Claude chạy lại toàn bộ test: không còn lỗi.

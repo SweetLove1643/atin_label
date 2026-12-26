@@ -132,7 +132,7 @@ def main():
 
         if code == 0 and data.get("status") == "SUCCESS":
             save(status="needs-review")
-            print(data.get("response", ""))
+            print(data.get("response", "")[-5000:])
             return 0
 
         prompt = f"You were interrupted. Check `git status` and `git diff`, then finish {task_file}. {RULES}"

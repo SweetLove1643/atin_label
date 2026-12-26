@@ -23,7 +23,7 @@ Bảng này dựa trên `engine/backup.py`; phải kiểm chứng bằng backup 
 App cần image Docker riêng, nên có bước build, nhưng gói trong một lệnh:
 
 ```bash
-git clone <repo> ~/atin-label && cd ~/atin-label
+cd /mnt/atin/atinlabel
 ./deploy.sh            # lần đầu và mỗi lần cập nhật
 ```
 

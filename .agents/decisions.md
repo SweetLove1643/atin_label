@@ -10,10 +10,10 @@ Do Claude ghi. "Bạn" = chủ sản phẩm quyết. "Claude" = Claude tự quy�
 | 4 | 2026-12-27 | agy chỉ làm trong thư mục này | Bạn | |
 | 5 | 2026-12-27 | Orchestrator Neon + Hydrogen là mặc định; hết quota thì đổi model, dùng hết mọi quota | Bạn | |
 | 6 | 2026-12-27 | Được SSH `server183` để đo; không làm gì nguy hiểm khi chưa được phép | Bạn | |
-| 7 | 2026-12-27 | Làm liền tới hết Phase 6 rồi mới báo, không dừng ở M1–M3 | Bạn | |
+| 7 | 2026-12-27 | Làm liền **tất cả các phase, 0 đến 7**, rồi mới báo; không dừng ở M1–M3 | Bạn | |
 | 8 | 2026-12-27 | Dựa trên source CVAT, không viết lại từ đầu | Claude | Canvas, export, lưu nhãn đã chạy tốt |
 | 9 | 2026-12-27 | Khi hết quota Gemini, dùng Claude Opus 5.5 (High) trong agy | Claude | Model mạnh nhất của nhóm quota thứ hai |
 | 10 | 2026-12-27 | Chặn quyền của agy bằng hook, không bật `--dangerously-skip-permissions` | Claude | Từ chối được từng thao tác, có nhật ký ở `dev/agy/state/guard.log`. Đây là rào chống nhầm, không phải sandbox: không soi được bên trong script Python |
 | 11 | 2026-12-27 | Mỗi lúc chỉ một task agy ghi code; chỉ Claude commit | Claude | Diff rõ ràng, dễ quay lui |
-| 12 | 2026-12-27 | "6 phase" hiểu là Phase 0 đến Phase 6; Phase 7 (SAM 2, tìm bằng chữ) để sau | Claude | Đúng thứ tự trong plan: Phase 6 xong là team dùng thử được |
-| 13 | 2026-12-27 | Phase 6 chuẩn bị và thử đủ ở máy dev; **cài lên server thì hỏi bạn trước** | Claude | Cài app là thay đổi server dùng chung, theo quyết định 6 |
+| 12 | 2026-12-27 | Được cài app lên server ở `/mnt/atin/atinlabel`, với điều kiện không ảnh hưởng phần khác trên máy | Bạn | Thay cho cách hiểu ban đầu của Claude là phải hỏi lại trước khi cài |
+| 13 | 2026-12-27 | Trên server: chỉ ghi trong `/mnt/atin/atinlabel`, chỉ thao tác container/mạng/image tên `atinlabel*`, đặt giới hạn RAM/CPU, giới hạn VRAM, không prune, không khởi động lại Docker, chụp trạng thái dịch vụ khác trước và sau để đối chiếu | Claude | Cụ thể hoá điều kiện của quyết định 12 |
