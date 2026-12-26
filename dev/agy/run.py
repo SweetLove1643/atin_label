@@ -72,12 +72,13 @@ def quota():
     return result
 
 
-def pick_model():
+def pick_model(prefer=None):
     """Return a model with quota left, waiting for the nearest reset when there is none."""
+    models = sorted(MODELS, key=lambda item: item[0] != prefer)
     while True:
         left = quota()
         say("quota " + ", ".join(f"{k} {v[0]:.0%}" for k, v in left.items()))
-        for prefix, model in MODELS:
+        for prefix, model in models:
             if left.get(prefix, (0, 0))[0] >= MIN_FRACTION:
                 return prefix, model
         wait = min(v[1] for v in left.values()) + 120
@@ -93,6 +94,7 @@ def main():
     parser.add_argument("task")
     parser.add_argument("--feedback", help="file with review feedback, relative to the repository")
     parser.add_argument("--fresh", action="store_true", help="ignore the saved conversation")
+    parser.add_argument("--group", choices=[m[0] for m in MODELS], help="quota group to use first")
     opts = parser.parse_args()
 
     if os.name == "nt":  # keep the machine awake while this process lives
@@ -116,7 +118,7 @@ def main():
 
     failures = 0
     while True:
-        group, model = pick_model()
+        group, model = pick_model(opts.group or state.get("group"))
         args = ["-p", prompt, "--output-format", "json", "--mode", "auto"]
         if model:
             args += ["--model", model]
