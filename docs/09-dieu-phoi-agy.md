@@ -17,7 +17,7 @@ Sau 3 vòng vẫn lỗi: Claude tìm nguyên nhân, chia nhỏ task hoặc tự 
 2. **Chạy:** gọi `agy` với đề bài; lưu `conversation_id`, log và trạng thái vào `dev/agy/state/`.
 3. **Hết quota giữa chừng:** giữ nguyên code dở, chờ tới `reset_time` cộng 2 phút, đọc lại quota, rồi tiếp tục **đúng phiên cũ**: "kiểm tra `git diff`, làm nốt phần còn lại". Hết quota tuần cũng xử lý như vậy, và báo bạn vì phải chờ lâu.
 4. **Lỗi khác** (mạng, đăng nhập): thử lại 2 lần rồi dừng và báo, không nhầm với hết quota.
-5. **Mỗi lúc chỉ một task ghi code**, tránh xung đột.
+5. **Nhiều phiên song song**, mỗi task một git worktree trong `dev/agy/worktrees/` (`dev/agy/start.sh`). Chỉ chạy cùng lúc các task không sửa cùng file; Claude merge từng nhánh sau khi QC.
 
 Cách `agy` báo hết quota giữa chừng **chưa được quan sát thực tế**; bộ chạy sẽ đối chiếu với `agy usage` thay vì chỉ dựa vào thông báo lỗi.
 

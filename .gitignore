@@ -93,3 +93,4 @@ dist/
 /model-hub/logs/
 /model-hub/outputs/
 /model-hub/registry/models.json
+/dev/agy/worktrees/
