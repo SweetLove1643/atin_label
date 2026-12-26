@@ -177,6 +177,13 @@ def test_remove_model_delete_weights_yes_and_keep_registry(tmp_path: Path, monke
 
 
 def test_run_remove_model_by_absolute_path_from_outside_cwd(tmp_path: Path):
+    reg_file, _models_dir, _nuclio_root, _weights, _bundle_dir = _setup_sample_model(
+        tmp_path,
+        name="model_yolo26_person_detection",
+    )
+    outside_cwd = tmp_path / "outside"
+    outside_cwd.mkdir()
+
     script_path = remove_model_script._HUB_ROOT / "scripts" / "remove_model.py"
     proc = subprocess.run(
         [
@@ -184,15 +191,19 @@ def test_run_remove_model_by_absolute_path_from_outside_cwd(tmp_path: Path):
             str(script_path),
             "--model",
             "model_yolo26_person_detection",
+            "--registry-file",
+            str(reg_file),
             "--dry-run",
         ],
-        cwd=str(tmp_path),
+        cwd=str(outside_cwd),
         capture_output=True,
         text=True,
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
     assert "model_yolo26_person_detection" in proc.stdout
+    assert "[DRY-RUN]" in proc.stdout
+    assert len(list_models(registry_file=reg_file)) == 1
 
 
 def test_safe_input_recovers_from_broken_utf8_surrogates(monkeypatch):

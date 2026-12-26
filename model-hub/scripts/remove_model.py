@@ -234,7 +234,10 @@ def run_remove_model(
         )
 
     model_name = str(args.model).strip()
-    reg_target = Path(registry_file) if registry_file is not None else REGISTRY_FILE
+    resolved_registry = (
+        registry_file if registry_file is not None else getattr(args, "registry_file", None)
+    )
+    reg_target = Path(resolved_registry) if resolved_registry is not None else REGISTRY_FILE
     models_target = Path(models_dir) if models_dir is not None else MODELS_DIR
     bundle_root = Path(nuclio_root) if nuclio_root is not None else DEFAULT_NUCLIO_ROOT
 
@@ -347,6 +350,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Nuclio namespace (default auto: tries 'nuclio' then 'cvat')",
     )
     parser.add_argument("--nuctl", default=None, help="Path to nuctl binary")
+    parser.add_argument(
+        "--registry-file",
+        default=None,
+        help="Path to registry JSON file (default: registry/models.json)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Preview actions without deleting anything")
     parser.add_argument("-i", "--interactive", action="store_true", help="Interactive deletion wizard")
     return parser
@@ -358,8 +366,8 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.interactive:
-            args = _prompt_interactive(args)
-        run_remove_model(args)
+            args = _prompt_interactive(args, registry_file=args.registry_file)
+        run_remove_model(args, registry_file=args.registry_file)
     except (KeyboardInterrupt, EOFError):
         print("\nDa huy thao tac.")
         raise SystemExit(130)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -14,6 +15,46 @@ DEFAULT_LOG_DIR = ROOT / "logs"
 
 _LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
 _DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+_ACCESS_LOG_RE = re.compile(
+    r'"(?P<method>[A-Z]+)\s+(?P<path>\S+)\s+HTTP/[^"]+"\s+(?P<status>\d{3})\b'
+)
+
+
+def should_log_http_request(method: str, path: str, status_code: int) -> bool:
+    """Return False for successful GET /health requests; True for failed ones and all other requests."""
+    clean_path = path.split("?", 1)[0]
+    if method.upper() == "GET" and clean_path == "/health" and 200 <= int(status_code) < 300:
+        return False
+    return True
+
+
+class HealthCheckAccessFilter(logging.Filter):
+    """Suppress uvicorn.access log records for successful GET /health requests."""
+
+    _model_hub_managed = True
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 5:
+            method, path, status = args[1], args[2], args[4]
+            if isinstance(method, str) and isinstance(path, str):
+                try:
+                    return should_log_http_request(method, path, int(status))
+                except (TypeError, ValueError):
+                    pass
+
+        try:
+            message = record.getMessage()
+        except Exception:
+            return True
+        match = _ACCESS_LOG_RE.search(message)
+        if match:
+            return should_log_http_request(
+                match.group("method"),
+                match.group("path"),
+                int(match.group("status")),
+            )
+        return True
 
 
 def setup_logging(
@@ -89,6 +130,12 @@ def setup_logging(
         uv_logger.handlers.clear()
         uv_logger.propagate = True
         uv_logger.setLevel(numeric_level)
+
+    access_logger = logging.getLogger("uvicorn.access")
+    for existing_filter in list(access_logger.filters):
+        if getattr(existing_filter, "_model_hub_managed", False):
+            access_logger.removeFilter(existing_filter)
+    access_logger.addFilter(HealthCheckAccessFilter())
 
     return result
 

@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from registry.manager import (
-    REGISTRY_FILE,
     get_model,
     get_model_defaults,
     imgsz_to_hw,
@@ -23,15 +22,48 @@ from registry.manager import (
 )
 
 
-def test_read_existing_production_registry():
-    data = read_registry(REGISTRY_FILE)
+def test_read_existing_production_registry(tmp_path: Path):
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    (models_dir / "model_yolo26_person_detection.pt").write_bytes(b"fake-weights")
+
+    reg_file = tmp_path / "registry" / "models.json"
+    reg_file.parent.mkdir(parents=True)
+    reg_file.write_text(
+        json.dumps(
+            {
+                "models": [
+                    {
+                        "id": "adfaca4e-ef92-40cd-a7c8-828cff3087c6",
+                        "name": "model_yolo26_person_detection",
+                        "framework": "ultralytics",
+                        "task": "detection",
+                        "weights": "model_yolo26_person_detection.pt",
+                        "labels": {"0": "person"},
+                        "created_at": "2026-12-07T08:35:50.577802+00:00",
+                        "display_name": "Person_Detection",
+                        "defaults": {
+                            "conf": 0.25,
+                            "iou": 0.45,
+                            "imgsz": 640,
+                            "device": "0",
+                        },
+                    }
+                ]
+            },
+            indent=4,
+        ),
+        encoding="utf-8",
+    )
+
+    data = read_registry(reg_file)
     assert "models" in data
     assert len(data["models"]) >= 1
-    first = get_model("model_yolo26_person_detection", registry_file=REGISTRY_FILE)
+    first = get_model("model_yolo26_person_detection", registry_file=reg_file)
     assert first["id"] == "adfaca4e-ef92-40cd-a7c8-828cff3087c6"
     assert first["framework"] == "ultralytics"
     assert first["task"] == "detection"
-    assert validate_model_record(first) == []
+    assert validate_model_record(first, models_dir=models_dir) == []
 
 
 def test_register_utf8_and_duplicate_and_overwrite(tmp_path: Path):

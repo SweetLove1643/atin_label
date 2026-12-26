@@ -272,13 +272,44 @@ class PredictionService:
     def preload_models(self, model_names: list[str]) -> dict[str, str]:
         """Pre-load models into cache at startup without crashing on single-model errors."""
         status: dict[str, str] = {}
+        check_registry = (
+            self.registry_file is not None
+            or self.cache._engine_factory is InferenceEngine
+        )
+        registered_names: set[str] | None = None
+        if check_registry:
+            try:
+                registered_names = {
+                    str(m["name"])
+                    for m in list_models(registry_file=self.registry_file)
+                    if m.get("name")
+                }
+            except Exception as exc:
+                logger.exception("Failed to read model registry during preload")
+                for raw_name in model_names:
+                    name = raw_name.strip()
+                    if name and name not in status:
+                        status[name] = f"error: {exc}"
+                return status
+
         for raw_name in model_names:
             name = raw_name.strip()
-            if not name:
+            if not name or name in status:
+                continue
+            if registered_names is not None and name not in registered_names:
+                logger.warning("Preload skipped: model '%s' is not registered", name)
+                status[name] = "skipped: not registered"
                 continue
             try:
                 self.cache.acquire(name)
                 status[name] = "ok"
+            except KeyError as exc:
+                if registered_names is None or exc.args == (f"Model not found: {name}",):
+                    logger.warning("Preload skipped: model '%s' is not registered", name)
+                    status[name] = "skipped: not registered"
+                else:
+                    logger.exception("Failed to preload model '%s'", name)
+                    status[name] = f"error: {exc}"
             except Exception as exc:
                 logger.exception("Failed to preload model '%s'", name)
                 status[name] = f"error: {exc}"

@@ -10,7 +10,7 @@ from typing import Any
 
 from registry.manager import normalize_imgsz
 from service.config import DEFAULT_MAX_MODELS, get_env_int, get_env_optional_str, get_env_str
-from service.logging_config import DEFAULT_LOG_DIR, truncate_sensitive_value
+from service.logging_config import DEFAULT_LOG_DIR, should_log_http_request, truncate_sensitive_value
 from service.runtime import ModelCache, PredictionService
 
 logger = logging.getLogger(__name__)
@@ -48,6 +48,50 @@ else:
 
     class ReloadRequest(BaseModel):
         model: str | None = None
+
+
+async def _handle_request_logging(
+    request: Any,
+    call_next: Any,
+    *,
+    error_response_factory: Any,
+) -> Any:
+    """Log HTTP requests while suppressing successful GET /health checks."""
+    req_id = uuid.uuid4().hex[:8]
+    t0 = time.perf_counter()
+    client_host = request.client.host if request.client else "-"
+    try:
+        response = await call_next(request)
+    except Exception:
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        logger.exception(
+            "[%s] Unhandled error %s %s from=%s elapsed=%.1fms",
+            req_id,
+            request.method,
+            request.url.path,
+            client_host,
+            elapsed_ms,
+        )
+        return error_response_factory(
+            status_code=500,
+            content={"detail": "Internal Server Error", "request_id": req_id},
+            headers={"X-Request-ID": req_id},
+        )
+
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    response.headers["X-Request-ID"] = req_id
+    if should_log_http_request(request.method, request.url.path, response.status_code):
+        log_fn = logger.info if response.status_code < 400 else logger.warning
+        log_fn(
+            "[%s] %s %s -> %d (%.1fms, client=%s)",
+            req_id,
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+            client_host,
+        )
+    return response
 
 
 def create_app(
@@ -131,40 +175,11 @@ def create_app(
 
     @app.middleware("http")
     async def request_logging_middleware(request: Request, call_next: Any) -> Any:
-        req_id = uuid.uuid4().hex[:8]
-        t0 = time.perf_counter()
-        client_host = request.client.host if request.client else "-"
-        try:
-            response = await call_next(request)
-        except Exception:
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            logger.exception(
-                "[%s] Unhandled error %s %s from=%s elapsed=%.1fms",
-                req_id,
-                request.method,
-                request.url.path,
-                client_host,
-                elapsed_ms,
-            )
-            return JSONResponse(
-                status_code=500,
-                content={"detail": "Internal Server Error", "request_id": req_id},
-                headers={"X-Request-ID": req_id},
-            )
-
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        response.headers["X-Request-ID"] = req_id
-        log_fn = logger.info if response.status_code < 400 else logger.warning
-        log_fn(
-            "[%s] %s %s -> %d (%.1fms, client=%s)",
-            req_id,
-            request.method,
-            request.url.path,
-            response.status_code,
-            elapsed_ms,
-            client_host,
+        return await _handle_request_logging(
+            request,
+            call_next,
+            error_response_factory=JSONResponse,
         )
-        return response
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -157,6 +158,88 @@ def test_prediction_service_preload_models_partial_failure():
     status = svc.preload_models(["good_model", "broken", ""])
     assert status == {"good_model": "ok", "broken": "error: missing weights"}
     assert cache.loaded_models() == ["good_model"]
+
+
+def test_prediction_service_preload_unregistered_model_warns_once_without_traceback(
+    tmp_path: Path, caplog
+):
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    weights = models_dir / "registered_model.pt"
+    weights.write_bytes(b"pt-data")
+    reg_file = tmp_path / "registry" / "models.json"
+    register_model(
+        name="registered_model",
+        weights=weights,
+        framework="ultralytics",
+        task="detection",
+        labels={"0": "person"},
+        registry_file=reg_file,
+        models_dir=models_dir,
+    )
+
+    # 1a. Default InferenceEngine on temp registry with an unregistered model name
+    default_cache = ModelCache(max_models=2, registry_file=reg_file, models_dir=models_dir)
+    default_svc = PredictionService(default_cache, registry_file=reg_file)
+    with caplog.at_level(logging.INFO, logger="service.runtime"):
+        status = default_svc.preload_models(["missing_model"])
+
+    assert status == {"missing_model": "skipped: not registered"}
+    assert default_cache.loaded_models() == []
+    assert len(caplog.records) == 1
+    assert caplog.records[0].levelno == logging.WARNING
+    assert "missing_model" in caplog.records[0].getMessage()
+    assert caplog.records[0].exc_info is None
+    assert caplog.records[0].exc_text is None
+    assert "Traceback" not in caplog.text
+
+    # 1b. Mixed unregistered, registered, and duplicate unregistered names
+    caplog.clear()
+    cache = ModelCache(
+        max_models=2,
+        registry_file=reg_file,
+        models_dir=models_dir,
+        engine_factory=_DummyEngine,
+    )
+    svc = PredictionService(cache, registry_file=reg_file)
+    with caplog.at_level(logging.INFO, logger="service.runtime"):
+        mixed_status = svc.preload_models(
+            ["missing_model", "registered_model", "missing_model"]
+        )
+
+    assert mixed_status == {
+        "missing_model": "skipped: not registered",
+        "registered_model": "ok",
+    }
+    assert cache.loaded_models() == ["registered_model"]
+    warning_records = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(warning_records) == 1
+    assert warning_records[0].levelno == logging.WARNING
+    assert "missing_model" in warning_records[0].getMessage()
+    assert warning_records[0].exc_info is None
+    assert warning_records[0].exc_text is None
+    assert "Cache miss for model 'missing_model'" not in caplog.text
+    assert "Traceback" not in caplog.text
+
+    # 1c. Custom engine_factory without registry_file raising KeyError("Model not found: ...")
+    caplog.clear()
+
+    def missing_factory(name: str, **kwargs):
+        raise KeyError(f"Model not found: {name}")
+
+    custom_cache = ModelCache(max_models=2, engine_factory=missing_factory)
+    custom_svc = PredictionService(custom_cache)
+    with caplog.at_level(logging.INFO, logger="service.runtime"):
+        custom_status = custom_svc.preload_models(["ghost"])
+
+    assert custom_status == {"ghost": "skipped: not registered"}
+    custom_warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(custom_warnings) == 1
+    assert custom_warnings[0].levelno == logging.WARNING
+    assert "ghost" in custom_warnings[0].getMessage()
+    assert custom_warnings[0].exc_info is None
+    assert custom_warnings[0].exc_text is None
+    assert "Traceback" not in caplog.text
 
 
 def test_collect_cuda_diagnostics_without_torch_and_with_init_error(monkeypatch):
