@@ -18,3 +18,6 @@ Do Claude ghi. "Bạn" = chủ sản phẩm quyết. "Claude" = Claude tự quy�
 | 12 | 2026-12-27 | Được cài app lên server ở `/mnt/atin/atinlabel`, với điều kiện không ảnh hưởng phần khác trên máy | Bạn | Thay cho cách hiểu ban đầu của Claude là phải hỏi lại trước khi cài |
 | 13 | 2026-12-27 | Trên server: chỉ ghi trong `/mnt/atin/atinlabel`, chỉ thao tác container/mạng/image tên `atinlabel*`, đặt giới hạn RAM/CPU, giới hạn VRAM, không prune, không khởi động lại Docker, chụp trạng thái dịch vụ khác trước và sau để đối chiếu | Claude | Cụ thể hoá điều kiện của quyết định 12 |
 | 14 | 2026-12-27 | Chạy nhiều phiên agy song song để tận dụng quota 5 giờ | Bạn | Claude chọn các task không sửa cùng file, tối đa khoảng 4 phiên để máy 16 GB RAM không quá tải |
+| 15 | 2026-12-27 | Gemini là nhóm chính; nhóm Claude trong agy chỉ dùng khi Gemini hết | Claude | Nhóm Claude cạn rất nhanh: hai task đã tốn 50% quota tuần. Vẫn dùng hết cả hai nhóm như quyết định 5 |
+| 16 | 2026-12-27 | Gỡ hẳn module `growth` và xin phép nhận email quảng bá | Claude | Chỉ phục vụ lời nhắc "Star CVAT trên GitHub" |
+| 17 | 2026-12-27 | Test bị bỏ qua xem như chưa chạy; phải chạy trong container có đủ thư viện | Claude | Một lỗi làm engine không khởi động được đã lọt vì test bị bỏ qua |

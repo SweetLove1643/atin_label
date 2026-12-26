@@ -8,7 +8,7 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | Phase | Nội dung | Trạng thái |
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
-| 1 | Tách app, tinh gọn | Đang làm (2/4 task) |
+| 1 | Tách app, tinh gọn | Đang làm (3/4 task) |
 | 2 | Autolabel nhanh, an toàn | Đang làm (1/5 task) |
 | 3 | Quản lý model trên web | Chưa |
 | 4 | Giao diện, thống kê | Chưa |
@@ -55,3 +55,7 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | P2-3: VRAM tăng vọt khi đổi model | Nạp model mới trước khi nhả model cũ | Nhả trước, nạp sau; có test đếm số model mở |
 | Test backend lỗi hàng loạt ở lần chạy đầu | Bộ chạy test thiếu Redis và OPA, không phải lỗi code | Mỗi container test có Redis và OPA riêng |
 | P1-1: 2 test mới bị lỗi | Test viết sai, code đúng | Claude sửa hai dòng test |
+
+- **P1-4 compose và dọn repo: xong** (agy 11,6 phút). Chỉ mở cổng 8088, mọi dữ liệu nằm dưới `ATINLABEL_DATA_DIR`. Claude đổi `ipc: host` thành bộ nhớ riêng để tách khỏi hệ thống server. Phát hiện danh sách model sẽ mất khi cập nhật container; đã đưa vào task P2-4.
+- **04:12 hết quota nhóm Claude trong agy.** P2-1 và P3-1 tự chuyển sang Gemini, giữ nguyên phần đang làm. Hai task này dùng hết 5 giờ và **50% quota tuần** của nhóm đó.
+- **04:20 Gemini còn 4%**, reset lúc 04:28. Bộ chạy tự chờ và chạy tiếp.
