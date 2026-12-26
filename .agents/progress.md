@@ -9,9 +9,9 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | Đang làm (3/4 task) |
-| 2 | Autolabel nhanh, an toàn | Đang làm (1/5 task) |
+| 2 | Autolabel nhanh, an toàn | Đang làm (2/5 task) |
 | 3 | Quản lý model trên web | Đang làm (1/3 task) |
-| 4 | Giao diện, thống kê | Chưa |
+| 4 | Giao diện, thống kê | Đang làm (0/3 task) |
 | 5 | Editor, re-autolabel | Chưa |
 | 6 | Chuyển dữ liệu, phát hành | Chưa |
 | 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
@@ -68,3 +68,6 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | Tiến trình đọc file model lạ nhận được API key | Thừa hưởng biến môi trường | Bỏ mọi biến chứa KEY, TOKEN, SECRET, PASSWORD; có test |
 
 - **Thao tác trên server 04:50:** chạy một lệnh Python ngắn trong container `cvat_model_hub` để đo bộ nhớ, không dùng GPU. Tác dụng phụ: thư viện Ultralytics tự tạo file cài đặt `/root/.config/Ultralytics/settings.json` bên trong container đó. Không ảnh hưởng dịch vụ.
+- **P2-1 bảo vệ nhãn khi autolabel: xong.** Trước khi xoá nhãn cũ, chạy thử frame đầu rồi ghi bản sao lưu (giữ 5 bản mỗi task/job); lỗi tạm thời thử lại 2 lần, hỏng 10 frame liên tiếp thì dừng; tiến độ theo job chạy đúng 0–100%; ngưỡng 0 được giữ. Tôi chạy lại: lambda_manager 85 test, không lỗi (5 test bỏ qua có sẵn từ code gốc), test_rq 8, events 29, migrations sạch.
+- agy báo 7/28048 test luật OPA lỗi do quá 5 giây mỗi test. Task này không sửa file luật nào, nên nhiều khả năng do máy tải nặng; **chưa xác nhận**, sẽ chạy lại toàn bộ khi máy rảnh.
+- Nút hoàn tác trên giao diện chưa có, thuộc phase 5 (docs/06, mục 6.3). Hiện chỉ khôi phục được bằng code phía server.
