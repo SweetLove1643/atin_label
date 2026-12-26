@@ -7,9 +7,9 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 
 | Phase | Nội dung | Trạng thái |
 | :-- | :-- | :-- |
-| 0 | Nền tảng | Đang làm |
-| 1 | Tách app, tinh gọn | Chưa |
-| 2 | Autolabel nhanh, an toàn | Chưa |
+| 0 | Nền tảng | **Xong** |
+| 1 | Tách app, tinh gọn | Đang làm (2/4 task) |
+| 2 | Autolabel nhanh, an toàn | Đang làm (1/5 task) |
 | 3 | Quản lý model trên web | Chưa |
 | 4 | Giao diện, thống kê | Chưa |
 | 5 | Editor, re-autolabel | Chưa |
@@ -43,3 +43,15 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - **P0-3 môi trường dev: xong phần cấu hình** (agy 11,3 phút, đạt vòng đầu). `docker-compose.dev-local.yml` hợp lệ, chưa chạy thật vì image server còn đang build.
 - Chuyển sang chạy song song nhiều phiên agy trong worktree riêng: P1-2, P2-3, sau đó thêm P1-1, P0-4. Giới hạn bởi RAM máy (còn trống khoảng 2,5 GB khi đang build Docker).
 - **Lỗi: P1-1 báo thành công nhưng không làm gì** (0,6 phút, trả lời rỗng). agy đọc file `.git`, lớp quyền riêng của agy tự từ chối và kết thúc phiên. Xử lý: bộ gác chặn sớm để agy nhận lỗi rồi làm tiếp; bộ chạy coi trả lời rỗng là chưa xong và chạy lại cùng phiên. Không bật `--dangerously-skip-permissions`.
+- **P0-4 script đo: xong** (agy, đạt vòng đầu). Môi trường dev chạy thật được: API trả 200, 9 service dùng khoảng 1 GB RAM.
+- **Đo code gốc** ([baseline.md](../docs/reports/baseline.md)): autolabel tốn 161 ms/ảnh và 313 ms/frame video **chỉ để đọc ảnh**; dùng lại chunk và bỏ PNG còn khoảng 1 ms và 20 ms. Nén gzip làm tải chunk chậm hơn 2,4 lần mà chỉ giảm 1% dung lượng.
+- **P1-2 gỡ module backend: xong** (agy 19,6 phút, đạt vòng đầu). Bớt khoảng 84.500 dòng: webhooks, consensus, quality control, analytics, growth. Test đạt, 28.048 test phân quyền đạt, cài sạch trên database trống.
+- **P2-3 AI engine: xong sau 2 vòng.** Tự nhả model khi rảnh, giới hạn VRAM, bắt buộc API key, nhiều request cùng lúc không làm hỏng model đang dùng.
+- **P1-1 cookie và thương hiệu: xong sau 2 lượt chạy.** Ba cookie đổi tên nên không đụng CVAT cũ khi dùng chung địa chỉ IP.
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| P2-3: engine **không khởi động được**, trong khi agy báo test đạt | agy xoá nhầm một `import`; test liên quan bị bỏ qua vì máy không có FastAPI | Tạo image test `atinlabel/engine:test`, trả lại agy sửa. Quy định mới: test bị bỏ qua xem như chưa chạy |
+| P2-3: VRAM tăng vọt khi đổi model | Nạp model mới trước khi nhả model cũ | Nhả trước, nạp sau; có test đếm số model mở |
+| Test backend lỗi hàng loạt ở lần chạy đầu | Bộ chạy test thiếu Redis và OPA, không phải lỗi code | Mỗi container test có Redis và OPA riêng |
+| P1-1: 2 test mới bị lỗi | Test viết sai, code đúng | Claude sửa hai dòng test |

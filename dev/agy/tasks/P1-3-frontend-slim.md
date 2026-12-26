@@ -9,6 +9,6 @@ Remove from `cvat-ui` and `cvat-core`: webhooks, consensus, quality control page
 - `cvat-core/src/annotations.ts`, `session*.ts` and `annotations-objects/utils.ts` need careful partial edits. `Source.CONSENSUS` stays.
 - Remove packages that nothing imports any more from `package.json`, only if `yarn.lock` can be updated consistently; otherwise list them.
 
-Node.js is not installed on the host. Use the `node:lts-slim` container with a named volume `atinlabel_dev_node_modules` for dependencies (`docker run --rm -m 5g ...`).
+Node.js is not installed on the host. Use the `node:lts-slim` container with a named volume `atinlabel_dev_node_modules` for dependencies (`docker run --rm -m 4g ...`).
 
 Acceptance: type check and lint of the changed packages pass, and `yarn run build:cvat-ui` succeeds in that container. Paste the last lines.

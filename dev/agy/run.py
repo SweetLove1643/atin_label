@@ -28,6 +28,7 @@ MAX_WAIT = 6 * 3600
 RULES = (
     "Work only inside this repository. Do not commit. Do not touch files outside the task scope. "
     "Run the acceptance commands and report their real output, including failures. "
+    "How to run tests: dev/agy/TESTING.md. "
     "If the task contradicts the code, stop and explain."
 )
 
