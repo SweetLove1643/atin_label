@@ -1,0 +1,40 @@
+# Nhật ký làm việc
+
+Do Claude ghi. Mục mới nằm ở cuối. Mỗi mục: việc đã làm, lỗi gặp phải, cách xử lý.
+Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạch: [docs/README.md](../docs/README.md).
+
+## Trạng thái
+
+| Phase | Nội dung | Trạng thái |
+| :-- | :-- | :-- |
+| 0 | Nền tảng | Đang làm |
+| 1 | Tách app, tinh gọn | Chưa |
+| 2 | Autolabel nhanh, an toàn | Chưa |
+| 3 | Quản lý model trên web | Chưa |
+| 4 | Giao diện, thống kê | Chưa |
+| 5 | Editor, re-autolabel | Chưa |
+| 6 | Chuyển dữ liệu, phát hành | Chưa |
+
+## 2026-12-27: Phase 0
+
+**Đã làm**
+- Xoá `quan/` (808 MB, bản sao của repo) sau khi so SHA-256 từng file: không có gì riêng.
+- Tạo git, commit gốc 3.332 file, tag `baseline`. Không có secret, weight, `nuctl`.
+- Viết `dev/agy/run.py` (chạy agy, chờ quota) và `dev/agy/guard.py` (chặn agy ra ngoài thư mục). Test bộ gác: 29/29 đạt.
+- Task thử `P0-pilot`: 6/6 thao tác được cho phép hoặc chặn đúng, mất 2 phút.
+- Xem server ở chế độ chỉ đọc, không thay đổi gì.
+- Bật Docker Desktop, bắt đầu build image `atinlabel/server:dev`.
+- Giao agy task `P0-5-model-hub`.
+
+**Lỗi và cách xử lý**
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| Commit gốc đầu tiên chỉ có 1 file | `git add` lỗi ở symlink Linux `helm-chart/analytics`; Claude đã ẩn thông báo lỗi nên không thấy ngay | Bỏ qua symlink trong `.git/info/exclude`, commit lại, chuyển tag `baseline` sang commit đúng |
+| Bộ gác để lọt `git -C . push` | Mẫu kiểm tra không tính tham số của `-C` | Sửa mẫu, thêm test |
+| Không bật được Docker Desktop | Cài trong `AppData\Local\Programs`, không ở `Program Files` | Tìm lại đường dẫn từ registry |
+| Lệnh PowerShell của agy in "Access is denied" cho `profile.ps1` | Profile nằm trong OneDrive, agy không đọc được | Vô hại, lệnh vẫn chạy; không sửa máy của bạn |
+
+**Lưu ý**
+- Docker trên máy này có sẵn 7 volume `cvat_*` từ trước. Không đụng tới.
+- Kiểm tra model-hub trước khi sửa: 64 đạt, 2 lỗi, 1 bỏ qua.
