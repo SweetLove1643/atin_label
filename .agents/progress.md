@@ -85,3 +85,11 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - 05:33 quota Gemini 5 giờ hết. Ba phiên agy đang chờ, tự chạy tiếp lúc khoảng 09:10–09:28.
 - **05:50 toàn bộ test backend đạt** sau khi sửa môi trường test: engine (gồm 3D), dataset_manager, iam, organizations, access_tokens, events. 53 mục bị bỏ qua trong test định dạng dữ liệu là các định dạng do chính test gốc đánh dấu không áp dụng.
 - Đang build image app thật từ code đã gộp để thử bằng trình duyệt trong lúc chờ quota.
+- **05:54 thiếu RAM lần hai** khi build image: Docker giữ khoảng 5 GB bộ nhớ đệm file, ba việc nền bị dừng (hai phiên agy đang ngủ chờ quota, và lệnh build). Không mất code. Xử lý: xả bộ nhớ đệm mỗi 20 giây trong lúc build (`dev/agy/wait-build.sh`), rồi nối lại hai phiên agy.
+- **06:05 thử app thật bằng Chrome ẩn** (`dev/smoke/smoke.py`): 15 trang gồm đăng nhập, danh sách, 4 task và 4 editor đều mở được, không có exception. Cookie có tên riêng `atinlabel_*`.
+
+| Phát hiện | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| Mở trang nào cũng mất hơn 5 giây khi AI engine tắt | App chờ kiểm tra AI engine (4,0 giây) rồi mới tải dữ liệu trang; có từ code gốc | Đưa vào P4-2: tải trang không chờ engine |
+| Lỗi 404 ở mọi trang | Gọi API `user-agreements` không tồn tại ở backend | Bỏ, trong P4-2 |
+| App tải font từ Google | Mặc định của code gốc | Đóng gói font vào app, trong P4-2 |
