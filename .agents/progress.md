@@ -8,7 +8,7 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | Phase | Nội dung | Trạng thái |
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
-| 1 | Tách app, tinh gọn | Đang làm (3/4 task) |
+| 1 | Tách app, tinh gọn | **Xong** |
 | 2 | Autolabel nhanh, an toàn | Đang làm (2/5 task) |
 | 3 | Quản lý model trên web | Đang làm (1/3 task) |
 | 4 | Giao diện, thống kê | Đang làm (0/3 task) |
@@ -71,3 +71,10 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - **P2-1 bảo vệ nhãn khi autolabel: xong.** Trước khi xoá nhãn cũ, chạy thử frame đầu rồi ghi bản sao lưu (giữ 5 bản mỗi task/job); lỗi tạm thời thử lại 2 lần, hỏng 10 frame liên tiếp thì dừng; tiến độ theo job chạy đúng 0–100%; ngưỡng 0 được giữ. Tôi chạy lại: lambda_manager 85 test, không lỗi (5 test bỏ qua có sẵn từ code gốc), test_rq 8, events 29, migrations sạch.
 - agy báo 7/28048 test luật OPA lỗi do quá 5 giây mỗi test. Task này không sửa file luật nào, nên nhiều khả năng do máy tải nặng; **chưa xác nhận**, sẽ chạy lại toàn bộ khi máy rảnh.
 - Nút hoàn tác trên giao diện chưa có, thuộc phase 5 (docs/06, mục 6.3). Hiện chỉ khôi phục được bằng code phía server.
+- **P1-3 gỡ giao diện thừa: xong, phase 1 hoàn tất.** Bỏ khoảng 15.400 dòng giao diện: webhook, consensus, quality control, analytics, lời mời GitHub star, email quảng cáo. Giữ issue của reviewer, Ground Truth, replica. Type check, lint, build đều đạt trong container (`bash dev/test_ui.sh`). Chưa mở thử bằng trình duyệt.
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| Build giao diện luôn thất bại | Thiếu file `decoder.onnx` của plugin SAM; file này không có trong mã nguồn gốc | Cho phép build khi thiếu. **Plugin SAM kiểu cũ sẽ không chạy được** cho tới khi có SAM 2 ở phase 7 |
+| Lint hỏng 1 lỗi | Dòng quá dài từ P1-1 | Tách dòng |
+| Script build của tôi báo lint hỏng 2 lần | Chép thiếu file cấu hình ESLint | Sửa `dev/test_ui.sh` |
