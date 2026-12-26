@@ -1,17 +1,33 @@
 """FastAPI HTTP server exposing Model Hub models and CVAT prediction endpoints."""
 
+import asyncio
 import hmac
 import logging
+import os
 import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from registry.manager import normalize_imgsz
-from service.config import DEFAULT_MAX_MODELS, get_env_int, get_env_optional_str, get_env_str
+from service.config import (
+    DEFAULT_IDLE_UNLOAD_SECONDS,
+    DEFAULT_MAX_MODELS,
+    DEFAULT_VRAM_FRACTION,
+    get_env_float,
+    get_env_int,
+    get_env_optional_str,
+    get_env_str,
+)
 from service.logging_config import DEFAULT_LOG_DIR, should_log_http_request, truncate_sensitive_value
-from service.runtime import ModelCache, PredictionService
+from service.runtime import (
+    EngineOutOfMemoryError,
+    ModelCache,
+    PredictionService,
+    configure_vram_fraction,
+    is_oom_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +64,129 @@ else:
 
     class ReloadRequest(BaseModel):
         model: str | None = None
+
+
+def resolve_api_key_config(
+    *,
+    api_key: str | None = None,
+    allow_no_key: bool | None = None,
+) -> tuple[str, bool]:
+    """Resolve API key and explicit unauthenticated-mode override."""
+    resolved_key = (
+        api_key.strip() if api_key is not None else get_env_str("MODEL_HUB_API_KEY", "")
+    )
+    resolved_allow_no_key = (
+        bool(allow_no_key)
+        if allow_no_key is not None
+        else (os.getenv("MODEL_HUB_ALLOW_NO_KEY", "").strip() == "1")
+    )
+    if not resolved_key and not resolved_allow_no_key:
+        raise RuntimeError(
+            "MODEL_HUB_API_KEY is required to start Model Hub "
+            "(set MODEL_HUB_ALLOW_NO_KEY=1 to explicitly allow unauthenticated local mode)"
+        )
+    return resolved_key, resolved_allow_no_key
+
+
+def is_valid_api_key(provided_key: str | None, expected_key: str) -> bool:
+    """Validate an incoming X-API-Key against the configured expected key."""
+    if not expected_key or not provided_key:
+        return False
+    return hmac.compare_digest(
+        provided_key.encode("utf-8"),
+        expected_key.encode("utf-8"),
+    )
+
+
+def map_exception_to_http(
+    exc: Exception,
+    *,
+    on_oom: Callable[[], Any] | None = None,
+) -> tuple[int, str]:
+    """Map runtime and validation exceptions to HTTP status code and detail."""
+    if isinstance(exc, EngineOutOfMemoryError) or is_oom_error(exc):
+        if not isinstance(exc, EngineOutOfMemoryError) and on_oom is not None:
+            try:
+                on_oom()
+            except Exception:
+                logger.warning("Failed during OOM cleanup callback", exc_info=True)
+        logger.error("Out of memory during request: %s", exc)
+        detail = str(exc) or "GPU/memory temporarily exhausted; cached memory freed, please retry"
+        return 503, detail
+    if isinstance(exc, (KeyError, FileNotFoundError)):
+        logger.warning("Resource not found: %s", exc)
+        return 404, str(exc)
+    if isinstance(exc, ValueError):
+        if "cuda" in str(exc).lower():
+            logger.error("CUDA configuration/device error: %s", exc)
+            return 500, str(exc)
+        logger.warning("Invalid request value: %s", exc)
+        return 400, str(exc)
+    if isinstance(exc, NotImplementedError):
+        logger.error("Not implemented: %s", exc)
+        return 501, str(exc)
+    logger.exception("Inference error: %s", exc)
+    return 500, str(exc)
+
+
+def _execute_health(
+    svc: PredictionService,
+    *,
+    resolved_key: str,
+    x_api_key: str | None = None,
+) -> dict[str, Any]:
+    return svc.health(detailed=is_valid_api_key(x_api_key, resolved_key))
+
+
+async def _execute_predict_base64(
+    svc: PredictionService,
+    model_name: str,
+    payload: Any,
+) -> Any:
+    effective_conf = payload.conf if payload.conf is not None else payload.threshold
+    return await asyncio.to_thread(
+        svc.predict_base64,
+        model_name,
+        payload.image,
+        conf=effective_conf,
+        iou=payload.iou,
+        imgsz=payload.imgsz,
+        device=payload.device,
+        filename=payload.filename,
+        output_format=payload.format,
+        cvat_output_type=payload.output_type,
+        polygon_epsilon=payload.polygon_epsilon,
+    )
+
+
+async def _execute_predict_file(
+    svc: PredictionService,
+    model_name: str,
+    raw_bytes: bytes,
+    *,
+    conf: float | None = None,
+    iou: float | None = None,
+    imgsz: str | None = None,
+    device: str | None = None,
+    filename: str = "upload.jpg",
+    output_format: str = "standard",
+    cvat_output_type: str = "auto",
+    polygon_epsilon: float = 1.0,
+) -> Any:
+    parsed_imgsz = normalize_imgsz(imgsz) if imgsz is not None else None
+    return await asyncio.to_thread(
+        svc.predict_bytes,
+        model_name,
+        raw_bytes,
+        conf=conf,
+        iou=iou,
+        imgsz=parsed_imgsz,
+        device=device,
+        filename=filename,
+        output_format=output_format,
+        cvat_output_type=cvat_output_type,
+        polygon_epsilon=polygon_epsilon,
+    )
 
 
 async def _handle_request_logging(
@@ -99,6 +238,9 @@ def create_app(
     max_cached_models: int | None = None,
     default_device: str | None = None,
     api_key: str | None = None,
+    allow_no_key: bool | None = None,
+    idle_unload_seconds: float | None = None,
+    vram_fraction: float | None = None,
     registry_file: Path | str | None = None,
     models_dir: Path | str | None = None,
     preload_models: list[str] | None = None,
@@ -106,6 +248,11 @@ def create_app(
     cuda_info: dict[str, Any] | None = None,
 ) -> Any:
     """Create and configure the FastAPI application."""
+    resolved_key, resolved_allow_no_key = resolve_api_key_config(
+        api_key=api_key,
+        allow_no_key=allow_no_key,
+    )
+
     try:
         from fastapi import Body, Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
         from fastapi.exceptions import RequestValidationError
@@ -128,7 +275,16 @@ def create_app(
         if default_device is not None
         else get_env_optional_str("MODEL_HUB_DEVICE")
     )
-    resolved_key = api_key if api_key is not None else get_env_str("MODEL_HUB_API_KEY", "")
+    resolved_idle_unload = (
+        float(idle_unload_seconds)
+        if idle_unload_seconds is not None
+        else get_env_float("MODEL_HUB_IDLE_UNLOAD_SECONDS", DEFAULT_IDLE_UNLOAD_SECONDS)
+    )
+    resolved_vram_fraction = (
+        float(vram_fraction)
+        if vram_fraction is not None
+        else get_env_float("MODEL_HUB_VRAM_FRACTION", DEFAULT_VRAM_FRACTION)
+    )
     resolved_log_dir = (
         log_dir
         if log_dir is not None
@@ -141,10 +297,13 @@ def create_app(
         raw_preload = get_env_str("MODEL_HUB_PRELOAD_MODELS", "")
         resolved_preload = [m.strip() for m in raw_preload.split(",") if m.strip()]
 
+    vram_status = configure_vram_fraction(resolved_vram_fraction, device=resolved_device)
+
     cache = ModelCache(
         max_models=resolved_max,
         registry_file=registry_file,
         models_dir=models_dir,
+        idle_unload_seconds=resolved_idle_unload,
     )
     svc = PredictionService(
         cache,
@@ -157,21 +316,23 @@ def create_app(
     def verify_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> None:
         if not resolved_key:
             return
-        if not x_api_key or not hmac.compare_digest(x_api_key, resolved_key):
+        if not is_valid_api_key(x_api_key, resolved_key):
             raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if resolved_preload:
             logger.info("Preloading models at startup: %s", resolved_preload)
-            svc.preload_models(resolved_preload)
+            await asyncio.to_thread(svc.preload_models, resolved_preload)
         yield
         logger.info("Shutting down Model Hub; unloading cached models")
-        cache.reload()
+        cache.close()
 
     app = FastAPI(title="CVAT Model Hub API", version="1.0.0", lifespan=lifespan)
     app.state.model_cache = cache
     app.state.prediction_service = svc
+    app.state.vram_status = vram_status
+    app.state.allow_no_key = resolved_allow_no_key
 
     @app.middleware("http")
     async def request_logging_middleware(request: Request, call_next: Any) -> Any:
@@ -196,24 +357,14 @@ def create_app(
         )
 
     def _raise_http(exc: Exception) -> None:
-        if isinstance(exc, (KeyError, FileNotFoundError)):
-            logger.warning("Resource not found: %s", exc)
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        if isinstance(exc, ValueError):
-            if "cuda" in str(exc).lower():
-                logger.error("CUDA configuration/device error: %s", exc)
-                raise HTTPException(status_code=500, detail=str(exc)) from exc
-            logger.warning("Invalid request value: %s", exc)
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if isinstance(exc, NotImplementedError):
-            logger.error("Not implemented: %s", exc)
-            raise HTTPException(status_code=501, detail=str(exc)) from exc
-        logger.exception("Inference error: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        status_code, detail = map_exception_to_http(exc, on_oom=svc.cache.handle_oom)
+        raise HTTPException(status_code=status_code, detail=detail) from exc
 
     @app.get("/health")
-    def health() -> dict[str, Any]:
-        return svc.health()
+    async def health(
+        x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+    ) -> dict[str, Any]:
+        return _execute_health(svc, resolved_key=resolved_key, x_api_key=x_api_key)
 
     @app.get("/v1/models", dependencies=[Depends(verify_api_key)])
     def api_list_models() -> dict[str, Any]:
@@ -227,27 +378,27 @@ def create_app(
         except Exception as exc:
             _raise_http(exc)
 
+    @app.get("/v1/functions", dependencies=[Depends(verify_api_key)])
+    def api_list_functions() -> dict[str, Any]:
+        functions = svc.list_functions()
+        return {"functions": functions, "count": len(functions)}
+
+    @app.get("/v1/functions/{model_name}", dependencies=[Depends(verify_api_key)])
+    def api_get_function(model_name: str) -> dict[str, Any]:
+        try:
+            return svc.get_function(model_name)
+        except Exception as exc:
+            _raise_http(exc)
+
     @app.post("/v1/models/reload", dependencies=[Depends(verify_api_key)])
     def api_reload_models(payload: ReloadRequest | None = Body(default=None)) -> dict[str, Any]:
         target = payload.model if payload is not None else None
         return svc.reload_models(model_name=target)
 
     @app.post("/v1/models/{model_name}/predict", dependencies=[Depends(verify_api_key)])
-    def api_predict(model_name: str, payload: PredictRequest = Body(...)) -> Any:
-        effective_conf = payload.conf if payload.conf is not None else payload.threshold
+    async def api_predict(model_name: str, payload: PredictRequest = Body(...)) -> Any:
         try:
-            return svc.predict_base64(
-                model_name,
-                payload.image,
-                conf=effective_conf,
-                iou=payload.iou,
-                imgsz=payload.imgsz,
-                device=payload.device,
-                filename=payload.filename,
-                output_format=payload.format,
-                cvat_output_type=payload.output_type,
-                polygon_epsilon=payload.polygon_epsilon,
-            )
+            return await _execute_predict_base64(svc, model_name, payload)
         except Exception as exc:
             _raise_http(exc)
 
@@ -265,13 +416,13 @@ def create_app(
     ) -> Any:
         raw_bytes = await file.read()
         try:
-            parsed_imgsz = normalize_imgsz(imgsz) if imgsz is not None else None
-            return svc.predict_bytes(
+            return await _execute_predict_file(
+                svc,
                 model_name,
                 raw_bytes,
                 conf=conf,
                 iou=iou,
-                imgsz=parsed_imgsz,
+                imgsz=imgsz,
                 device=device,
                 filename=file.filename or "upload.jpg",
                 output_format=format,

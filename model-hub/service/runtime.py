@@ -4,33 +4,204 @@ from __future__ import annotations
 
 import base64
 import binascii
+import gc
 import io
 import json
 import logging
+import math
 import re
 import threading
 import time
+import weakref
 from collections import OrderedDict
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from PIL import Image, ImageOps
 
 from adapters.cvat.converter import prediction_to_cvat_nuclio
 from inference.engine import InferenceEngine
-from registry.manager import REGISTRY_FILE, get_model, get_model_defaults, list_models
+from registry.manager import MODELS_DIR, REGISTRY_FILE, get_model, get_model_defaults, list_models
+from service.config import DEFAULT_IDLE_UNLOAD_SECONDS, DEFAULT_VRAM_FRACTION
+from service.functions import build_cvat_function_metadata
 
 _STRUCTURAL_KEYS = ("weights", "framework", "task", "loader_config")
+_OOM_ERROR_MARKERS = (
+    "out of memory",
+    "cudaerrormemoryallocation",
+    "cublas_status_alloc_failed",
+    "failed to allocate memory",
+    "cannot allocate memory",
+)
+
+logger = logging.getLogger(__name__)
 
 
-def _file_signature(path: Path) -> tuple[int, int] | None:
+class EngineOutOfMemoryError(RuntimeError):
+    """Raised when model loading or inference exhausts GPU or host memory."""
+
+
+def is_oom_error(exc: BaseException) -> bool:
+    """Return True if *exc* or its cause/context chain represents an OOM error."""
+    seen: set[int] = set()
+    stack: list[BaseException] = [exc]
+    while stack:
+        curr = stack.pop()
+        obj_id = id(curr)
+        if obj_id in seen:
+            continue
+        seen.add(obj_id)
+
+        if isinstance(curr, (MemoryError, EngineOutOfMemoryError)):
+            return True
+        if any(cls.__name__ == "OutOfMemoryError" for cls in type(curr).__mro__):
+            return True
+
+        msg = str(curr).lower()
+        if any(marker in msg for marker in _OOM_ERROR_MARKERS):
+            return True
+
+        if curr.__cause__ is not None:
+            stack.append(curr.__cause__)
+        if curr.__context__ is not None:
+            stack.append(curr.__context__)
+    return False
+
+
+def free_cached_memory() -> bool:
+    """Trigger Python GC and release PyTorch CUDA cached allocations when available."""
+    gc.collect()
+    try:
+        import torch
+    except ImportError:
+        return False
+
+    cuda = getattr(torch, "cuda", None)
+    if cuda is None:
+        return False
+
+    try:
+        if not bool(cuda.is_available()):
+            return False
+    except Exception:
+        return False
+
+    cleared = False
+    try:
+        cuda.empty_cache()
+        cleared = True
+    except Exception:
+        logger.warning("Failed to run torch.cuda.empty_cache()", exc_info=True)
+
+    ipc_collect = getattr(cuda, "ipc_collect", None)
+    if callable(ipc_collect):
+        try:
+            ipc_collect()
+        except Exception:
+            logger.debug("torch.cuda.ipc_collect() raised an exception", exc_info=True)
+
+    return cleared
+
+
+def configure_vram_fraction(
+    fraction: float = DEFAULT_VRAM_FRACTION,
+    device: str | None = None,
+) -> dict[str, Any]:
+    """Configure PyTorch per-process CUDA VRAM cap when torch + CUDA are available."""
+    if isinstance(fraction, bool):
+        raise ValueError("MODEL_HUB_VRAM_FRACTION must be a number in (0.0, 1.0], got bool")
+    try:
+        frac = float(fraction)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"MODEL_HUB_VRAM_FRACTION must be a number in (0.0, 1.0], got {fraction!r}"
+        ) from exc
+    if not math.isfinite(frac) or not (0.0 < frac <= 1.0):
+        raise ValueError(
+            f"MODEL_HUB_VRAM_FRACTION must be in (0.0, 1.0], got {fraction!r}"
+        )
+
+    if device is not None and str(device).strip().lower() == "cpu":
+        return {"applied": False, "reason": "cpu_device", "fraction": frac}
+
+    try:
+        import torch
+    except ImportError:
+        return {"applied": False, "reason": "torch_not_installed", "fraction": frac}
+
+    cuda = getattr(torch, "cuda", None)
+    if cuda is None:
+        return {"applied": False, "reason": "cuda_not_available", "fraction": frac}
+
+    try:
+        if not bool(cuda.is_available()):
+            return {"applied": False, "reason": "cuda_not_available", "fraction": frac}
+        device_count = int(cuda.device_count())
+    except Exception as exc:
+        return {
+            "applied": False,
+            "reason": "cuda_query_error",
+            "fraction": frac,
+            "error": str(exc),
+        }
+
+    if device_count <= 0:
+        return {"applied": False, "reason": "no_cuda_devices", "fraction": frac}
+
+    target_indices: list[int] | None = None
+    if device is not None:
+        dev_str = str(device).strip().lower()
+        idx: int | None = None
+        if dev_str.isdigit():
+            idx = int(dev_str)
+        elif dev_str.startswith("cuda:") and dev_str[5:].isdigit():
+            idx = int(dev_str[5:])
+        if idx is not None and 0 <= idx < device_count:
+            target_indices = [idx]
+    if target_indices is None:
+        target_indices = list(range(device_count))
+
+    set_fraction = getattr(cuda, "set_per_process_memory_fraction", None)
+    if not callable(set_fraction):
+        return {"applied": False, "reason": "unsupported_by_torch", "fraction": frac}
+
+    applied_devices: list[int] = []
+    errors: dict[int, str] = {}
+    for dev_idx in target_indices:
+        try:
+            set_fraction(frac, dev_idx)
+            applied_devices.append(dev_idx)
+        except Exception as exc:
+            logger.warning(
+                "Could not set CUDA per-process memory fraction %.2f on device %d: %s",
+                frac,
+                dev_idx,
+                exc,
+            )
+            errors[dev_idx] = str(exc)
+
+    result: dict[str, Any] = {
+        "applied": bool(applied_devices),
+        "fraction": frac,
+        "devices": applied_devices,
+    }
+    if errors:
+        result["errors"] = errors
+        if not applied_devices:
+            result["reason"] = "error"
+    return result
+
+
+def _file_signature(path: Path | None) -> tuple[int, int] | None:
+    if path is None:
+        return None
     try:
         st = path.stat()
         return (st.st_mtime_ns, st.st_size)
     except OSError:
         return None
-
-logger = logging.getLogger(__name__)
 
 
 def decode_base64_image(image_b64: str) -> bytes:
@@ -52,8 +223,38 @@ def decode_base64_image(image_b64: str) -> bytes:
     return raw
 
 
+@dataclass
+class _CacheEntry:
+    name: str
+    engine: Any
+    registry_sig: tuple[int, int] | None
+    weight_path: Path | None
+    weight_sig: tuple[int, int] | None
+    last_used: float
+    refcount: int = 0
+    pending_close: bool = False
+    closed: bool = False
+
+
+def _idle_reaper_loop(
+    cache_ref: weakref.ref[ModelCache],
+    stop_event: threading.Event,
+    interval: float,
+) -> None:
+    while not stop_event.wait(interval):
+        cache = cache_ref()
+        if cache is None:
+            break
+        try:
+            cache.evict_idle()
+        except Exception:
+            logger.exception("Error in ModelCache idle unload reaper")
+        finally:
+            del cache
+
+
 class ModelCache:
-    """Thread-safe LRU cache of loaded InferenceEngine instances."""
+    """Thread-safe, reference-counted LRU cache of loaded InferenceEngine instances."""
 
     def __init__(
         self,
@@ -63,133 +264,505 @@ class ModelCache:
         models_dir: Path | str | None = None,
         engine_factory: Callable[..., Any] | None = None,
         serialize_inference: bool = True,
+        idle_unload_seconds: float = DEFAULT_IDLE_UNLOAD_SECONDS,
+        idle_check_interval: float | None = None,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         if max_models < 1:
             raise ValueError("max_models must be >= 1")
+        if isinstance(idle_unload_seconds, bool):
+            raise ValueError("idle_unload_seconds must be a number >= 0")
+        idle_timeout = float(idle_unload_seconds)
+        if not math.isfinite(idle_timeout) or idle_timeout < 0.0:
+            raise ValueError("idle_unload_seconds must be a finite number >= 0")
+
         self.max_models = int(max_models)
         self.registry_file = registry_file
         self.models_dir = models_dir
         self._engine_factory = engine_factory or InferenceEngine
         self.serialize_inference = bool(serialize_inference)
+        self.idle_unload_seconds = idle_timeout
+        self._clock = clock or time.monotonic
+
+        if self.idle_unload_seconds > 0.0:
+            if idle_check_interval is not None:
+                interval = float(idle_check_interval)
+                if not math.isfinite(interval) or interval <= 0.0:
+                    raise ValueError("idle_check_interval must be > 0")
+                self._idle_check_interval = interval
+            else:
+                self._idle_check_interval = min(30.0, max(0.05, self.idle_unload_seconds / 4.0))
+        else:
+            self._idle_check_interval = 0.0
 
         self._lock = threading.RLock()
+        self._load_locks: dict[str, threading.Lock] = {}
         self._infer_lock = threading.Lock()
-        self._cache: OrderedDict[str, Any] = OrderedDict()
-        self._entry_sigs: dict[str, tuple[int, int] | None] = {}
+        self._cache: OrderedDict[str, _CacheEntry] = OrderedDict()
+        self._loading_count: int = 0
+
+        self._reaper_stop = threading.Event()
+        self._reaper_finalizer = weakref.finalize(self, self._reaper_stop.set)
+        self._reaper_thread: threading.Thread | None = None
+        if self.idle_unload_seconds > 0.0:
+            self.start_idle_reaper()
 
     def _resolved_registry_file(self) -> Path:
         return Path(self.registry_file) if self.registry_file is not None else REGISTRY_FILE
+
+    def _resolved_models_dir(self) -> Path:
+        return Path(self.models_dir) if self.models_dir is not None else MODELS_DIR
+
+    def _get_load_lock(self, model_name: str) -> threading.Lock:
+        with self._lock:
+            lock = self._load_locks.get(model_name)
+            if lock is None:
+                lock = threading.Lock()
+                self._load_locks[model_name] = lock
+            return lock
+
+    def _resolve_weight_path(
+        self,
+        model_name: str,
+        engine: Any,
+        *,
+        model_info: dict[str, Any] | None = None,
+    ) -> Path | None:
+        loader = getattr(engine, "loader", None)
+        if loader is not None:
+            weights_path = getattr(loader, "weights_path", None)
+            if weights_path is not None:
+                return Path(weights_path)
+
+        info = model_info if isinstance(model_info, dict) else getattr(engine, "model_info", None)
+        if isinstance(info, dict) and info.get("weights"):
+            return (self._resolved_models_dir() / str(info["weights"])).resolve()
+
+        if self.registry_file is not None or self._engine_factory is InferenceEngine:
+            try:
+                reg_info = get_model(model_name, registry_file=self.registry_file)
+            except Exception:
+                reg_info = None
+            if isinstance(reg_info, dict) and reg_info.get("weights"):
+                return (self._resolved_models_dir() / str(reg_info["weights"])).resolve()
+        return None
+
+    @staticmethod
+    def _close_entry_if_ready_locked(entry: _CacheEntry) -> bool:
+        if entry.pending_close and entry.refcount == 0 and not entry.closed:
+            entry.closed = True
+            return True
+        return False
+
+    @staticmethod
+    def _safe_close_entries(entries: list[_CacheEntry]) -> None:
+        for entry in entries:
+            try:
+                entry.engine.close()
+            except Exception:
+                logger.warning("Error closing cached model '%s'", entry.name, exc_info=True)
+
+    def _pop_idle_eviction_victim_locked(self) -> _CacheEntry | None:
+        for name, candidate in self._cache.items():
+            if candidate.refcount == 0:
+                self._cache.pop(name)
+                return candidate
+        return None
+
+    def _pop_eviction_victim_locked(self) -> _CacheEntry:
+        idle_victim = self._pop_idle_eviction_victim_locked()
+        if idle_victim is not None:
+            return idle_victim
+        _victim_name, victim = self._cache.popitem(last=False)
+        return victim
 
     def loaded_models(self) -> list[str]:
         """Return currently cached model names in LRU -> MRU order."""
         with self._lock:
             return list(self._cache.keys())
 
-    def acquire(self, model_name: str) -> Any:
-        """Fetch an engine from cache or load it, hot-reloading registry changes."""
+    def refcount(self, model_name: str) -> int:
+        """Return the active checkout reference count for a cached model."""
         with self._lock:
-            reg_path = self._resolved_registry_file()
-            current_sig = _file_signature(reg_path)
+            entry = self._cache.get(model_name)
+            return entry.refcount if entry is not None else 0
 
-            if model_name in self._cache:
-                engine = self._cache[model_name]
-                prev_sig = self._entry_sigs.get(model_name)
-                if current_sig != prev_sig and current_sig is not None:
-                    try:
-                        latest_info = get_model(model_name, registry_file=self.registry_file)
-                    except (json.JSONDecodeError, OSError) as exc:
-                        logger.warning(
-                            "Could not hot-reload registry for '%s' (%s); keeping cached model",
-                            model_name,
-                            exc,
-                        )
-                    except KeyError:
-                        if hasattr(engine, "model_info"):
-                            self._cache.pop(model_name, None)
-                            self._entry_sigs.pop(model_name, None)
-                            try:
-                                engine.close()
-                            except Exception:
-                                pass
-                            raise
-                        self._entry_sigs[model_name] = current_sig
-                    else:
-                        old_info = getattr(engine, "model_info", None)
-                        if isinstance(old_info, dict) and any(
-                            old_info.get(k) != latest_info.get(k) for k in _STRUCTURAL_KEYS
-                        ):
-                            logger.info(
-                                "Structural config changed for '%s'; reloading model weights",
-                                model_name,
-                            )
-                            self._cache.pop(model_name, None)
-                            self._entry_sigs.pop(model_name, None)
-                            try:
-                                engine.close()
-                            except Exception:
-                                logger.warning("Error closing '%s' during structural reload", model_name, exc_info=True)
-                            engine = None
-                        else:
-                            if hasattr(engine, "model_info"):
-                                engine.model_info = latest_info
-                            if hasattr(engine, "loader") and hasattr(engine.loader, "model_info"):
-                                engine.loader.model_info = latest_info
-                            self._entry_sigs[model_name] = current_sig
-                            logger.info(
-                                "Hot-reloaded metadata for '%s' from registry (defaults=%s)",
-                                model_name,
-                                get_model_defaults(latest_info),
-                            )
-
-                if engine is not None and model_name in self._cache:
-                    self._cache.move_to_end(model_name)
-                    return engine
-
-            t0 = time.perf_counter()
-            logger.info("Cache miss for model '%s'; loading into memory...", model_name)
-            engine = self._engine_factory(
-                model_name,
-                registry_file=self.registry_file,
-                models_dir=self.models_dir,
+    def start_idle_reaper(self) -> None:
+        """Start the background idle-unload thread if idle_unload_seconds > 0."""
+        if self.idle_unload_seconds <= 0.0:
+            return
+        with self._lock:
+            if self._reaper_thread is not None and self._reaper_thread.is_alive():
+                return
+            self._reaper_stop.clear()
+            thread = threading.Thread(
+                target=_idle_reaper_loop,
+                args=(weakref.ref(self), self._reaper_stop, self._idle_check_interval),
+                name="model-hub-idle-reaper",
+                daemon=True,
             )
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            while len(self._cache) >= self.max_models:
-                evicted_name, evicted = self._cache.popitem(last=False)
-                self._entry_sigs.pop(evicted_name, None)
-                logger.info("Evicting LRU model '%s' from cache", evicted_name)
+            self._reaper_thread = thread
+            thread.start()
+
+    def stop_idle_reaper(self, timeout: float = 2.0) -> None:
+        """Stop the background idle-unload thread."""
+        self._reaper_stop.set()
+        with self._lock:
+            thread = self._reaper_thread
+            self._reaper_thread = None
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=timeout)
+
+    def _acquire_entry(self, model_name: str, *, hold_ref: bool) -> _CacheEntry:
+        reg_path = self._resolved_registry_file()
+
+        # Fast path: cache hit without acquiring per-model load lock
+        with self._lock:
+            entry = self._cache.get(model_name)
+            if entry is not None and not entry.pending_close:
+                current_reg_sig = _file_signature(reg_path)
+                current_weight_sig = (
+                    _file_signature(entry.weight_path) if entry.weight_path is not None else None
+                )
+                if current_reg_sig == entry.registry_sig and current_weight_sig == entry.weight_sig:
+                    self._cache.move_to_end(model_name)
+                    entry.last_used = self._clock()
+                    if hold_ref:
+                        entry.refcount += 1
+                    return entry
+
+        # Slow path: serialize load/reload ONLY for this model_name
+        load_lock = self._get_load_lock(model_name)
+        try:
+            with load_lock:
+                to_close_before_load: list[_CacheEntry] = []
+
+                with self._lock:
+                    entry = self._cache.get(model_name)
+                    current_reg_sig = _file_signature(reg_path)
+                    if entry is not None and not entry.pending_close:
+                        current_weight_sig = (
+                            _file_signature(entry.weight_path)
+                            if entry.weight_path is not None
+                            else None
+                        )
+                        if (
+                            current_reg_sig == entry.registry_sig
+                            and current_weight_sig == entry.weight_sig
+                        ):
+                            self._cache.move_to_end(model_name)
+                            entry.last_used = self._clock()
+                            if hold_ref:
+                                entry.refcount += 1
+                            return entry
+                    else:
+                        entry = None
+                        current_weight_sig = None
+
+                if entry is not None:
+                    # Inspect registry / weight signature updates OUTSIDE self._lock
+                    must_reload = current_weight_sig != entry.weight_sig
+                    latest_info: dict[str, Any] | None = None
+                    registry_read_failed = False
+
+                    if current_reg_sig != entry.registry_sig and current_reg_sig is not None:
+                        try:
+                            latest_info = get_model(model_name, registry_file=self.registry_file)
+                        except (json.JSONDecodeError, OSError) as exc:
+                            registry_read_failed = True
+                            logger.warning(
+                                "Could not hot-reload registry for '%s' (%s); keeping cached model",
+                                model_name,
+                                exc,
+                            )
+                        except KeyError:
+                            if hasattr(entry.engine, "model_info"):
+                                evicted_for_missing: list[_CacheEntry] = []
+                                with self._lock:
+                                    if self._cache.get(model_name) is entry:
+                                        self._cache.pop(model_name, None)
+                                        entry.pending_close = True
+                                        if self._close_entry_if_ready_locked(entry):
+                                            evicted_for_missing.append(entry)
+                                self._safe_close_entries(evicted_for_missing)
+                                raise
+                            latest_info = None
+
+                    if not must_reload and latest_info is not None:
+                        old_info = getattr(entry.engine, "model_info", None)
+                        structural_changed = isinstance(old_info, dict) and any(
+                            old_info.get(k) != latest_info.get(k) for k in _STRUCTURAL_KEYS
+                        )
+                        new_weight_path = self._resolve_weight_path(
+                            model_name,
+                            entry.engine,
+                            model_info=latest_info,
+                        )
+                        new_weight_sig = (
+                            _file_signature(new_weight_path)
+                            if new_weight_path is not None
+                            else None
+                        )
+                        if (
+                            structural_changed
+                            or new_weight_path != entry.weight_path
+                            or new_weight_sig != entry.weight_sig
+                        ):
+                            must_reload = True
+
+                    if not must_reload:
+                        with self._lock:
+                            if self._cache.get(model_name) is entry and not entry.pending_close:
+                                if latest_info is not None:
+                                    if hasattr(entry.engine, "model_info"):
+                                        entry.engine.model_info = latest_info
+                                    if hasattr(entry.engine, "loader") and hasattr(
+                                        entry.engine.loader, "model_info"
+                                    ):
+                                        entry.engine.loader.model_info = latest_info
+                                    logger.info(
+                                        "Hot-reloaded metadata for '%s' from registry (defaults=%s)",
+                                        model_name,
+                                        get_model_defaults(latest_info),
+                                    )
+                                if not registry_read_failed:
+                                    entry.registry_sig = current_reg_sig
+                                self._cache.move_to_end(model_name)
+                                entry.last_used = self._clock()
+                                if hold_ref:
+                                    entry.refcount += 1
+                                return entry
+                    else:
+                        logger.info(
+                            "Reloading '%s' due to structural config or weight file change",
+                            model_name,
+                        )
+                        with self._lock:
+                            if self._cache.get(model_name) is entry:
+                                self._cache.pop(model_name, None)
+                                entry.pending_close = True
+                                if self._close_entry_if_ready_locked(entry):
+                                    to_close_before_load.append(entry)
+                        if to_close_before_load:
+                            self._safe_close_entries(to_close_before_load)
+                            to_close_before_load.clear()
+                            free_cached_memory()
+
+                # Reserve slot and evict unused LRU models BEFORE loading new weights
+                slot_reserved = False
                 try:
-                    evicted.close()
-                except Exception:
-                    logger.warning("Error closing evicted model '%s'", evicted_name, exc_info=True)
-            self._cache[model_name] = engine
-            self._entry_sigs[model_name] = _file_signature(reg_path)
-            logger.info("Model '%s' cached in %.1f ms (loaded=%s)", model_name, elapsed_ms, list(self._cache.keys()))
-            return engine
+                    with self._lock:
+                        self._loading_count += 1
+                        slot_reserved = True
+                        while len(self._cache) + self._loading_count > self.max_models:
+                            victim = self._pop_idle_eviction_victim_locked()
+                            if victim is None:
+                                break
+                            victim.pending_close = True
+                            logger.info(
+                                "Pre-evicting LRU model '%s' before loading '%s'",
+                                victim.name,
+                                model_name,
+                            )
+                            if self._close_entry_if_ready_locked(victim):
+                                to_close_before_load.append(victim)
+                    if to_close_before_load:
+                        self._safe_close_entries(to_close_before_load)
+                        to_close_before_load.clear()
+                        free_cached_memory()
+
+                    # Load new engine OUTSIDE self._lock so other models remain unblocked
+                    t0 = time.perf_counter()
+                    logger.info("Cache miss for model '%s'; loading into memory...", model_name)
+                    engine = self._engine_factory(
+                        model_name,
+                        registry_file=self.registry_file,
+                        models_dir=self.models_dir,
+                    )
+                    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                    reg_sig_after = _file_signature(reg_path)
+                    weight_path = self._resolve_weight_path(model_name, engine)
+                    weight_sig = _file_signature(weight_path)
+                    new_entry = _CacheEntry(
+                        name=model_name,
+                        engine=engine,
+                        registry_sig=reg_sig_after,
+                        weight_path=weight_path,
+                        weight_sig=weight_sig,
+                        last_used=self._clock(),
+                        refcount=1 if hold_ref else 0,
+                    )
+
+                    to_close_evicted: list[_CacheEntry] = []
+                    with self._lock:
+                        self._loading_count -= 1
+                        slot_reserved = False
+
+                        existing = self._cache.pop(model_name, None)
+                        if existing is not None:
+                            existing.pending_close = True
+                            if self._close_entry_if_ready_locked(existing):
+                                to_close_evicted.append(existing)
+
+                        while len(self._cache) >= self.max_models:
+                            victim = self._pop_eviction_victim_locked()
+                            victim.pending_close = True
+                            logger.info(
+                                "Evicting LRU model '%s' from cache (refcount=%d)",
+                                victim.name,
+                                victim.refcount,
+                            )
+                            if self._close_entry_if_ready_locked(victim):
+                                to_close_evicted.append(victim)
+
+                        self._cache[model_name] = new_entry
+                        loaded_names = list(self._cache.keys())
+                finally:
+                    if slot_reserved:
+                        with self._lock:
+                            self._loading_count = max(0, self._loading_count - 1)
+
+                if to_close_evicted:
+                    self._safe_close_entries(to_close_evicted)
+                logger.info(
+                    "Model '%s' cached in %.1f ms (loaded=%s)",
+                    model_name,
+                    elapsed_ms,
+                    loaded_names,
+                )
+                return new_entry
+        except EngineOutOfMemoryError:
+            raise
+        except BaseException as exc:
+            if is_oom_error(exc):
+                self.handle_oom()
+                raise EngineOutOfMemoryError(
+                    f"Out of memory while loading model '{model_name}': {exc}"
+                ) from exc
+            raise
+
+    def _release_entry(self, entry: _CacheEntry) -> None:
+        should_close = False
+        with self._lock:
+            if entry.refcount > 0:
+                entry.refcount -= 1
+            entry.last_used = self._clock()
+            should_close = self._close_entry_if_ready_locked(entry)
+        if should_close:
+            self._safe_close_entries([entry])
+
+    def acquire(self, model_name: str) -> Any:
+        """Fetch an engine from cache or load it, hot-reloading registry/weight changes."""
+        return self._acquire_entry(model_name, hold_ref=False).engine
+
+    @contextmanager
+    def checkout(self, model_name: str) -> Iterator[Any]:
+        """Acquire a reference-counted engine lease and defer close() until released."""
+        entry = self._acquire_entry(model_name, hold_ref=True)
+        try:
+            yield entry.engine
+        finally:
+            self._release_entry(entry)
 
     def run_locked(self, model_name: str, fn: Callable[[Any], Any]) -> Any:
-        """Acquire engine and run `fn(engine)` with optional GPU serialization lock."""
-        engine = self.acquire(model_name)
-        if self.serialize_inference:
-            with self._infer_lock:
+        """Checkout engine under refcount and run `fn(engine)` with optional GPU lock."""
+        try:
+            with self.checkout(model_name) as engine:
+                if self.serialize_inference:
+                    with self._infer_lock:
+                        return fn(engine)
                 return fn(engine)
-        return fn(engine)
+        except EngineOutOfMemoryError:
+            raise
+        except BaseException as exc:
+            if is_oom_error(exc):
+                self.handle_oom()
+                raise EngineOutOfMemoryError(
+                    f"Out of memory during inference for model '{model_name}': {exc}"
+                ) from exc
+            raise
+
+    def handle_oom(self) -> list[str]:
+        """Evict cached models and release cached memory after an OOM failure."""
+        logger.error("Handling OOM event: unloading idle cached models and freeing memory")
+        evicted: list[str] = []
+        to_close: list[_CacheEntry] = []
+        with self._lock:
+            for name in list(self._cache.keys()):
+                entry = self._cache.pop(name)
+                entry.pending_close = True
+                evicted.append(name)
+                if self._close_entry_if_ready_locked(entry):
+                    to_close.append(entry)
+        if to_close:
+            self._safe_close_entries(to_close)
+        free_cached_memory()
+        return evicted
+
+    def evict_idle(self, now: float | None = None) -> list[str]:
+        """Unload models that have been idle (refcount == 0) past idle_unload_seconds."""
+        if self.idle_unload_seconds <= 0.0:
+            return []
+        current_time = self._clock() if now is None else float(now)
+        unloaded: list[str] = []
+        to_close: list[_CacheEntry] = []
+        with self._lock:
+            for name in list(self._cache.keys()):
+                entry = self._cache[name]
+                if (
+                    entry.refcount == 0
+                    and (current_time - entry.last_used) >= self.idle_unload_seconds
+                ):
+                    self._cache.pop(name, None)
+                    entry.pending_close = True
+                    unloaded.append(name)
+                    if self._close_entry_if_ready_locked(entry):
+                        to_close.append(entry)
+        if unloaded:
+            logger.info(
+                "Unloading idle model(s) after %.1fs inactivity: %s",
+                self.idle_unload_seconds,
+                unloaded,
+            )
+        if to_close:
+            self._safe_close_entries(to_close)
+            free_cached_memory()
+        return unloaded
 
     def reload(self, model_name: str | None = None) -> list[str]:
         """Evict one or all cached models so next call reloads fresh weights/metadata."""
-        removed: list[str] = []
+        if model_name is not None:
+            load_lock = self._get_load_lock(model_name)
+            with load_lock:
+                return self._reload_targets([model_name])
         with self._lock:
-            targets = [model_name] if model_name is not None else list(self._cache.keys())
+            targets = list(self._cache.keys())
+        return self._reload_targets(targets)
+
+    def _reload_targets(self, targets: list[str]) -> list[str]:
+        removed: list[str] = []
+        to_close: list[_CacheEntry] = []
+        with self._lock:
             for name in targets:
-                self._entry_sigs.pop(name, None)
-                engine = self._cache.pop(name, None)
-                if engine is not None:
+                entry = self._cache.pop(name, None)
+                if entry is not None:
                     removed.append(name)
-                    logger.info("Reloading/unloading cached model '%s'", name)
-                    try:
-                        engine.close()
-                    except Exception:
-                        logger.warning("Error closing reloaded model '%s'", name, exc_info=True)
+                    entry.pending_close = True
+                    logger.info(
+                        "Reloading/unloading cached model '%s' (refcount=%d)",
+                        name,
+                        entry.refcount,
+                    )
+                    if self._close_entry_if_ready_locked(entry):
+                        to_close.append(entry)
+        if to_close:
+            self._safe_close_entries(to_close)
         return removed
+
+    def close(self) -> None:
+        """Stop background idle reaper and unload all cached models."""
+        self.stop_idle_reaper()
+        self.reload()
 
 
 def collect_cuda_diagnostics() -> dict[str, Any]:
@@ -249,12 +822,22 @@ class PredictionService:
         self.log_dir = str(log_dir) if log_dir is not None else None
         self.cuda_info = cuda_info
 
-    def health(self) -> dict[str, Any]:
+    def health(self, *, detailed: bool = True) -> dict[str, Any]:
         models = list_models(registry_file=self.registry_file)
+        loaded = self.cache.loaded_models()
+        if not detailed:
+            return {
+                "status": "ok",
+                "registered_models": len(models),
+                "loaded_model_count": len(loaded),
+                "max_cached_models": self.cache.max_models,
+            }
+
         info: dict[str, Any] = {
             "status": "ok",
             "registered_models": len(models),
-            "loaded_models": self.cache.loaded_models(),
+            "loaded_models": loaded,
+            "loaded_model_count": len(loaded),
             "max_cached_models": self.cache.max_models,
         }
         if self.log_dir:
@@ -268,6 +851,20 @@ class PredictionService:
 
     def get_model(self, model_name: str) -> dict[str, Any]:
         return get_model(model_name, registry_file=self.registry_file)
+
+    def list_functions(self) -> list[dict[str, Any]]:
+        functions: list[dict[str, Any]] = []
+        for model in self.list_models():
+            if model.get("enabled", True) is False:
+                continue
+            functions.append(build_cvat_function_metadata(model))
+        return functions
+
+    def get_function(self, model_name: str) -> dict[str, Any]:
+        model = self.get_model(model_name)
+        if model.get("enabled", True) is False:
+            raise KeyError(f"Model is disabled: {model_name}")
+        return build_cvat_function_metadata(model)
 
     def preload_models(self, model_names: list[str]) -> dict[str, str]:
         """Pre-load models into cache at startup without crashing on single-model errors."""

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 
@@ -13,6 +14,8 @@ DEFAULT_SERVER_HOST = "192.168.1.183"
 DEFAULT_HUB_PORT = 8081
 DEFAULT_CONTAINER_NAME = "cvat_model_hub"
 DEFAULT_MAX_MODELS = 2
+DEFAULT_IDLE_UNLOAD_SECONDS = 600
+DEFAULT_VRAM_FRACTION = 0.4
 DEFAULT_LOG_LEVEL = "INFO"
 
 DEFAULT_CVAT_URL = "http://192.168.1.183:8080"
@@ -97,3 +100,30 @@ def get_env_int(key: str, default: int) -> int:
         return int(raw.strip())
     except ValueError as exc:
         raise ValueError(f"Environment variable '{key}' must be an integer, got {raw!r}") from exc
+
+
+def get_env_float(key: str, default: float) -> float:
+    """Parse non-empty env var as finite float; raise clear ValueError on invalid value."""
+    raw = os.getenv(key)
+    if raw is None or not raw.strip():
+        return float(default)
+    try:
+        value = float(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"Environment variable '{key}' must be a number, got {raw!r}") from exc
+    if not math.isfinite(value):
+        raise ValueError(f"Environment variable '{key}' must be a finite number, got {raw!r}")
+    return value
+
+
+def get_env_bool(key: str, default: bool = False) -> bool:
+    """Parse non-empty env var as bool; raise clear ValueError on invalid value."""
+    raw = os.getenv(key)
+    if raw is None or not raw.strip():
+        return bool(default)
+    normalized = raw.strip().lower()
+    if normalized in ("1", "true", "yes", "on"):
+        return True
+    if normalized in ("0", "false", "no", "off"):
+        return False
+    raise ValueError(f"Environment variable '{key}' must be a boolean, got {raw!r}")
