@@ -11,6 +11,7 @@ import json
 import os
 import re
 import textwrap
+from collections.abc import Callable
 from copy import deepcopy
 from datetime import timedelta
 from functools import wraps
@@ -44,28 +45,29 @@ from cvat.apps.engine.models import (
     Job,
     Label,
     MediaType,
-    RequestAction,
-    RequestTarget,
     ShapeType,
     SourceType,
     Task,
 )
 from cvat.apps.engine.permissions import TaskPermission
-from cvat.apps.engine.rq import RequestId, define_dependent_job
+from cvat.apps.engine.rq import define_dependent_job
 from cvat.apps.engine.serializers import LabeledDataSerializer
 from cvat.apps.engine.task import ensure_task_is_initialized
 from cvat.apps.engine.types import ExtendedRequest
 from cvat.apps.engine.utils import get_rq_lock_by_user, get_rq_lock_for_job, take_by
 from cvat.apps.events.handlers import handle_function_call
 from cvat.apps.iam.filters import ORGANIZATION_OPEN_API_PARAMETERS
+from cvat.apps.lambda_manager.execution import invoke_with_retry, run_detector
 from cvat.apps.lambda_manager.models import FunctionKind
 from cvat.apps.lambda_manager.permissions import LambdaPermission, LambdaRequestPermission
+from cvat.apps.lambda_manager.request_queue import build_request_id, check_and_clear_conflicts
 from cvat.apps.lambda_manager.rq import LambdaRQMeta
 from cvat.apps.lambda_manager.serializers import (
     FunctionCallRequestSerializer,
     FunctionCallSerializer,
 )
 from cvat.apps.lambda_manager.signals import internal_ai_agent_function_call_signal
+from cvat.apps.lambda_manager.snapshots import create_snapshot
 from cvat.apps.lambda_manager.utils import ROIHelper
 from cvat.utils.http import make_requests_session
 
@@ -330,7 +332,7 @@ class LambdaFunction:
                 )
 
         threshold = data.get("threshold")
-        if threshold:
+        if threshold is not None:
             payload.update({"threshold": threshold})
         mapping = data.get("mapping", {})
         requested_roi = data.get("roi")
@@ -528,7 +530,7 @@ class LambdaFunction:
                 }
             )
             max_distance = data.get("max_distance")
-            if max_distance:
+            if max_distance is not None:
                 payload.update({"max_distance": max_distance})
         elif self.kind == FunctionKind.TRACKER:
             signer = TimestampSigner(salt=f"cvat-tracker-state:{self.id}")
@@ -759,24 +761,12 @@ class LambdaQueue:
         roi: list | None = None,
     ) -> LambdaJob:
         queue = self._get_queue()
-        rq_id = RequestId(
-            action=RequestAction.AUTOANNOTATE, target=RequestTarget.TASK, target_id=task
-        ).render()
+        task_rq_id = build_request_id(task)
 
-        # Ensure that there is no race condition when processing parallel requests.
-        # Enqueuing an RQ job with (queue, user) lock  but without (queue, rq_id) lock
-        # may lead to queue jamming for a user due to self-dependencies.
-        with get_rq_lock_for_job(queue, rq_id):
-            if rq_job := queue.fetch_job(rq_id):
-                if rq_job.get_status(refresh=False) not in {
-                    rq.job.JobStatus.FAILED,
-                    rq.job.JobStatus.FINISHED,
-                }:
-                    raise ValidationError(
-                        "Only one running request is allowed for the same task #{}".format(task),
-                        code=status.HTTP_409_CONFLICT,
-                    )
-                rq_job.delete()
+        # Ensure that there is no race condition when processing parallel requests,
+        # including task vs child-job conflicts, by locking on the parent task.
+        with get_rq_lock_for_job(queue, task_rq_id):
+            rq_id = check_and_clear_conflicts(queue, task_id=task, job_id=job)
 
             # LambdaJob(None) is a workaround for python-rq. It has multiple issues
             # with invocation of non-trivial functions. For example, it cannot run
@@ -806,7 +796,7 @@ class LambdaQueue:
                         "max_distance": max_distance,
                         "roi": roi,
                     },
-                    depends_on=define_dependent_job(queue, user_id),
+                    depends_on=define_dependent_job(queue, user_id, rq_id=rq_id),
                     result_ttl=self.RESULT_TTL.total_seconds(),
                     failure_ttl=self.FAILED_TTL.total_seconds(),
                 )
@@ -993,6 +983,7 @@ class LambdaJob:
 
     def to_dict(self):
         lambda_func = self.job.kwargs.get("function")
+        rq_meta = LambdaRQMeta.for_job(self.job)
         dict_ = {
             "id": self.job.id,
             "function": {
@@ -1008,7 +999,8 @@ class LambdaJob:
                 ),
             },
             "status": self.job.get_status(),
-            "progress": LambdaRQMeta.for_job(self.job).progress,
+            "progress": rq_meta.progress,
+            "failed_frames": rq_meta.failed_frames or [],
             "enqueued": self.job.enqueued_at,
             "started": self.job.started_at,
             "ended": self.job.ended_at,
@@ -1069,55 +1061,42 @@ class LambdaJob:
         *,
         db_job: Job | None = None,
         roi: list | None = None,
+        cleanup: bool = False,
+        delete_existing: Callable[[], None] | None = None,
     ) -> int:
         collector = DetectionResultCollector(db_task, db_job)
-        invocation_count = 0
-
         converter = DetectionResultConverter(db_task)
-
         frame_set = cls._get_frame_set(db_task, db_job)
 
-        for frame in frame_set:
-            if frame in db_task.data.deleted_frames:
-                continue
-
-            annotations = function.invoke(
-                db_task,
-                db_job=db_job,
-                data={
-                    "frame": frame,
-                    "mapping": mapping,
-                    "threshold": threshold,
-                    "conv_mask_to_poly": conv_mask_to_poly,
-                    "roi": roi,
-                },
-                converter=converter,
-            )
-
-            invocation_count += 1
-            progress = (frame + 1) / db_task.data.size
-            if not cls._update_progress(progress):
-                break
-
-            collector.add(annotations)
-
-            # Accumulate data during 100 frames before submitting results.
-            # It is optimization to make fewer calls to our server. Also
-            # it isn't possible to keep all results in memory.
-            if frame and frame % 100 == 0:
-                collector.submit()
-
-        collector.submit()
-        return invocation_count
+        return run_detector(
+            function,
+            db_task,
+            threshold=threshold,
+            mapping=mapping,
+            conv_mask_to_poly=conv_mask_to_poly,
+            cleanup=cleanup,
+            db_job=db_job,
+            roi=roi,
+            frame_set=frame_set,
+            collector=collector,
+            converter=converter,
+            update_progress=cls._update_progress,
+            delete_existing=delete_existing or (lambda: None),
+        )
 
     @staticmethod
     # progress is in [0, 1] range
-    def _update_progress(progress):
+    def _update_progress(progress: float, failed_frames: list[int] | None = None):
         job = rq.get_current_job()
+        if job is None:
+            return True
+
         rq_job_meta = LambdaRQMeta.for_job(job)
         # If the job has been deleted, get_status will return None. Thus it will
-        # exist the loop.
+        # exit the loop.
         rq_job_meta.progress = int(progress * 100)
+        if failed_frames is not None:
+            rq_job_meta.failed_frames = list(failed_frames)
         rq_job_meta.save()
 
         return job.get_status()
@@ -1152,6 +1131,12 @@ class LambdaJob:
             data = dm.task.get_task_data(db_task.id)
 
         frame_set = cls._get_frame_set(db_task, db_job)
+        if not frame_set:
+            cls._update_progress(1.0)
+            return 0
+
+        if not cls._update_progress(0.0):
+            return 0
 
         boxes_by_frame = {frame: [] for frame in frame_set}
         shapes_without_boxes = []
@@ -1163,6 +1148,9 @@ class LambdaJob:
 
         paths = {}
         invocation_count = 0
+        total_pairs = len(frame_set) - 1
+        if total_pairs == 0:
+            cls._update_progress(1.0)
         for i, (frame0, frame1) in enumerate(zip(frame_set[:-1], frame_set[1:])):
             boxes0 = boxes_by_frame[frame0]
             for box in boxes0:
@@ -1173,17 +1161,19 @@ class LambdaJob:
 
             boxes1 = boxes_by_frame[frame1]
             if boxes0 and boxes1:
-                matching = function.invoke(
-                    db_task,
-                    db_job=db_job,
-                    data={
-                        "frame0": frame0,
-                        "frame1": frame1,
-                        "boxes0": boxes0,
-                        "boxes1": boxes1,
-                        "threshold": threshold,
-                        "max_distance": max_distance,
-                    },
+                matching = invoke_with_retry(
+                    lambda f0=frame0, f1=frame1, b0=boxes0, b1=boxes1: function.invoke(
+                        db_task,
+                        db_job=db_job,
+                        data={
+                            "frame0": f0,
+                            "frame1": f1,
+                            "boxes0": b0,
+                            "boxes1": b1,
+                            "threshold": threshold,
+                            "max_distance": max_distance,
+                        },
+                    )
                 )
                 invocation_count += 1
 
@@ -1193,7 +1183,7 @@ class LambdaJob:
                         boxes1[idx1]["path_id"] = path_id
                         paths[path_id].append(boxes1[idx1])
 
-            if not LambdaJob._update_progress((i + 1) / len(frame_set)):
+            if not LambdaJob._update_progress((i + 1) / total_pairs):
                 break
 
         for box in boxes_by_frame[frame_set[-1]]:
@@ -1255,13 +1245,11 @@ class LambdaJob:
         else:
             db_task = Task.objects.get(pk=task)
 
-        if cleanup:
+        def delete_existing() -> None:
             if db_job:
                 dm.task.delete_job_data(db_job.id)
-            elif db_task:
-                dm.task.delete_task_data(db_task.id)
             else:
-                assert False
+                dm.task.delete_task_data(db_task.id)
 
         count = 0
         if function.kind == FunctionKind.DETECTOR:
@@ -1273,24 +1261,33 @@ class LambdaJob:
                 kwargs.get("conv_mask_to_poly"),
                 db_job=db_job,
                 roi=kwargs.get("roi"),
+                cleanup=cleanup,
+                delete_existing=delete_existing,
             )
-        elif function.kind == FunctionKind.REID:
-            count = cls._call_reid(
-                function,
-                db_task,
-                kwargs.get("threshold"),
-                kwargs.get("max_distance"),
-                db_job=db_job,
-            )
+        else:
+            create_snapshot(db_task.id, db_job.id if db_job else None)
+            if cleanup:
+                delete_existing()
+
+            if function.kind == FunctionKind.REID:
+                count = cls._call_reid(
+                    function,
+                    db_task,
+                    kwargs.get("threshold"),
+                    kwargs.get("max_distance"),
+                    db_job=db_job,
+                )
 
         if count:
-            rq_job_meta = LambdaRQMeta.for_job(rq.get_current_job())
-            internal_ai_agent_function_call_signal.send(
-                sender=function,
-                user_id=rq_job_meta.user.id,
-                org_id=rq_job_meta.org_id,
-                count=count,
-            )
+            rq_job = rq.get_current_job()
+            if rq_job is not None:
+                rq_job_meta = LambdaRQMeta.for_job(rq_job)
+                internal_ai_agent_function_call_signal.send(
+                    sender=function,
+                    user_id=rq_job_meta.user.id,
+                    org_id=rq_job_meta.org_id,
+                    count=count,
+                )
 
 
 def return_response(success_code=status.HTTP_200_OK):
