@@ -3,14 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 import React from 'react';
-import { Link } from 'react-router-dom';
 import { MenuProps } from 'antd/lib/menu';
 import { usePlugins } from 'utils/hooks';
 import { CVATMenuEditLabel } from 'components/common/cvat-menu-edit-label';
 import { LabelWithCountHOF } from 'components/common/label-with-count';
 
 interface MenuItemsData {
-    projectId: number;
     startEditField: (key: string) => void;
     pluginActions: ReturnType<typeof usePlugins>;
     onExportDataset: () => void;
@@ -19,7 +17,6 @@ interface MenuItemsData {
     onDeleteProject: () => void;
     selectedIds: number[];
     isExportDatasetDisabled: boolean;
-    isQualityControlDisabled: boolean;
 }
 
 export default function ProjectActionsItems(
@@ -27,7 +24,6 @@ export default function ProjectActionsItems(
     projectMenuProps: unknown,
 ): MenuProps['items'] {
     const {
-        projectId,
         startEditField,
         pluginActions,
         onExportDataset,
@@ -36,7 +32,6 @@ export default function ProjectActionsItems(
         onDeleteProject,
         selectedIds = [],
         isExportDatasetDisabled,
-        isQualityControlDisabled,
     } = menuItemsData;
 
     const isBulkMode = selectedIds.length > 1;
@@ -73,24 +68,6 @@ export default function ProjectActionsItems(
         label: <CVATMenuEditLabel>{withCount('Assignee', 'edit_assignee')}</CVATMenuEditLabel>,
         disabled: isDisabled('edit_assignee'),
     }, 30]);
-
-    menuItems.push([{
-        key: 'view-analytics',
-        label: <Link to={`/projects/${projectId}/analytics`}>View analytics</Link>,
-        disabled: isDisabled('view-analytics'),
-    }, 40]);
-
-    menuItems.push([{
-        key: 'quality-control',
-        label: <Link to={`/projects/${projectId}/quality-control`}>Quality control</Link>,
-        disabled: isDisabled('quality-control') || isQualityControlDisabled,
-    }, 50]);
-
-    menuItems.push([{
-        key: 'set-webhooks',
-        label: <Link to={`/projects/${projectId}/webhooks`}>Setup webhooks</Link>,
-        disabled: isDisabled('set-webhooks'),
-    }, 60]);
 
     menuItems.push([{
         type: 'divider',

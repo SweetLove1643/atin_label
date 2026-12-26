@@ -9,7 +9,6 @@ import config from 'config';
 
 import ObjectState, { SerializedData } from 'cvat-core/src/object-state';
 import { AudioIntervalState } from 'cvat-core/src/annotations-objects/audio-interval-state';
-import Webhook, { type WebhookEvent } from 'cvat-core/src/webhook';
 import MLModel from 'cvat-core/src/ml-model';
 import CloudStorage from 'cvat-core/src/cloud-storage';
 import {
@@ -20,20 +19,11 @@ import {
     SerializedApiToken, SerializedInterval,
 } from 'cvat-core/src/server-response-types';
 import {
-    OrganizationMembersFilter, AnalyticsEventsFilter, ApiTokensFilter, ApiTokenModifiableFields,
-    UserGrowthDataModifiableFields,
+    OrganizationMembersFilter, ApiTokensFilter, ApiTokenModifiableFields,
 } from 'cvat-core/src/server-request-types';
 import { UpdateStatusData } from 'cvat-core/src/core-types';
 import { Job, Task } from 'cvat-core/src/session';
 import Project from 'cvat-core/src/project';
-import {
-    AnnotationConflict, ConflictSeverity, QualityConflict, QualityConflictRequirement,
-    QualityReport, QualityRequirement,
-    QualityRequirementSaveFields, QualitySettings, QualitySettingsSaveFields, QualitySummary,
-    QualityReportScoreComponents, QualityReportRequirementCalculation, QualityReportRequirementSummaryItem,
-    QualityReportRequirementCalculationStatus, QualityReportRequirementCalculationReason,
-} from 'cvat-core/src/quality';
-import ConsensusSettings from 'cvat-core/src/consensus-settings';
 import ApiToken from 'cvat-core/src/api-token';
 import { FramesMetaData, FrameData } from 'cvat-core/src/frames';
 import { ServerError, RequestError } from 'cvat-core/src/exceptions';
@@ -46,7 +36,6 @@ import { Storage, StorageData } from 'cvat-core/src/storage';
 import Issue from 'cvat-core/src/issue';
 import Comment from 'cvat-core/src/comment';
 import User from 'cvat-core/src/user';
-import UserGrowthData from 'cvat-core/src/growth';
 import Organization, { Membership, Invitation } from 'cvat-core/src/organization';
 import AnnotationGuide from 'cvat-core/src/guide';
 import { JobValidationLayout, TaskValidationLayout } from 'cvat-core/src/validation-layout';
@@ -98,10 +87,8 @@ export {
     ObjectType,
     LabelType,
     Storage,
-    Webhook,
     Issue,
     User,
-    UserGrowthData,
     CloudStorage,
     Organization,
     Membership,
@@ -122,16 +109,7 @@ export {
     BaseAction,
     BaseShapesAction,
     BaseCollectionAction,
-    QualityReport,
-    QualityConflict,
-    QualitySettings,
-    QualityRequirement,
-    QualityReportRequirementCalculationStatus,
-    QualityReportRequirementCalculationReason,
-    ConsensusSettings,
     ApiToken,
-    AnnotationConflict,
-    ConflictSeverity,
     FramesMetaData,
     ServerError,
     RequestError,
@@ -149,34 +127,24 @@ export {
 };
 
 export type {
-    QualityConflictRequirement,
     SerializedData,
     SerializedAttribute,
     SerializedLabel,
     SerializedApiToken,
     StorageData,
     APIWrapperEnterOptions,
-    QualitySummary,
-    QualityReportScoreComponents,
-    QualityReportRequirementCalculation,
-    QualityReportRequirementSummaryItem,
     CVATCore,
     SerializedAPISchema,
     ProjectOrTaskOrJob,
     RequestOperation,
     UpdateStatusData,
     OrganizationMembersFilter,
-    QualitySettingsSaveFields,
-    QualityRequirementSaveFields,
-    AnalyticsEventsFilter,
     MinimalShape,
     InteractorResults,
     TrackerResults,
     ApiTokenModifiableFields,
     ApiTokensFilter,
-    UserGrowthDataModifiableFields,
     ImageProcessing,
     SerializedImageFilter,
     SerializedInterval,
-    WebhookEvent,
 };

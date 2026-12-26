@@ -6,7 +6,6 @@
 import React, {
     useState, useRef, useEffect, useCallback,
 } from 'react';
-import { Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import dayjs from 'dayjs';
 import _ from 'lodash';
@@ -58,7 +57,6 @@ export interface Props {
 }
 
 export enum MenuActions {
-    SET_WEBHOOKS = 'SET_WEBHOOKS',
     REMOVE_ORGANIZATION = 'REMOVE_ORGANIZATION',
 }
 
@@ -173,32 +171,26 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                                     <Text className='cvat-title'>{`Organization: ${slug} `}</Text>
                                 </Text>
                             </Col>
-                            <Col>
-                                <Dropdown
-                                    menu={{
-                                        items: [
-                                            {
-                                                key: MenuActions.SET_WEBHOOKS,
-                                                label: <Link to='/organization/webhooks'>Setup webhooks</Link>,
-                                            },
-                                            ...(owner && userID === owner.id ? [{
-                                                type: 'divider' as const,
-                                            }, {
+                            {owner && userID === owner.id ? (
+                                <Col>
+                                    <Dropdown
+                                        menu={{
+                                            items: [{
                                                 key: MenuActions.REMOVE_ORGANIZATION,
                                                 onClick: onRemove,
                                                 label: 'Remove organization',
-                                            }] : []),
-                                        ],
-                                        className: 'cvat-organization-actions-menu',
-                                    }}
-                                    trigger={['click']}
-                                >
-                                    <Button size='middle' className='cvat-organization-page-actions-button'>
-                                        <Text className='cvat-text-color'>Actions</Text>
-                                        <MoreOutlined className='cvat-menu-icon' />
-                                    </Button>
-                                </Dropdown>
-                            </Col>
+                                            }],
+                                            className: 'cvat-organization-actions-menu',
+                                        }}
+                                        trigger={['click']}
+                                    >
+                                        <Button size='middle' className='cvat-organization-page-actions-button'>
+                                            <Text className='cvat-text-color'>Actions</Text>
+                                            <MoreOutlined className='cvat-menu-icon' />
+                                        </Button>
+                                    </Dropdown>
+                                </Col>
+                            ) : null}
                         </Row>
                         <Text
                             editable={{

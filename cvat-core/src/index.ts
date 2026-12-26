@@ -2,10 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-import {
-    AnalyticsEventsFilter, QualityConflictsFilter, QualityReportsFilter,
-    QualitySettingsFilter, QualityRequirementsFilter, ConsensusSettingsFilter, ApiTokensFilter,
-} from './server-request-types';
+import { ApiTokensFilter } from './server-request-types';
 import PluginRegistry from './plugins';
 import serverProxy from './server-proxy';
 import lambdaManager from './lambda-manager';
@@ -31,14 +28,8 @@ import Comment from './comment';
 import { FrameData, FramesMetaData } from './frames';
 import CloudStorage from './cloud-storage';
 import Organization, { Invitation } from './organization';
-import Webhook from './webhook';
-import {
-    QualityConflict, QualityReport, QualityRequirement, QualitySettings,
-} from './quality';
-import ConsensusSettings from './consensus-settings';
 import AnnotationGuide from './guide';
 import ApiToken from './api-token';
-import UserGrowthData from './growth';
 import { JobValidationLayout, TaskValidationLayout } from './validation-layout';
 import { Request } from './request';
 import AboutData from './about';
@@ -107,9 +98,6 @@ export default interface CVATCore {
     users: {
         get: any;
     };
-    growth: {
-        get: (userId: number) => Promise<UserGrowthData[]>;
-    };
     apiTokens: {
         get: (filter: ApiTokensFilter) => Promise<PaginatedResource<ApiToken>>;
     };
@@ -168,35 +156,6 @@ export default interface CVATCore {
             page?: number,
             filter?: string,
         }) => Promise<Invitation[] & { count: number }>;
-    };
-    webhooks: {
-        get: any;
-    };
-    consensus: {
-        settings: {
-            get: (filter: ConsensusSettingsFilter) => Promise<ConsensusSettings>;
-        };
-    }
-    analytics: {
-        quality: {
-            reports: (filter: QualityReportsFilter, aggregate?: boolean) => Promise<PaginatedResource<QualityReport>>;
-            conflicts: (filter: QualityConflictsFilter) => Promise<QualityConflict[]>;
-            settings: {
-                get: (
-                    filter: QualitySettingsFilter,
-                    aggregate?: boolean,
-                ) => Promise<PaginatedResource<QualitySettings>>;
-            };
-            requirements: {
-                get: (
-                    filter: QualityRequirementsFilter,
-                    aggregate?: boolean,
-                ) => Promise<PaginatedResource<QualityRequirement>>;
-            };
-        };
-        events: {
-            export: (filter: AnalyticsEventsFilter) => Promise<string>;
-        };
     };
     frames: {
         getMeta: (type: 'task' | 'job', id: number) => Promise<FramesMetaData>;
@@ -262,14 +221,9 @@ export default interface CVATCore {
         FrameData: typeof FrameData;
         CloudStorage: typeof CloudStorage;
         Organization: typeof Organization;
-        Webhook: typeof Webhook;
         AnnotationGuide: typeof AnnotationGuide;
         BaseShapesAction: typeof BaseShapesAction;
         BaseCollectionAction: typeof BaseCollectionAction;
-        QualityReport: typeof QualityReport;
-        QualityConflict: typeof QualityConflict;
-        QualitySettings: typeof QualitySettings;
-        QualityRequirement: typeof QualityRequirement;
         ApiToken: typeof ApiToken;
         Request: typeof Request;
         FramesMetaData: typeof FramesMetaData;

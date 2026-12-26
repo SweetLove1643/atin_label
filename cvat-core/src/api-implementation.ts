@@ -23,32 +23,22 @@ import {
 } from './common';
 
 import User from './user';
-import UserGrowthData from './growth';
 import AnnotationFormats from './annotation-formats';
 import ApiToken from './api-token';
 import { Task, Job } from './session';
 import Project from './project';
 import CloudStorage from './cloud-storage';
 import Organization, { Invitation } from './organization';
-import Webhook from './webhook';
 import { ArgumentError } from './exceptions';
 import {
     SerializedAsset, SerializedOrganization,
 } from './server-response-types';
-import {
-    AnalyticsEventsFilter, QualityConflictsFilter, QualityRequirementsFilter, ConsensusSettingsFilter,
-} from './server-request-types';
-import {
-    ConflictSeverity, getQualitySettingsSchemaDescriptions, QualityConflict,
-    QualityReport, QualityRequirement, QualitySettings,
-} from './quality';
 import AboutData from './about';
 import { getFramesMeta } from './frames';
-import ConsensusSettings from './consensus-settings';
 import {
     callAction, listActions, registerAction, unregisterAction, runAction,
 } from './annotations-actions/annotations-actions';
-import { convertDescriptions, getServerAPISchema } from './server-schema';
+import { getServerAPISchema } from './server-schema';
 import { JobType } from './enums';
 import { PaginatedResource } from './core-types';
 import CVATCore from '.';
@@ -191,11 +181,6 @@ export default function implementAPI(cvat: CVATCore): CVATCore {
 
         users = users.map((user) => new User(user));
         return users;
-    });
-
-    implementationMixin(cvat.growth.get, async (userId: number): Promise<UserGrowthData[]> => {
-        const result = await serverProxy.growth.get(userId);
-        return result.map((growthData) => new UserGrowthData(growthData));
     });
 
     implementationMixin(cvat.apiTokens.get, async (filter) => {
@@ -412,221 +397,6 @@ export default function implementAPI(cvat: CVATCore): CVATCore {
         return Object.assign(invitations, { count: invitationsData.count });
     }) as typeof cvat.organizations.invitations);
 
-    implementationMixin(cvat.webhooks.get, async (filter) => {
-        checkFilter(filter, {
-            page: isInteger,
-            pageSize: isInteger,
-            id: isInteger,
-            projectId: isInteger,
-            filter: isString,
-            search: isString,
-            sort: isString,
-        });
-
-        checkExclusiveFields(filter, ['id', 'projectId'], ['page', 'pageSize']);
-
-        const searchParams = filterFieldsToSnakeCase(filter, ['projectId']);
-
-        const webhooksData = await serverProxy.webhooks.get(searchParams);
-        const webhooks = webhooksData.map((webhookData) => new Webhook(webhookData));
-        Object.assign(webhooks, { count: webhooksData.count });
-        return webhooks;
-    });
-
-    implementationMixin(cvat.consensus.settings.get, async (filter: ConsensusSettingsFilter) => {
-        checkFilter(filter, {
-            taskID: isInteger,
-        });
-
-        const params = fieldsToSnakeCase(filter);
-
-        const settings = await serverProxy.consensus.settings.get(params);
-        const schema = await getServerAPISchema();
-        const descriptions = convertDescriptions(schema.components.schemas.ConsensusSettings.properties);
-
-        return new ConsensusSettings({ ...settings, descriptions });
-    });
-
-    implementationMixin(cvat.analytics.quality.reports, async (
-        filter: Parameters<CVATCore['analytics']['quality']['reports']>[0],
-        aggregate?: Parameters<CVATCore['analytics']['quality']['reports']>[1],
-    ) => {
-        checkFilter(filter, {
-            page: isInteger,
-            pageSize: isInteger,
-            parentID: isInteger,
-            projectID: isInteger,
-            taskID: isInteger,
-            jobID: isInteger,
-            target: isString,
-            filter: isString,
-            search: isString,
-            sort: isString,
-        });
-
-        const params = fieldsToSnakeCase({ ...filter, sort: '-created_date' });
-
-        const reportsData = await serverProxy.analytics.quality.reports(params, aggregate);
-        const reports = Object.assign(
-            reportsData.map((report) => new QualityReport({ ...report })),
-            { count: reportsData.count },
-        );
-        return reports;
-    });
-    implementationMixin(cvat.analytics.quality.conflicts, async (filter: QualityConflictsFilter) => {
-        checkFilter(filter, {
-            reportID: isInteger,
-        });
-
-        const params = fieldsToSnakeCase(filter);
-
-        const conflictsData = await serverProxy.analytics.quality.conflicts(params);
-        const conflicts = conflictsData.map((conflict) => new QualityConflict({ ...conflict }));
-        const frames = Array.from(new Set(conflicts.map((conflict) => conflict.frame)))
-            .sort((a, b) => a - b);
-
-        // each QualityConflict may have several AnnotationConflicts bound
-        // at the same time, many quality conflicts may refer
-        // to the same labeled object (e.g. mismatch label, low overlap)
-        // the code below unites quality conflicts bound to the same object into one QualityConflict object
-        const mergedConflicts: QualityConflict[] = [];
-
-        for (const frame of frames) {
-            const frameConflicts = conflicts.filter((conflict) => conflict.frame === frame);
-            const conflictsByObject: Record<string, QualityConflict[]> = {};
-
-            frameConflicts.forEach((qualityConflict: QualityConflict) => {
-                const { type, serverID } = qualityConflict.annotationConflicts[0];
-                const firstObjID = `${type}_${serverID}`;
-                conflictsByObject[firstObjID] = conflictsByObject[firstObjID] || [];
-                conflictsByObject[firstObjID].push(qualityConflict);
-            });
-
-            for (const objectConflicts of Object.values(conflictsByObject)) {
-                if (objectConflicts.length === 1) {
-                    // only one quality conflict refers to the object on current frame
-                    mergedConflicts.push(objectConflicts[0]);
-                } else {
-                    const mainObjectConflict = objectConflicts
-                        .find((conflict) => conflict.severity === ConflictSeverity.ERROR) || objectConflicts[0];
-                    const descriptionList: string[] = [mainObjectConflict.description];
-
-                    for (const objectConflict of objectConflicts) {
-                        if (objectConflict !== mainObjectConflict) {
-                            descriptionList.push(objectConflict.description);
-
-                            for (const annotationConflict of objectConflict.annotationConflicts) {
-                                if (!mainObjectConflict.annotationConflicts.find((_annotationConflict) => (
-                                    _annotationConflict.serverID === annotationConflict.serverID &&
-                                    _annotationConflict.type === annotationConflict.type))
-                                ) {
-                                    mainObjectConflict.annotationConflicts.push(annotationConflict);
-                                }
-                            }
-                        }
-                    }
-
-                    // decorate the original conflict to avoid changing it
-                    const description = descriptionList.join(', ');
-                    const requirements = Array.from(new Map(objectConflicts.flatMap((conflict) => (
-                        conflict.requirements.map((requirement) => [
-                            requirement.id, requirement,
-                        ] as const)
-                    ))).values()).sort((a, b) => a.id - b.id);
-                    const visibleConflict = new Proxy(mainObjectConflict, {
-                        get(target, prop) {
-                            if (prop === 'description') {
-                                return description;
-                            }
-
-                            if (prop === 'requirements') {
-                                return requirements;
-                            }
-
-                            // By default, it looks like Reflect.get(target, prop, receiver)
-                            // which has a different value of `this`. It doesn't allow to
-                            // work with methods / properties that use private members.
-                            const val = Reflect.get(target, prop);
-                            return typeof val === 'function' ? (...args: any[]) => val.apply(target, args) : val;
-                        },
-                    });
-
-                    mergedConflicts.push(visibleConflict);
-                }
-            }
-        }
-
-        return mergedConflicts;
-    });
-    implementationMixin(
-        cvat.analytics.quality.settings.get, async (
-            filter: Parameters<CVATCore['analytics']['quality']['settings']['get']>[0],
-            aggregate?: Parameters<CVATCore['analytics']['quality']['settings']['get']>[1],
-        ) => {
-            checkFilter(filter, {
-                taskID: isInteger,
-                projectID: isInteger,
-                parentType: isString,
-            });
-
-            const params = fieldsToSnakeCase(filter);
-
-            const settingsList = await serverProxy.analytics.quality.settings.get(params, aggregate);
-            const { descriptions, requirementDescriptions } = await getQualitySettingsSchemaDescriptions();
-
-            const settings = settingsList.map((setting) => new QualitySettings({
-                ...setting,
-                descriptions,
-                requirement_descriptions: requirementDescriptions,
-            }));
-            return settings;
-        });
-    implementationMixin(
-        cvat.analytics.quality.requirements.get, async (
-            filter: Parameters<CVATCore['analytics']['quality']['requirements']['get']>[0],
-            aggregate?: Parameters<CVATCore['analytics']['quality']['requirements']['get']>[1],
-        ) => {
-            checkFilter(filter, {
-                id: isInteger,
-                settingsId: isInteger,
-                taskId: isInteger,
-                projectId: isInteger,
-                annotationType: isString,
-                enabled: isBoolean,
-                page: isInteger,
-                pageSize: isInteger,
-                filter: isString,
-                search: isString,
-                sort: isString,
-            });
-
-            const params = fieldsToSnakeCase(filter as QualityRequirementsFilter);
-            const requirementsData = await serverProxy.analytics.quality.requirements.get(params, aggregate);
-            const requirements = Object.assign(
-                requirementsData.map((requirement) => new QualityRequirement({ ...requirement })),
-                { count: requirementsData.count },
-            );
-            return requirements;
-        });
-    implementationMixin(cvat.analytics.events.export, async (
-        filter: AnalyticsEventsFilter,
-    ): ReturnType<CVATCore['analytics']['events']['export']> => {
-        checkFilter(filter, {
-            orgId: isInteger,
-            userId: isInteger,
-            jobId: isInteger,
-            taskId: isInteger,
-            projectId: isInteger,
-            from: isString,
-            to: isString,
-            filename: isString,
-        });
-
-        checkExclusiveFields(filter, ['jobId', 'taskId', 'projectId'], ['from', 'to']);
-
-        const params = fieldsToSnakeCase(filter);
-        return serverProxy.events.export(params);
-    });
     implementationMixin(cvat.frames.getMeta, async (type: 'job' | 'task', id: number) => {
         const result = await getFramesMeta(type, id);
         return result;

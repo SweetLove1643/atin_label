@@ -19,11 +19,11 @@ import {
 } from 'reducers';
 import { EventScope } from 'cvat-logger';
 import {
-    Canvas, HighlightSeverity, RenderData, CanvasHistorySource,
+    Canvas, RenderData, CanvasHistorySource,
 } from 'cvat-canvas-wrapper';
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
 import {
-    AnnotationConflict, ObjectState, ObjectType, ShapeType, QualityConflict, getCore,
+    ObjectState, ObjectType, ShapeType, getCore,
 } from 'cvat-core-wrapper';
 import { openZLayerInObjectsSidebar, scrollAndExpandState } from 'utils/objects-sidebar';
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
@@ -134,9 +134,6 @@ interface StateToProps {
     switchableAutomaticBordering: boolean;
     keyMap: KeyMap;
     showTagsOnFrame: boolean;
-    conflicts: QualityConflict[];
-    showGroundTruth: boolean;
-    highlightedConflict: QualityConflict | null;
     imageFilters: ImageFilter[];
     activeControl: ActiveControl;
     activeObjectHidden: boolean;
@@ -193,7 +190,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
                 activatedAttributeID,
                 selectedStatesID,
                 zLayer: { cur: currentZLayer },
-                highlightedConflict,
                 renderData,
             },
             sidebarCollapsed,
@@ -226,12 +222,11 @@ function mapStateToProps(state: CombinedState): StateToProps {
                 textContent,
             },
             shapes: {
-                opacity, colorBy, selectedOpacity, outlined, outlineColor, showBitmap, showProjections, showGroundTruth,
+                opacity, colorBy, selectedOpacity, outlined, outlineColor, showBitmap, showProjections,
             },
             imageFilters,
         },
         shortcuts: { keyMap },
-        review: { conflicts },
     } = state;
 
     return {
@@ -288,9 +283,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
             activeControl === ActiveControl.DRAW_POLYLINE ||
             activeControl === ActiveControl.DRAW_MASK ||
             activeControl === ActiveControl.EDIT,
-        conflicts,
-        showGroundTruth,
-        highlightedConflict,
         imageFilters,
         activeObjectHidden,
     };
@@ -452,7 +444,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             colorBy,
             outlined,
             outlineColor,
-            showGroundTruth,
             resetZoom,
             focusedObjectPadding,
         } = this.props;
@@ -470,7 +461,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             snapToPoint,
             adaptiveZoom,
             showProjections,
-            showConflicts: showGroundTruth,
             intelligentPolygonCrop,
             selectedShapeOpacity: selectedOpacity,
             controlPointsSize,
@@ -526,8 +516,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             showProjections,
             colorBy,
             onFetchAnnotation,
-            showGroundTruth,
-            highlightedConflict,
             imageFilters,
             focusedObjectPadding,
             renderData,
@@ -551,7 +539,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             prevProps.colorBy !== colorBy ||
             prevProps.outlineColor !== outlineColor ||
             prevProps.outlined !== outlined ||
-            prevProps.showGroundTruth !== showGroundTruth ||
             prevProps.resetZoom !== resetZoom ||
             prevProps.focusedObjectPadding !== focusedObjectPadding
         ) {
@@ -572,7 +559,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
                 controlPointsSize,
                 textPosition,
                 textContent,
-                showConflicts: showGroundTruth,
                 resetZoom,
                 focusedObjectPadding,
             });
@@ -590,24 +576,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             // reflect the multi-selection (shift + left-mousedown) on the canvas:
             // drives the persistent selection visual and enables live group drag
             canvasInstance.setSelectedObjects(selectedStatesID);
-        }
-
-        if (prevProps.highlightedConflict !== highlightedConflict) {
-            const severity: HighlightSeverity | undefined = highlightedConflict
-                ?.severity as unknown as HighlightSeverity;
-
-            const highlightedObjects = (highlightedConflict?.annotationConflicts || [])
-                .map((conflict: AnnotationConflict) => annotations
-                    .find((state) => state.serverID === conflict.serverID && state.objectType === conflict.type),
-                ).filter((state: ObjectState | undefined) => !!state) as ObjectState[];
-            const highlightedClientIDs = highlightedObjects.map((state) => state?.clientID) as number[];
-
-            const highlightedTags = highlightedObjects.some((state) => state?.objectType === ObjectType.TAG);
-            if (highlightedTags && prevProps.highlightedConflict) {
-                canvasInstance.highlight([], null);
-            } else if (!highlightedTags) {
-                canvasInstance.highlight(highlightedClientIDs, severity || null);
-            }
         }
 
         if (gridSize !== prevProps.gridSize) {

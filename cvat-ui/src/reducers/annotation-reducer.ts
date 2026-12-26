@@ -145,7 +145,6 @@ const defaultState: AnnotationState = {
         activatedElementID: null,
         activatedAttributeID: null,
         selectedStatesID: [],
-        highlightedConflict: null,
         saving: {
             forceExit: false,
             uploading: false,
@@ -426,7 +425,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     ...state.annotations,
                     activatedStateID: updateActivatedStateID(states, activatedStateID),
                     selectedStatesID,
-                    highlightedConflict: null,
                     states,
                     initialized: true,
                     renderData: getAnnotationsRenderData(states, state.annotations.filters),
@@ -710,7 +708,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
             const { activatedStateID, activatedElementID, activatedAttributeID } = action.payload;
             const {
                 canvas: { activeControl, instance },
-                annotations: { highlightedConflict, states },
+                annotations: { states },
             } = state;
 
             const objectDoesNotExist = activatedStateID !== null &&
@@ -718,7 +716,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
             const canvasIsNotReady = (instance as Canvas | Canvas3d)
                 .mode() !== CanvasMode.IDLE || activeControl !== ActiveControl.CURSOR;
 
-            if (objectDoesNotExist || canvasIsNotReady || highlightedConflict) {
+            if (objectDoesNotExist || canvasIsNotReady) {
                 return state;
             }
 
@@ -1004,7 +1002,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     activatedStateID: null,
                     activatedElementID: null,
                     activatedAttributeID: null,
-                    highlightedConflict: null,
                     collapsed: {},
                 },
             };
@@ -1304,39 +1301,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                         ...state.player.frame,
                         data,
                     },
-                },
-            };
-        }
-        case AnnotationActionTypes.HIGHLIGHT_CONFLICT: {
-            const { conflict } = action.payload;
-            if (conflict) {
-                const { annotationConflicts: [mainConflict] } = conflict;
-
-                // object may be hidden using annotations filter
-                // it is not guaranteed to be visible
-                const conflictObject = state.annotations.states
-                    .find((_state) => (
-                        _state.serverID === mainConflict.serverID &&
-                        _state.objectType === mainConflict.type
-                    ));
-
-                return {
-                    ...state,
-                    annotations: {
-                        ...state.annotations,
-                        highlightedConflict: conflict,
-                        activatedStateID: conflictObject?.clientID || null,
-                        activatedElementID: null,
-                        activatedAttributeID: null,
-                    },
-                };
-            }
-
-            return {
-                ...state,
-                annotations: {
-                    ...state.annotations,
-                    highlightedConflict: conflict,
                 },
             };
         }

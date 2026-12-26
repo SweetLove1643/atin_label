@@ -9,9 +9,7 @@ import { PluginComponent, PluginsState } from '.';
 const defaultState: PluginsState = {
     fetching: false,
     initialized: false,
-    list: {
-        ANALYTICS: false,
-    },
+    list: {},
     current: {},
     callbacks: {
         auth: {
@@ -34,27 +32,9 @@ const defaultState: PluginsState = {
                 // not used
                 saveAnnotationButton: [],
             },
-            conflictRequirement: [],
-        },
-        qualityControlPage: {
-            task: {
-                requirementsTab: [],
-                allocationTable: [],
-            },
-            project: {
-                requirementsTab: [],
-            },
-        },
-        analyticsReportPage: {
-            content: [],
         },
     },
     components: {
-        qualityControlPage: {
-            tabs: {
-                items: [],
-            },
-        },
         header: {
             userMenu: {
                 items: [],

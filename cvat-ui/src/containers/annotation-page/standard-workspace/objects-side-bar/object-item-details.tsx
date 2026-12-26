@@ -137,9 +137,6 @@ class ObjectItemDetailsContainer extends React.PureComponent<Props> {
                     attributes={[...state.label.attributes]}
                     changeSize={this.changeSize}
                     sizeParams={sizeParams}
-                    source={state.source}
-                    score={state.score}
-                    votes={state.votes}
                     textContent={textContent}
                 />
             );
