@@ -1,0 +1,15 @@
+[Unit]
+Description=CVAT Model Hub FastAPI Inference Service
+After=network.target
+
+[Service]
+Type=simple
+User=atin
+WorkingDirectory=/home/atin/cvat/model-hub
+EnvironmentFile=-/home/atin/cvat/model-hub/.env
+ExecStart=/home/atin/miniconda3/envs/cvat_model_hub/bin/python -m scripts.serve
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

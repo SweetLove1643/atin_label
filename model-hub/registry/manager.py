@@ -1,0 +1,495 @@
+"""Model Hub metadata registry management."""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ImgSize = int | list[int]
+
+ROOT = Path(__file__).resolve().parents[1]
+MODELS_DIR = ROOT / "models"
+REGISTRY_FILE = ROOT / "registry" / "models.json"
+
+SUPPORTED_FRAMEWORKS = ("ultralytics", "onnx", "pytorch")
+SUPPORTED_TASKS = ("detection", "segmentation", "pose", "classification")
+DEFAULT_INFERENCE_PARAMS: dict[str, Any] = {
+    "conf": 0.25,
+    "iou": 0.45,
+    "imgsz": 640,
+    "device": None,
+}
+KNOWN_WEIGHT_EXTENSIONS = (".pt", ".pth", ".onnx", ".engine", ".ts", ".torchscript")
+
+_UNSET = object()
+
+
+def _resolve_registry_file(registry_file: Path | str | None = None) -> Path:
+    return Path(registry_file) if registry_file is not None else REGISTRY_FILE
+
+
+def _resolve_models_dir(models_dir: Path | str | None = None) -> Path:
+    return Path(models_dir) if models_dir is not None else MODELS_DIR
+
+
+def _normalize_labels(labels: dict[Any, Any] | list[Any] | None) -> dict[str, str]:
+    if not labels:
+        return {}
+    if isinstance(labels, list):
+        return {str(idx): str(val) for idx, val in enumerate(labels)}
+    if isinstance(labels, dict):
+        return {str(k): str(v) for k, v in labels.items()}
+    raise TypeError(f"Unsupported labels type: {type(labels).__name__}")
+
+
+def _parse_single_dim(val: Any) -> int:
+    if isinstance(val, bool):
+        raise ValueError("imgsz cannot be a boolean")
+    if isinstance(val, int):
+        dim = val
+    elif isinstance(val, float):
+        if not val.is_integer():
+            raise ValueError(f"imgsz dimension must be an integer, got {val!r}")
+        dim = int(val)
+    elif isinstance(val, str):
+        stripped = val.strip()
+        if not re.fullmatch(r"[+-]?\d+", stripped):
+            raise ValueError(f"imgsz dimension must be an integer, got {val!r}")
+        dim = int(stripped)
+    else:
+        raise ValueError(f"imgsz dimension must be an integer, got {val!r}")
+
+    if dim < 32:
+        raise ValueError(f"imgsz dimension must be >= 32, got {dim}")
+    return dim
+
+
+def normalize_imgsz(value: Any) -> ImgSize:
+    """Normalize imgsz to int >= 32 (square) or [height, width] (rectangular)."""
+    err_msg = (
+        "imgsz must be an integer >= 32 (e.g. 640, 1280) or [height, width] (e.g. [736, 1280])"
+    )
+    if value is None or isinstance(value, bool):
+        raise ValueError(f"{err_msg}; got {value!r}")
+
+    if isinstance(value, (int, float)):
+        return _parse_single_dim(value)
+
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            raise ValueError(f"{err_msg}; got empty string")
+        if text.startswith("[") and text.endswith("]"):
+            text = text[1:-1].strip()
+        elif text.startswith("(") and text.endswith(")"):
+            text = text[1:-1].strip()
+        parts = [p.strip() for p in re.split(r"[,xX]", text) if p.strip()]
+        if len(parts) == 1:
+            return _parse_single_dim(parts[0])
+        if len(parts) == 2:
+            h = _parse_single_dim(parts[0])
+            w = _parse_single_dim(parts[1])
+            return h if h == w else [h, w]
+        raise ValueError(f"{err_msg}; got {value!r}")
+
+    if isinstance(value, (list, tuple)):
+        if len(value) == 1:
+            return _parse_single_dim(value[0])
+        if len(value) == 2:
+            h = _parse_single_dim(value[0])
+            w = _parse_single_dim(value[1])
+            return h if h == w else [h, w]
+        raise ValueError(f"{err_msg}; got {value!r}")
+
+    raise ValueError(f"{err_msg}; got {value!r}")
+
+
+def imgsz_to_hw(value: Any) -> tuple[int, int]:
+    """Normalize imgsz into an explicit (height, width) integer tuple."""
+    norm = normalize_imgsz(value)
+    if isinstance(norm, list):
+        return int(norm[0]), int(norm[1])
+    return int(norm), int(norm)
+
+
+def _clean_defaults(defaults: dict[str, Any] | None) -> dict[str, Any]:
+    if not defaults:
+        return {}
+    cleaned: dict[str, Any] = {}
+    if "conf" in defaults and defaults["conf"] is not None:
+        cleaned["conf"] = float(defaults["conf"])
+    if "iou" in defaults and defaults["iou"] is not None:
+        cleaned["iou"] = float(defaults["iou"])
+    if "imgsz" in defaults and defaults["imgsz"] is not None:
+        cleaned["imgsz"] = normalize_imgsz(defaults["imgsz"])
+    if "device" in defaults:
+        cleaned["device"] = defaults["device"]
+    return cleaned
+
+
+def read_registry(registry_file: Path | str | None = None) -> dict[str, Any]:
+    """Read registry JSON file, returning an empty registry if missing."""
+    target = _resolve_registry_file(registry_file)
+    if not target.exists():
+        return {"models": []}
+
+    with open(target, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    if not isinstance(data, dict) or not isinstance(data.get("models"), list):
+        raise ValueError(f"Invalid registry format in {target}")
+    return data
+
+
+def write_registry(
+    data: dict[str, Any],
+    registry_file: Path | str | None = None,
+) -> None:
+    """Atomically write registry JSON using UTF-8 encoding."""
+    target = _resolve_registry_file(registry_file)
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    temp_file = target.with_name(f"{target.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with open(temp_file, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(data, f, indent=4, ensure_ascii=False)
+            f.write("\n")
+        temp_file.replace(target)
+    except Exception:
+        if temp_file.exists():
+            temp_file.unlink(missing_ok=True)
+        raise
+
+
+def _resolve_relative_weights(weights: Path | str, models_dir: Path) -> str:
+    weights_path = Path(weights)
+    if not weights_path.is_absolute():
+        weights_path = models_dir / weights_path
+    resolved_weights = weights_path.resolve()
+    resolved_models_dir = models_dir.resolve()
+
+    if not resolved_weights.is_file():
+        raise FileNotFoundError(f"Weights file not found: {resolved_weights}")
+
+    try:
+        return resolved_weights.relative_to(resolved_models_dir).as_posix()
+    except ValueError as exc:
+        raise ValueError(
+            f"Weights must be inside the centralized models folder ({resolved_models_dir})"
+        ) from exc
+
+
+def register_model(
+    name: str,
+    weights: Path | str,
+    framework: str,
+    task: str,
+    labels: dict[Any, Any] | list[Any] | None = None,
+    *,
+    display_name: str | None = None,
+    description: str | None = None,
+    defaults: dict[str, Any] | None = None,
+    loader_config: dict[str, Any] | None = None,
+    overwrite: bool = False,
+    registry_file: Path | str | None = None,
+    models_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """Register a model in registry/models.json."""
+    if not name or not name.strip():
+        raise ValueError("Model name must be non-empty")
+    if framework not in SUPPORTED_FRAMEWORKS:
+        raise ValueError(
+            f"Unsupported framework '{framework}'. Supported: {', '.join(SUPPORTED_FRAMEWORKS)}"
+        )
+
+    resolved_models_dir = _resolve_models_dir(models_dir)
+    relative_path = _resolve_relative_weights(weights, resolved_models_dir)
+    normalized_labels = _normalize_labels(labels)
+    cleaned_defaults = _clean_defaults(defaults)
+
+    data = read_registry(registry_file=registry_file)
+    existing_idx = next(
+        (idx for idx, m in enumerate(data["models"]) if m.get("name") == name),
+        None,
+    )
+
+    if existing_idx is not None and not overwrite:
+        raise ValueError(f"Model already registered: {name}")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if existing_idx is not None:
+        existing = data["models"][existing_idx]
+        model_id = existing.get("id") or str(uuid.uuid4())
+        created_at = existing.get("created_at") or now_iso
+        updated_at: str | None = now_iso
+    else:
+        model_id = str(uuid.uuid4())
+        created_at = now_iso
+        updated_at = None
+
+    model_info: dict[str, Any] = {
+        "id": model_id,
+        "name": name,
+        "framework": framework,
+        "task": task,
+        "weights": relative_path,
+        "labels": normalized_labels,
+        "created_at": created_at,
+    }
+    if display_name is not None:
+        model_info["display_name"] = display_name
+    if description is not None:
+        model_info["description"] = description
+    if cleaned_defaults:
+        model_info["defaults"] = cleaned_defaults
+    if loader_config:
+        model_info["loader_config"] = dict(loader_config)
+    if updated_at is not None:
+        model_info["updated_at"] = updated_at
+
+    if existing_idx is not None:
+        data["models"][existing_idx] = model_info
+    else:
+        data["models"].append(model_info)
+
+    write_registry(data, registry_file=registry_file)
+    return model_info
+
+
+def get_model(
+    name: str,
+    *,
+    registry_file: Path | str | None = None,
+) -> dict[str, Any]:
+    """Retrieve a registered model by exact name."""
+    data = read_registry(registry_file=registry_file)
+    for model in data["models"]:
+        if model.get("name") == name:
+            return model
+    raise KeyError(f"Model not found: {name}")
+
+
+def list_models(
+    *,
+    registry_file: Path | str | None = None,
+) -> list[dict[str, Any]]:
+    """Return all registered model records."""
+    return read_registry(registry_file=registry_file)["models"]
+
+
+def update_model(
+    name: str,
+    *,
+    display_name: Any = _UNSET,
+    description: Any = _UNSET,
+    task: Any = _UNSET,
+    labels: Any = _UNSET,
+    defaults: Any = _UNSET,
+    loader_config: Any = _UNSET,
+    registry_file: Path | str | None = None,
+) -> dict[str, Any]:
+    """Update metadata fields on an existing registered model."""
+    data = read_registry(registry_file=registry_file)
+    target_idx = next(
+        (idx for idx, m in enumerate(data["models"]) if m.get("name") == name),
+        None,
+    )
+    if target_idx is None:
+        raise KeyError(f"Model not found: {name}")
+
+    record = dict(data["models"][target_idx])
+
+    if display_name is not _UNSET:
+        if display_name is None:
+            record.pop("display_name", None)
+        else:
+            record["display_name"] = str(display_name)
+
+    if description is not _UNSET:
+        if description is None:
+            record.pop("description", None)
+        else:
+            record["description"] = str(description)
+
+    if task is not _UNSET and task is not None:
+        record["task"] = str(task)
+
+    if labels is not _UNSET:
+        record["labels"] = _normalize_labels(labels)
+
+    if defaults is not _UNSET:
+        if defaults is None:
+            record.pop("defaults", None)
+        else:
+            merged_defaults = dict(record.get("defaults") or {})
+            merged_defaults.update(_clean_defaults(defaults))
+            if merged_defaults:
+                record["defaults"] = merged_defaults
+            else:
+                record.pop("defaults", None)
+
+    if loader_config is not _UNSET:
+        if loader_config is None:
+            record.pop("loader_config", None)
+        else:
+            merged_cfg = dict(record.get("loader_config") or {})
+            merged_cfg.update(loader_config)
+            if merged_cfg:
+                record["loader_config"] = merged_cfg
+            else:
+                record.pop("loader_config", None)
+
+    record["updated_at"] = datetime.now(timezone.utc).isoformat()
+    data["models"][target_idx] = record
+    write_registry(data, registry_file=registry_file)
+    return record
+
+
+def unregister_model(
+    name: str,
+    *,
+    delete_weights: bool = False,
+    registry_file: Path | str | None = None,
+    models_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """Remove a model from the registry without deleting weights unless requested."""
+    data = read_registry(registry_file=registry_file)
+    target_idx = next(
+        (idx for idx, m in enumerate(data["models"]) if m.get("name") == name),
+        None,
+    )
+    if target_idx is None:
+        raise KeyError(f"Model not found: {name}")
+
+    removed = data["models"].pop(target_idx)
+    write_registry(data, registry_file=registry_file)
+
+    if delete_weights and removed.get("weights"):
+        resolved_models_dir = _resolve_models_dir(models_dir).resolve()
+        candidate = (resolved_models_dir / removed["weights"]).resolve()
+        try:
+            candidate.relative_to(resolved_models_dir)
+        except ValueError:
+            pass
+        else:
+            if candidate.is_file():
+                candidate.unlink()
+
+    return removed
+
+
+def get_model_defaults(model_info: dict[str, Any]) -> dict[str, Any]:
+    """Return effective inference defaults without mutating model_info."""
+    merged = dict(DEFAULT_INFERENCE_PARAMS)
+    has_defaults_imgsz = False
+    raw_defaults = model_info.get("defaults")
+    if isinstance(raw_defaults, dict):
+        for key in ("conf", "iou", "imgsz", "device"):
+            if key in raw_defaults and raw_defaults[key] is not None:
+                if key == "imgsz":
+                    merged["imgsz"] = normalize_imgsz(raw_defaults["imgsz"])
+                    has_defaults_imgsz = True
+                else:
+                    merged[key] = raw_defaults[key]
+
+    # Fallback if user placed top-level "imgsz" directly on the model record
+    if not has_defaults_imgsz and model_info.get("imgsz") is not None:
+        merged["imgsz"] = normalize_imgsz(model_info["imgsz"])
+    return merged
+
+
+def validate_model_record(
+    model_info: dict[str, Any],
+    *,
+    models_dir: Path | str | None = None,
+) -> list[str]:
+    """Validate a registry record and its weights path, returning error messages."""
+    errors: list[str] = []
+    required = ("id", "name", "framework", "task", "weights", "labels")
+    for field in required:
+        if field not in model_info or model_info[field] in (None, ""):
+            if field == "labels" and model_info.get("labels") == {}:
+                continue
+            errors.append(f"Missing required field: '{field}'")
+
+    framework = model_info.get("framework")
+    if framework and framework not in SUPPORTED_FRAMEWORKS:
+        errors.append(
+            f"Unsupported framework '{framework}' (expected one of {SUPPORTED_FRAMEWORKS})"
+        )
+
+    labels = model_info.get("labels")
+    if labels is not None and not isinstance(labels, dict):
+        errors.append("'labels' must be a JSON object mapping class_id -> class_name")
+
+    raw_defaults = model_info.get("defaults")
+    if raw_defaults is not None:
+        if not isinstance(raw_defaults, dict):
+            errors.append("'defaults' must be a JSON object")
+        else:
+            if raw_defaults.get("imgsz") is not None:
+                try:
+                    normalize_imgsz(raw_defaults["imgsz"])
+                except ValueError as exc:
+                    errors.append(f"Invalid defaults.imgsz: {exc}")
+            for prob_key in ("conf", "iou"):
+                if raw_defaults.get(prob_key) is not None:
+                    try:
+                        val = float(raw_defaults[prob_key])
+                    except (TypeError, ValueError):
+                        errors.append(f"defaults.{prob_key} must be a number in [0.0, 1.0]")
+                    else:
+                        if not (0.0 <= val <= 1.0):
+                            errors.append(f"defaults.{prob_key} must be in [0.0, 1.0], got {val}")
+
+    if model_info.get("imgsz") is not None:
+        try:
+            normalize_imgsz(model_info["imgsz"])
+        except ValueError as exc:
+            errors.append(f"Invalid imgsz: {exc}")
+
+    weights = model_info.get("weights")
+    if weights:
+        resolved_models_dir = _resolve_models_dir(models_dir).resolve()
+        weights_path = (resolved_models_dir / str(weights)).resolve()
+        try:
+            weights_path.relative_to(resolved_models_dir)
+        except ValueError:
+            errors.append(
+                f"Weights path '{weights}' escapes centralized models dir '{resolved_models_dir}'"
+            )
+        else:
+            if not weights_path.is_file():
+                errors.append(f"Weights file missing: {weights_path}")
+
+    return errors
+
+
+def parse_labels_spec(raw: str) -> dict[str, str]:
+    """Parse labels from a comma-separated string, JSON file, or TXT file."""
+    text = raw.strip()
+    if not text:
+        return {}
+
+    path = Path(text)
+    if path.is_file():
+        suffix = path.suffix.lower()
+        content = path.read_text(encoding="utf-8")
+        if suffix == ".json":
+            parsed = json.loads(content)
+            if isinstance(parsed, (list, dict)):
+                return _normalize_labels(parsed)
+            raise ValueError(f"JSON labels file must contain list or dict: {path}")
+        lines = [line.strip() for line in content.splitlines() if line.strip()]
+        return {str(idx): name for idx, name in enumerate(lines)}
+
+    if text.startswith("{") or text.startswith("["):
+        parsed = json.loads(text)
+        return _normalize_labels(parsed)
+
+    parts = [part.strip() for part in text.split(",") if part.strip()]
+    return {str(idx): name for idx, name in enumerate(parts)}

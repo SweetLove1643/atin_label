@@ -1,0 +1,26 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments & local secrets
+.venv/
+venv/
+.env
+*.tmp
+
+# Model weights (stored flat in models/ on server/local)
+models/*.pt
+models/*.pth
+models/*.onnx
+models/*.engine
+models/*.ts
+models/*.torchscript
+
+# Inference outputs, logs & generated Nuclio build bundles
+outputs/
+logs/
+adapters/cvat/nuclio_functions/

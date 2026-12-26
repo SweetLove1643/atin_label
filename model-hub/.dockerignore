@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.git/
+.env
+*.tmp
+
+# Weights, outputs, logs, and generated Nuclio bundles are mounted at runtime
+models/*.pt
+models/*.pth
+models/*.onnx
+models/*.engine
+models/*.ts
+models/*.torchscript
+outputs/
+logs/
+adapters/cvat/nuclio_functions/
+*.md

@@ -1,0 +1,52 @@
+services:
+  model-hub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BASE_IMAGE: ${MODEL_HUB_BASE_IMAGE:-pytorch/pytorch:2.5.1-cuda12.1-cudnn9-runtime}
+        ULTRALYTICS_VERSION: ${ULTRALYTICS_VERSION:-}
+        INSTALL_ONNX: ${INSTALL_ONNX:-gpu}
+    image: cvat-model-hub:latest
+    container_name: ${MODEL_HUB_CONTAINER_NAME:-cvat_model_hub}
+    restart: unless-stopped
+    ipc: host
+    ports:
+      - "${MODEL_HUB_PORT:-8081}:${MODEL_HUB_PORT:-8081}"
+    environment:
+      MODEL_HUB_HOST: ${MODEL_HUB_HOST:-0.0.0.0}
+      MODEL_HUB_PORT: ${MODEL_HUB_PORT:-8081}
+      MODEL_HUB_MAX_MODELS: ${MODEL_HUB_MAX_MODELS:-2}
+      MODEL_HUB_DEVICE: ${MODEL_HUB_DEVICE:-0}
+      MODEL_HUB_API_KEY: ${MODEL_HUB_API_KEY:-}
+      MODEL_HUB_LOG_LEVEL: ${MODEL_HUB_LOG_LEVEL:-INFO}
+      MODEL_HUB_LOG_DIR: /app/logs
+      MODEL_HUB_PRELOAD_MODELS: ${MODEL_HUB_PRELOAD_MODELS:-}
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    volumes:
+      - ./models:/app/models
+      - ./registry:/app/registry
+      - ./outputs:/app/outputs
+      - ./logs:/app/logs
+      - ./loaders/custom:/app/loaders/custom
+    # For CPU-only machines, comment out the `deploy:` block below and set MODEL_HUB_DEVICE=cpu in .env
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    networks:
+      - cvat
+
+networks:
+  cvat:
+    external: true
+    name: ${CVAT_NETWORK:-cvat_cvat}

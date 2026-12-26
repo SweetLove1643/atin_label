@@ -1,0 +1,17 @@
+# Core Model Hub + FastAPI service dependencies
+# Used both inside Docker (Dockerfile) and host Conda env `cvat_model_hub`.
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9
+pydantic>=2.0
+numpy>=1.24
+pillow>=10.0
+requests>=2.31
+
+# Optional ML runtimes & utilities (included in Docker image or install in `cvat_model_hub`):
+# ultralytics>=8.0        # YOLO detection / segmentation (.pt / .onnx)
+# torch                   # PyTorch runtime (install matching CUDA wheel)
+# torchvision             # required only for torchvision_det / torchvision_seg presets
+# onnxruntime-gpu         # or onnxruntime for CPU ONNX inference
+# opencv-python-headless  # required only for segmentation mask->polygon contours
+# pytest>=8.0             # for running unit tests

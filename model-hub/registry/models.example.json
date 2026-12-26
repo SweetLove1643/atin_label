@@ -1,0 +1,23 @@
+{
+    "models": [
+        {
+            "id": "1b2de8aa-4b9a-4402-bf5a-1033be3c1ca0",
+            "name": "crowd_detection_model_yolo26_person_detection",
+            "framework": "ultralytics",
+            "task": "detection",
+            "weights": "crowd_detection_model_yolo26_person_detection.pt",
+            "labels": {
+                "0": "person",
+                "1": "shadow"
+            },
+            "created_at": "2026-12-17T08:35:50.577802+00:00",
+            "display_name": "Person_Detection_v2",
+            "defaults": {
+                "conf": 0.7,
+                "iou": 0.45,
+                "imgsz": 1280,
+                "device": "0"
+            }
+        }
+    ]
+}
