@@ -1,0 +1,250 @@
+# Copyright (C) 2018-2022 Intel Corporation
+# Copyright (C) CVAT.ai Corporation
+#
+# SPDX-License-Identifier: MIT
+
+name: atinlabel_dev
+
+x-backend-env: &backend-env
+  CVAT_POSTGRES_HOST: cvat_db
+  CVAT_REDIS_INMEM_HOST: cvat_redis_inmem
+  CVAT_REDIS_INMEM_PORT: 6379
+  CVAT_REDIS_INMEM_PASSWORD: ''
+  CVAT_REDIS_ONDISK_HOST: cvat_redis_ondisk
+  CVAT_REDIS_ONDISK_PORT: 6666
+  CVAT_ANALYTICS: 0
+  CVAT_LOG_IMPORT_ERRORS: 'true'
+  CVAT_ALLOW_STATIC_CACHE: '${CVAT_ALLOW_STATIC_CACHE:-no}'
+  CVAT_DEFAULT_BACKING_CS_ID:
+  CVAT_NUM_PROXIES: '${CVAT_NUM_PROXIES:-1}'
+  DJANGO_LOG_SERVER_HOST: ''
+  PYTHONDONTWRITEBYTECODE: '1'
+  no_proxy: nuclio,opa,${no_proxy:-}
+  SMOKESCREEN_OPTS: ${SMOKESCREEN_OPTS:-}
+
+x-backend-deps: &backend-deps
+  cvat_redis_inmem:
+    condition: service_started
+  cvat_redis_ondisk:
+    condition: service_started
+  cvat_db:
+    condition: service_started
+
+x-backend-volumes: &backend-volumes
+  - cvat_data:/home/django/data
+  - cvat_keys:/home/django/keys
+  - cvat_logs:/home/django/logs
+  - ./cvat:/opt/cvat/cvat:ro
+
+services:
+  cvat_db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_DB: cvat
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - cvat_db:/var/lib/postgresql/data
+    networks:
+      - atinlabel
+
+  cvat_redis_inmem:
+    image: redis:7.2.11-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    command: [
+      "redis-server",
+      "--save", "60", "100",
+      "--appendonly", "yes",
+    ]
+    volumes:
+      - cvat_inmem_db:/data
+    networks:
+      - atinlabel
+
+  cvat_redis_ondisk:
+    image: apache/kvrocks:2.15.0
+    restart: unless-stopped
+    init: true
+    mem_limit: 512m
+    volumes:
+      - cvat_cache_db:/var/lib/kvrocks
+    networks:
+      - atinlabel
+    command: [
+      "--compact-cron", "0 3 * * *",
+    ]
+
+  cvat_opa:
+    image: openpolicyagent/opa:1.12.2
+    restart: unless-stopped
+    mem_limit: 128m
+    networks:
+      atinlabel:
+        aliases:
+          - opa
+    command:
+      - run
+      - --server
+      - --addr=:8181
+      - --log-level=error
+      - --set=services.cvat.url=http://cvat-server:8080
+      - --set=bundles.cvat.service=cvat
+      - --set=bundles.cvat.resource=/api/auth/rules
+      - --set=bundles.cvat.polling.min_delay_seconds=5
+      - --set=bundles.cvat.polling.max_delay_seconds=15
+
+  cvat_server:
+    image: atinlabel/server:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        http_proxy:
+        https_proxy:
+        no_proxy:
+        socks_proxy:
+    restart: unless-stopped
+    mem_limit: 1024m
+    depends_on:
+      <<: *backend-deps
+      cvat_opa:
+        condition: service_started
+    environment:
+      <<: *backend-env
+      ALLOWED_HOSTS: '*'
+      ADAPTIVE_AUTO_ANNOTATION: 'false'
+      NUMPROCS: 1
+      CVAT_ANALYTICS: 0
+      CVAT_BASE_URL: '${CVAT_BASE_URL:-http://localhost:8088}'
+      ONE_RUNNING_JOB_IN_QUEUE_PER_USER:
+    command: init run server nginx
+    labels:
+      atinlabel.project: "atinlabel_dev"
+      traefik.enable: "true"
+      traefik.http.services.atinlabel-dev-server.loadbalancer.server.port: "8080"
+      traefik.http.routers.atinlabel-dev-server.rule: >-
+        (Host(`${CVAT_HOST:-localhost}`) || Host(`127.0.0.1`)) &&
+        (PathPrefix(`/api/`) || PathPrefix(`/static/`) || PathPrefix(`/admin`)
+        || PathPrefix(`/django-rq`))
+      traefik.http.routers.atinlabel-dev-server.entrypoints: atinlabeldev
+      traefik.http.routers.atinlabel-dev-server.service: atinlabel-dev-server
+    volumes: *backend-volumes
+    networks:
+      atinlabel:
+        aliases:
+          - cvat-server
+
+  cvat_worker_main:
+    image: atinlabel/server:dev
+    restart: unless-stopped
+    mem_limit: 1024m
+    depends_on: *backend-deps
+    environment:
+      <<: *backend-env
+      NUMPROCS: 1
+    command: run worker import export notifications cleaning --with-scheduler
+    volumes: *backend-volumes
+    networks:
+      - atinlabel
+
+  cvat_worker_annotation:
+    image: atinlabel/server:dev
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on: *backend-deps
+    environment:
+      <<: *backend-env
+      NUMPROCS: 1
+    command: run worker annotation
+    volumes: *backend-volumes
+    networks:
+      - atinlabel
+
+  cvat_worker_chunks:
+    image: atinlabel/server:dev
+    restart: unless-stopped
+    mem_limit: 768m
+    depends_on: *backend-deps
+    environment:
+      <<: *backend-env
+      NUMPROCS: 1
+    command: run worker chunks
+    volumes: *backend-volumes
+    networks:
+      - atinlabel
+
+  cvat_ui:
+    image: atinlabel/ui:dev
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+      args:
+        http_proxy:
+        https_proxy:
+        no_proxy:
+        socks_proxy:
+    profiles:
+      - ui
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on:
+      - cvat_server
+    labels:
+      atinlabel.project: "atinlabel_dev"
+      traefik.enable: "true"
+      traefik.http.services.atinlabel-dev-ui.loadbalancer.server.port: "8000"
+      traefik.http.routers.atinlabel-dev-ui.rule: Host(`${CVAT_HOST:-localhost}`) || Host(`127.0.0.1`)
+      traefik.http.routers.atinlabel-dev-ui.entrypoints: atinlabeldev
+      traefik.http.routers.atinlabel-dev-ui.service: atinlabel-dev-ui
+    networks:
+      - atinlabel
+
+  traefik:
+    image: traefik:v3.6
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:8088:8080"
+    environment:
+      TRAEFIK_ACCESSLOG_FORMAT: json
+      TRAEFIK_ACCESSLOG_FIELDS_DEFAULTMODE: drop
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_ClientHost: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_DownstreamContentSize: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_DownstreamStatus: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_Duration: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_RequestHost: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_RequestMethod: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_RequestPath: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_RequestPort: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_RequestProtocol: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_RouterName: keep
+      TRAEFIK_ACCESSLOG_FIELDS_NAMES_StartUTC: keep
+
+      TRAEFIK_LOG_FORMAT: json
+      TRAEFIK_ENTRYPOINTS_atinlabeldev_ADDRESS: :8080
+      TRAEFIK_PROVIDERS_DOCKER_EXPOSEDBYDEFAULT: "false"
+      TRAEFIK_PROVIDERS_DOCKER_NETWORK: atinlabel_dev_atinlabel
+      TRAEFIK_PROVIDERS_DOCKER_CONSTRAINTS: 'Label(`atinlabel.project`, `atinlabel_dev`)'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - atinlabel
+    logging:
+      driver: "json-file"
+      options:
+        max-size: 50m
+        max-file: "3"
+
+volumes:
+  cvat_db:
+  cvat_data:
+  cvat_keys:
+  cvat_logs:
+  cvat_inmem_db:
+  cvat_cache_db:
+
+networks:
+  atinlabel:

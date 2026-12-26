@@ -40,3 +40,5 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - Docker trên máy này có sẵn 7 volume `cvat_*` từ trước. Không đụng tới.
 - Kiểm tra model-hub trước khi sửa: 64 đạt, 2 lỗi, 1 bỏ qua.
 - **P0-5 model-hub: xong.** agy làm 8,3 phút, đạt QC ngay vòng đầu. Preload model lạ chỉ cảnh báo một dòng, `/health` thành công không còn ghi log, test không phụ thuộc registry thật nữa. Claude chạy lại toàn bộ test: không còn lỗi.
+- **P0-3 môi trường dev: xong phần cấu hình** (agy 11,3 phút, đạt vòng đầu). `docker-compose.dev-local.yml` hợp lệ, chưa chạy thật vì image server còn đang build.
+- Chuyển sang chạy song song nhiều phiên agy trong worktree riêng: P1-2, P2-3, sau đó thêm P1-1, P0-4. Giới hạn bởi RAM máy (còn trống khoảng 2,5 GB khi đang build Docker).
