@@ -20,6 +20,9 @@ if TYPE_CHECKING:
     from cvat.apps.redis_handler.background import AbstractRequestManager
 
 
+FAILED_FRAMES_META_FIELD = "failed_frames"
+
+
 class LambdaRQMeta(BaseRQMeta):
     # immutable fields
     function_id: str = ImmutableRQMetaAttribute(RQJobMetaField.FUNCTION_ID)
@@ -28,6 +31,16 @@ class LambdaRQMeta(BaseRQMeta):
     progress: int | None = MutableRQMetaAttribute(
         RQJobMetaField.PROGRESS, validator=lambda x: isinstance(x, int), optional=True
     )
+    failed_frames: list[int] | None = MutableRQMetaAttribute(
+        FAILED_FRAMES_META_FIELD,
+        validator=lambda x: isinstance(x, list)
+        and all(isinstance(f, int) and not isinstance(f, bool) for f in x),
+        optional=True,
+    )
+
+    @staticmethod
+    def _get_resettable_fields() -> list[str]:
+        return BaseRQMeta._get_resettable_fields() + [FAILED_FRAMES_META_FIELD]
 
     @classmethod
     def build_for(
@@ -47,4 +60,6 @@ class LambdaRQMeta(BaseRQMeta):
             **base_meta,
             RQJobMetaField.FUNCTION_ID: function_id,
             RQJobMetaField.LAMBDA: True,
+            RQJobMetaField.PROGRESS: 0,
+            FAILED_FRAMES_META_FIELD: [],
         }
