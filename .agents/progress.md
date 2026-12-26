@@ -83,3 +83,5 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - 05:25 quota Gemini 5 giờ còn 13%, reset 09:28. Runner tự chờ; trong lúc đó chạy các bộ test lớn.
 - **05:43 test lớn trên code đã gộp:** toàn bộ luật phân quyền đạt 28048/28048; các lỗi quá 5 giây trước đó là do máy bận. Bốn nhóm test backend lỗi vì container test không cho ghi file tạm vào `/opt/cvat` (lỗi môi trường); đã sửa image và đang chạy lại.
 - 05:33 quota Gemini 5 giờ hết. Ba phiên agy đang chờ, tự chạy tiếp lúc khoảng 09:10–09:28.
+- **05:50 toàn bộ test backend đạt** sau khi sửa môi trường test: engine (gồm 3D), dataset_manager, iam, organizations, access_tokens, events. 53 mục bị bỏ qua trong test định dạng dữ liệu là các định dạng do chính test gốc đánh dấu không áp dụng.
+- Đang build image app thật từ code đã gộp để thử bằng trình duyệt trong lúc chờ quota.
