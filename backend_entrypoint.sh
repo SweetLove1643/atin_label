@@ -17,10 +17,6 @@ wait_for_redis_inmem() {
     wait-for-it "${CVAT_REDIS_INMEM_HOST}:${CVAT_REDIS_INMEM_PORT:-6379}" -t 0
 }
 
-wait_for_clickhouse() {
-    wait-for-it "${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT:-8123}" -t 0
-}
-
 account_for_internal_proxy() {
     CVAT_NUM_PROXIES="${CVAT_NUM_PROXIES:-0}"
 
@@ -44,11 +40,6 @@ cmd_init() {
     wait_for_redis_inmem
     django-admin migrateredis
     django-admin syncperiodicjobs
-
-    if [[ "${CVAT_ANALYTICS:-0}" == "1" ]]; then
-        wait_for_clickhouse
-        python "$SCRIPT_DIR/components/analytics/clickhouse/init.py"
-    fi
 }
 
 _load_component_config() {

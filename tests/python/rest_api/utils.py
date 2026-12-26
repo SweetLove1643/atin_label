@@ -255,34 +255,6 @@ def import_backup(
     return import_resource(endpoint, max_retries=max_retries, interval=interval, **kwargs)
 
 
-def create_quality_report(
-    *, user: str, task_id: int | None = None, project_id: int | None = None
-) -> dict:
-    assert task_id is not None or project_id is not None
-
-    with make_api_client(user) as api_client:
-        _, response = api_client.quality_api.create_report(
-            quality_report_create_request=models.QualityReportCreateRequest(
-                **({"task_id": task_id} if task_id else {}),
-                **({"project_id": project_id} if project_id else {}),
-            ),
-            _parse_response=False,
-        )
-        assert response.status == HTTPStatus.ACCEPTED
-        rq_id = json.loads(response.data)["rq_id"]
-
-        background_request, _ = wait_background_request(api_client, rq_id)
-        assert (
-            background_request.status.value
-            == models.RequestStatus.allowed_values[("value",)]["FINISHED"]
-        )
-        report_id = background_request.result_id
-
-        _, response = api_client.quality_api.retrieve_report(report_id, _parse_response=False)
-
-        return json.loads(response.data)
-
-
 def create_gt_job(user: str, task_id: int, *, complete: bool = True) -> models.IJobRead:
     with make_api_client(user) as api_client:
         meta, _ = api_client.tasks_api.retrieve_data_meta(task_id)
@@ -325,44 +297,6 @@ def create_gt_job(user: str, task_id: int, *, complete: bool = True) -> models.I
             )
 
     return job
-
-
-def create_consensus_merge(
-    *,
-    task_id: int | None = None,
-    job_id: int | None = None,
-    user: str,
-    raise_on_error: bool = True,
-    wait_result: bool = True,
-) -> HTTPResponse:
-    assert task_id is not None or job_id is not None
-
-    kwargs = {}
-    if task_id is not None:
-        kwargs["task_id"] = task_id
-    if job_id is not None:
-        kwargs["job_id"] = job_id
-
-    with make_api_client(user) as api_client:
-        _, response = api_client.consensus_api.create_merge(
-            consensus_merge_create_request=models.ConsensusMergeCreateRequest(**kwargs),
-            _parse_response=False,
-            _check_status=raise_on_error,
-        )
-
-        if not raise_on_error and response.status != HTTPStatus.ACCEPTED:
-            return response
-        assert response.status == HTTPStatus.ACCEPTED
-
-        if wait_result:
-            rq_id = json.loads(response.data)["rq_id"]
-            background_request, _ = wait_background_request(api_client, rq_id)
-            assert (
-                background_request.status.value
-                == models.RequestStatus.allowed_values[("value",)]["FINISHED"]
-            )
-
-        return response
 
 
 def import_project_backup(username: str, file_content: BytesIO, **kwargs):
@@ -711,55 +645,6 @@ def get_cloud_storage_content(
         return [
             f"{prefix}{f['name']}{'/' if str(f['type']) == 'DIR' else ''}" for f in data["content"]
         ]
-
-
-def export_events(
-    api_client: ApiClient,
-    *,
-    api_version: int,
-    max_retries: int = 100,
-    interval: float = 0.1,
-    **kwargs,
-) -> bytes | None:
-    if api_version == 1:
-        endpoint = api_client.events_api.list_endpoint
-        query_id = ""
-        for _ in range(max_retries):
-            _, response = endpoint.call_with_http_info(
-                **kwargs, query_id=query_id, _parse_response=False
-            )
-            if response.status == HTTPStatus.CREATED:
-                break
-            assert response.status == HTTPStatus.ACCEPTED
-            if not query_id:
-                response_json = json.loads(response.data)
-                query_id = response_json["query_id"]
-            sleep(interval)
-
-        assert response.status == HTTPStatus.CREATED
-
-        _, response = endpoint.call_with_http_info(
-            **kwargs, query_id=query_id, action="download", _parse_response=False
-        )
-        assert response.status == HTTPStatus.OK
-
-        return response.data
-
-    assert api_version == 2
-
-    request_id, response = api_client.events_api.create_export(**kwargs, _check_status=False)
-    assert response.status == HTTPStatus.ACCEPTED
-
-    if "location" in kwargs and "cloud_storage_id" in kwargs:
-        background_request, response = wait_background_request(
-            api_client, rq_id=request_id.rq_id, max_retries=max_retries, interval=interval
-        )
-        assert background_request.result_url is None
-        return None
-
-    return wait_and_download_v2(
-        api_client, rq_id=request_id.rq_id, max_retries=max_retries, interval=interval
-    )
 
 
 def iter_exclude(

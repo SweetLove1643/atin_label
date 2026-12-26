@@ -1,10 +1,7 @@
-import csv
 import json
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
-from io import StringIO
-from time import sleep
 
 import pytest
 from cvat_sdk.api_client import exceptions, models
@@ -14,7 +11,7 @@ from pytest_cases import parametrize
 
 from shared.utils.config import make_api_client
 
-from .utils import CollectionSimpleFilterTestBase, export_backup, export_dataset, export_events
+from .utils import CollectionSimpleFilterTestBase, export_backup, export_dataset
 
 
 @pytest.mark.usefixtures("restore_db_per_function")
@@ -418,63 +415,3 @@ class TestTokenTracking:
             ).replace(tzinfo=timezone.utc)
 
         assert updated_token.last_used_date != old_last_used_date
-
-    @pytest.mark.usefixtures("restore_redis_inmem_per_function")
-    def test_can_record_token_events_in_audit_logs(self, admin_user, tasks):
-        test_start_date = datetime.now(tz=timezone.utc)
-
-        with make_api_client(admin_user) as api_client:
-            token = api_client.auth_api.create_access_tokens(
-                access_token_write_request=models.AccessTokenWriteRequest(
-                    name="test token", read_only=False
-                )
-            )[0]
-
-        task_id = next(p["id"] for p in tasks if p["size"] > 0)
-
-        with make_api_client(access_token=token.value) as api_client:
-            api_client.tasks_api.partial_update(
-                task_id, patched_task_write_request=models.PatchedTaskWriteRequest(name="newname")
-            )
-
-        with make_api_client(admin_user) as api_client:
-            api_client.auth_api.partial_update_access_tokens(
-                token.id,
-                patched_access_token_write_request=models.PatchedAccessTokenWriteRequest(
-                    expiry_date=test_start_date + timedelta(days=1)
-                ),
-            )
-
-            api_client.auth_api.destroy_access_tokens(token.id)
-
-            # Clickhouse updates are not immediate, vector has buffering on sinks.
-            # All these checks are in a single test because of this extra waiting.
-            # Potentially unstable, should probably be improved or maybe moved into server tests.
-            sleep(5)
-
-            events_csv = export_events(api_client, api_version=2, _from=test_start_date)
-            csv_reader = csv.DictReader(StringIO(events_csv.decode()))
-            rows = list(csv_reader)
-
-            def find_row(scope: str):
-                return next((i, r) for i, r in enumerate(rows) if r["scope"] == scope)
-
-            token_creation_row_index, row = find_row(scope="create:accesstoken")
-            assert row["obj_id"] == str(token.id)
-
-            task_update_row_index, row = find_row(scope="update:task")
-            assert row["task_id"] == str(task_id)
-            assert row["access_token_id"] == str(token.id)
-            assert row["obj_name"] == "name"
-            assert row["obj_val"] == "newname"
-
-            token_update_row_index, row = find_row(scope="update:accesstoken")
-            # token id is not present in the "update:*" event fields, can't check it
-            assert row["obj_name"] == "expiry_date"
-
-            token_delete_row_index, row = find_row(scope="delete:accesstoken")
-            assert row["obj_id"] == str(token.id)
-
-            assert token_creation_row_index < task_update_row_index
-            assert task_update_row_index < token_update_row_index
-            assert token_update_row_index < token_delete_row_index

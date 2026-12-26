@@ -22,7 +22,6 @@ from cvat.apps.engine.models import (
 )
 from cvat.apps.iam.models import User
 from cvat.apps.organizations.models import Invitation, Membership, Organization
-from cvat.apps.webhooks.models import Webhook
 
 from .event import EventScopeChoice, event_scope
 from .handlers import handle_create, handle_delete, handle_update, record_request_exception
@@ -36,7 +35,6 @@ def request_exception(sender, *, request, **kwargs):
 
 
 @receiver(pre_save, sender=AccessToken)
-@receiver(pre_save, sender=Webhook)
 @receiver(pre_save, sender=Membership)
 @receiver(pre_save, sender=Organization)
 @receiver(pre_save, sender=Project)
@@ -87,7 +85,6 @@ def resource_update(sender, *, instance, update_fields, **kwargs):
 
 
 @receiver(post_save, sender=AccessToken)
-@receiver(post_save, sender=Webhook)
 @receiver(post_save, sender=Membership)
 @receiver(post_save, sender=Invitation)
 @receiver(post_save, sender=Organization)
@@ -112,8 +109,8 @@ def resource_create(sender, instance, created, **kwargs):
     handle_create(scope=scope, instance=instance, **kwargs)
 
 
-@receiver(post_delete, sender=Webhook)
 @receiver(post_delete, sender=Membership)
+@receiver(post_delete, sender=Invitation)
 @receiver(post_delete, sender=Invitation)
 @receiver(post_delete, sender=Organization)
 @receiver(post_delete, sender=Project)

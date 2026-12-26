@@ -189,7 +189,6 @@ COPY cvat/nginx.conf /etc/nginx/nginx.conf
 COPY --parents \
     backend_entrypoint.d cvat supervisord utils \
     backend_entrypoint.sh \
-    components/analytics/clickhouse/init.py \
     manage.py \
     rqscheduler.py \
     wait_for_deps.sh \

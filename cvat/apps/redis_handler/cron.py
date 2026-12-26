@@ -23,7 +23,6 @@ def cleanup_deferred_job_registry():
             queue._enqueue_job(child)
 
     for queue_name in set(settings.RQ_QUEUES.keys()) - {
-        settings.CVAT_QUEUES.WEBHOOKS.value,
         settings.CVAT_QUEUES.NOTIFICATIONS.value,
         settings.CVAT_QUEUES.CLEANING.value,
     }:

@@ -67,7 +67,6 @@ from cvat.apps.engine.utils import (
 from cvat.apps.iam.models import User
 from cvat.apps.iam.permissions import get_iam_context
 from cvat.apps.organizations.models import Organization
-from cvat.apps.webhooks.models import Webhook
 from cvat.utils import django_database as db_utils
 from cvat.utils.paths import problem_with_untrusted_path
 from utils.dataset_manifest import ImageManifestManager
@@ -3861,8 +3860,6 @@ class ProjectWriteSerializer(serializers.ModelSerializer, OrgTransferableMixin):
         models.Job.objects.filter(
             segment__task__project_id=instance.pk, assignee__isnull=False
         ).update(assignee=None, assignee_updated_date=updated_date)
-
-        Webhook.objects.filter(project_id=instance.pk).update(organization_id=organization_id)
 
 
 class AboutSerializer(serializers.Serializer):

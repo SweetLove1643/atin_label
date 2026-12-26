@@ -328,7 +328,7 @@ class ServerViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["GET"], url_path="plugins", serializer_class=PluginsSerializer)
     def plugins(request: ExtendedRequest):
         data = {
-            "ANALYTICS": settings.ANALYTICS_ENABLED,
+            "ANALYTICS": False,
             "MODELS": to_bool(
                 os.environ.get("CVAT_SERVERLESS", False)
             ),  # not used anymore, remove later

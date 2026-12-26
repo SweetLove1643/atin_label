@@ -140,14 +140,10 @@ INSTALLED_APPS = [
     "cvat.apps.engine",
     "cvat.apps.dataset_repo",
     "cvat.apps.lambda_manager",
-    "cvat.apps.webhooks",
     "cvat.apps.health",
     "cvat.apps.events",
-    "cvat.apps.quality_control",
     "cvat.apps.redis_handler",
-    "cvat.apps.consensus",
     "cvat.apps.access_tokens",
-    "cvat.apps.growth",
 ]
 
 AUTH_USER_MODEL = "iam.User"
@@ -236,11 +232,6 @@ REST_AUTH = {
     "OLD_PASSWORD_FIELD_ENABLED": True,
 }
 
-ANALYTICS_ENABLED = to_bool(os.getenv("CVAT_ANALYTICS", False))
-
-if ANALYTICS_ENABLED:
-    INSTALLED_APPS += ["cvat.apps.log_viewer"]
-
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -302,7 +293,6 @@ OBJECTS_NOT_RELATED_WITH_ORG = [
     "server",
     "request",
     "access_token",
-    "growth",
 ]
 
 # ORG settings
@@ -333,12 +323,9 @@ class CVAT_QUEUES(Enum):
     IMPORT_DATA = "import"
     EXPORT_DATA = "export"
     AUTO_ANNOTATION = "annotation"
-    WEBHOOKS = "webhooks"
     NOTIFICATIONS = "notifications"
-    QUALITY_REPORTS = "quality_reports"
     CLEANING = "cleaning"
     CHUNKS = "chunks"
-    CONSENSUS = "consensus"
 
 
 redis_inmem_host = os.getenv("CVAT_REDIS_INMEM_HOST", "localhost")
@@ -381,19 +368,9 @@ RQ_QUEUES = {
         **REDIS_INMEM_SETTINGS,
         "DEFAULT_TIMEOUT": "24h",
     },
-    CVAT_QUEUES.WEBHOOKS.value: {
-        **REDIS_INMEM_SETTINGS,
-        "DEFAULT_TIMEOUT": "25s",
-    },
     CVAT_QUEUES.NOTIFICATIONS.value: {
         **REDIS_INMEM_SETTINGS,
         "DEFAULT_TIMEOUT": "1h",
-    },
-    CVAT_QUEUES.QUALITY_REPORTS.value: {
-        **REDIS_INMEM_SETTINGS,
-        "DEFAULT_TIMEOUT": "1h",
-        # custom fields
-        "PARSED_JOB_ID_CLASS": "cvat.apps.quality_control.rq.QualityRequestId",
     },
     CVAT_QUEUES.CLEANING.value: {
         **REDIS_INMEM_SETTINGS,
@@ -402,12 +379,6 @@ RQ_QUEUES = {
     CVAT_QUEUES.CHUNKS.value: {
         **REDIS_INMEM_SETTINGS,
         "DEFAULT_TIMEOUT": "5m",
-    },
-    CVAT_QUEUES.CONSENSUS.value: {
-        **REDIS_INMEM_SETTINGS,
-        "DEFAULT_TIMEOUT": "1h",
-        # custom fields
-        "PARSED_JOB_ID_CLASS": "cvat.apps.consensus.rq.ConsensusRequestId",
     },
 }
 
@@ -622,6 +593,8 @@ CVAT_LOG_IMPORT_ERRORS = to_bool(os.getenv("CVAT_LOG_IMPORT_ERRORS", False))
 
 if os.getenv("DJANGO_LOG_SERVER_HOST"):
     LOGGING["loggers"]["vector"]["handlers"] += ["vector"]
+else:
+    LOGGING["loggers"]["vector"]["propagate"] = True
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 100 * 1024 * 1024  # 100 MB
 DATA_UPLOAD_MAX_NUMBER_FIELDS = None  # this django check disabled
@@ -748,19 +721,9 @@ SPECTACULAR_SETTINGS = {
         "TaskMode": "cvat.apps.engine.models.TaskMode",
         "StorageType": "cvat.apps.engine.models.StorageChoice",
         "SortingMethod": "cvat.apps.engine.models.SortingMethod",
-        "WebhookType": "cvat.apps.webhooks.models.WebhookTypeChoice",
-        "AllWebhookType": "cvat.apps.webhooks.serializers.AllWebhookTypeChoice",
-        "WebhookContentType": "cvat.apps.webhooks.models.WebhookContentTypeChoice",
         "RequestStatus": "cvat.apps.redis_handler.serializers.RequestStatus",
         "ValidationMode": "cvat.apps.engine.models.ValidationMode",
         "FrameSelectionMethod": "cvat.apps.engine.models.JobFrameSelectionMethod",
-        "AnnotationConflictType": "cvat.apps.quality_control.models.AnnotationConflictType",
-        "AnnotationConflictSeverity": "cvat.apps.quality_control.models.AnnotationConflictSeverity",
-        "AnnotationConflictAnnotationType": "cvat.apps.quality_control.models.AnnotationType",
-        "MismatchingAnnotationKind": "cvat.apps.quality_control.models.MismatchingAnnotationKind",
-        "QualityTargetMetric": "cvat.apps.quality_control.models.QUALITY_TARGET_METRIC_CHOICES",
-        "QualityPointSizeBase": "cvat.apps.quality_control.models.PointSizeBase",
-        "QualityReportTarget": "cvat.apps.quality_control.models.QualityReportTarget",
     },
     # Coercion of {pk} to {id} is controlled by SCHEMA_COERCE_PATH_PK. Additionally,
     # some libraries (e.g. drf-nested-routers) use "_pk" suffixed path variables.
@@ -782,16 +745,6 @@ ACCOUNT_ADAPTER = "cvat.apps.iam.adapters.DefaultAccountAdapterEx"
 
 CVAT_HOST = os.getenv("CVAT_HOST", "localhost")
 CVAT_BASE_URL = os.getenv("CVAT_BASE_URL", f"http://{CVAT_HOST}:8080").rstrip("/")
-
-CLICKHOUSE = {
-    "events": {
-        "NAME": os.getenv("CLICKHOUSE_DB", "cvat"),
-        "HOST": os.getenv("CLICKHOUSE_HOST", "localhost"),
-        "PORT": os.getenv("CLICKHOUSE_PORT", 8123),
-        "USER": os.getenv("CLICKHOUSE_USER", "user"),
-        "PASSWORD": os.getenv("CLICKHOUSE_PASSWORD", "user"),
-    }
-}
 
 if (postgres_password_file := os.getenv("CVAT_POSTGRES_PASSWORD_FILE")) is not None:
     if "CVAT_POSTGRES_PASSWORD" in os.environ:
