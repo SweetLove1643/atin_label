@@ -15,14 +15,13 @@ import { copyShape, pasteShapeAsync, updateCanvasContextMenu } from 'actions/ann
 import { reviewActions, finishIssueAsync } from 'actions/review-actions';
 import { ThunkDispatch } from 'utils/redux';
 import { Canvas } from 'cvat-canvas-wrapper';
-import { ObjectState, ShapeType, QualityConflict } from 'cvat-core-wrapper';
+import { ObjectState, ShapeType } from 'cvat-core-wrapper';
 
 interface StateToProps {
     contextMenuParentID: number | null;
     contextMenuClientID: number | null;
     canvasInstance: Canvas | null;
     objectStates: ObjectState[];
-    frameConflicts: QualityConflict[];
     visible: boolean;
     top: number;
     left: number;
@@ -58,7 +57,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
             },
             workspace,
         },
-        review: { latestComments, frameConflicts },
+        review: { latestComments },
     } = state;
 
     let objectState = objectStates.find((_state: ObjectState) => {
@@ -84,7 +83,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         type,
         workspace,
         latestComments,
-        frameConflicts,
     };
 }
 
@@ -318,7 +316,6 @@ class CanvasContextMenuContainer extends React.PureComponent<Props, State> {
             contextMenuClientID,
             contextMenuParentID,
             objectStates,
-            frameConflicts,
             type,
             workspace,
             latestComments,
@@ -337,7 +334,6 @@ class CanvasContextMenuContainer extends React.PureComponent<Props, State> {
                     top={top}
                     visible={visible}
                     objectStates={objectStates}
-                    frameConflicts={frameConflicts}
                     workspace={workspace}
                     latestComments={latestComments}
                     onStartIssue={onStartIssue}

@@ -4,22 +4,18 @@
 
 import React from 'react';
 import { MenuProps } from 'antd/lib/menu';
-import { LoadingOutlined } from '@ant-design/icons';
 import { usePlugins } from 'utils/hooks';
 import { CVATMenuEditLabel } from 'components/common/cvat-menu-edit-label';
 import { LabelWithCountHOF } from 'components/common/label-with-count';
 import { Job, JobType } from 'cvat-core-wrapper';
 
 interface MenuItemsData {
-    jobId: number;
     taskId: number;
     projectId: number | null;
     pluginActions: ReturnType<typeof usePlugins>;
-    isMergingConsensusEnabled: boolean;
     onOpenBugTracker: (() => void) | null;
     onImportAnnotations: () => void;
     onExportAnnotations: () => void;
-    onMergeConsensusJob: (() => void) | null;
     onAddReplicas: (() => void) | null;
     onDistributeJobs: (() => void) | null;
     onDeleteJob: (() => void) | null;
@@ -38,8 +34,6 @@ enum MenuKeys {
     DELETE = 'delete',
     GO_TO_PARENT = 'go_to_parent',
     GO_TO_REPLICAS = 'go_to_replicas',
-    VIEW_ANALYTICS = 'view-analytics',
-    MERGE_SPECIFIC_CONSENSUS_JOBS = 'merge_specific_consensus_jobs',
     ADD_REPLICAS = 'add_replicas',
     DISTRIBUTE_JOBS = 'distribute_jobs',
     IMPORT_JOB = 'import_job',
@@ -54,15 +48,12 @@ export default function JobActionsItems(
 ): MenuProps['items'] {
     const {
         startEditField,
-        jobId,
         taskId,
         projectId,
         pluginActions,
-        isMergingConsensusEnabled,
         onOpenBugTracker,
         onImportAnnotations,
         onExportAnnotations,
-        onMergeConsensusJob,
         onAddReplicas,
         onDistributeJobs,
         onDeleteJob,
@@ -156,16 +147,6 @@ export default function JobActionsItems(
         disabled: isExportAnnotationsDisabled || isDisabled(MenuKeys.EXPORT_JOB),
     }, 60]);
 
-    if (onMergeConsensusJob) {
-        menuItems.push([{
-            key: MenuKeys.MERGE_SPECIFIC_CONSENSUS_JOBS,
-            onClick: onMergeConsensusJob,
-            label: withCount('Merge consensus job', MenuKeys.MERGE_SPECIFIC_CONSENSUS_JOBS),
-            disabled: isMergingConsensusEnabled || isDisabled(MenuKeys.MERGE_SPECIFIC_CONSENSUS_JOBS),
-            itemIcon: isMergingConsensusEnabled ? <LoadingOutlined /> : undefined,
-        }, 70]);
-    }
-
     if (onAddReplicas) {
         menuItems.push([{
             key: MenuKeys.ADD_REPLICAS,
@@ -204,12 +185,6 @@ export default function JobActionsItems(
         label: <CVATMenuEditLabel>{withCount('Stage', MenuKeys.EDIT_STAGE)}</CVATMenuEditLabel>,
         disabled: isDisabled(MenuKeys.EDIT_STAGE),
     }, 100]);
-
-    menuItems.push([{
-        key: MenuKeys.VIEW_ANALYTICS,
-        label: withCount('View analytics', MenuKeys.VIEW_ANALYTICS, `/tasks/${taskId}/jobs/${jobId}/analytics`),
-        disabled: isDisabled(MenuKeys.VIEW_ANALYTICS),
-    }, 110]);
 
     if (onDeleteJob) {
         menuItems.push([{ type: 'divider' }, 119]);

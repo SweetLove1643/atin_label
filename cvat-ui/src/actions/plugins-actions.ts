@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 import { ActionUnion, createAction, ThunkAction } from 'utils/redux';
-import { PluginsList, SupportedPlugins } from 'reducers';
+import { PluginsList } from 'reducers';
 import { getCore } from 'cvat-core-wrapper';
 import React from 'react';
 
@@ -67,9 +67,7 @@ export const getPluginsAsync = (): ThunkAction => async (dispatch): Promise<void
     dispatch(pluginActions.checkPlugins());
     try {
         const installedApps = await core.server.installedApps();
-        dispatch(pluginActions.checkPluginsSuccess({
-            [SupportedPlugins.ANALYTICS]: installedApps[SupportedPlugins.ANALYTICS] ?? false,
-        }));
+        dispatch(pluginActions.checkPluginsSuccess(installedApps));
     } catch (error) {
         dispatch(pluginActions.checkPluginsFailed(error));
     }

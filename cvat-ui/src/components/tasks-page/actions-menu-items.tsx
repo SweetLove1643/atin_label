@@ -3,19 +3,15 @@
 // SPDX-License-Identifier: MIT
 
 import React from 'react';
-import { LoadingOutlined } from '@ant-design/icons';
 import { MenuProps } from 'antd/lib/menu';
 import { usePlugins } from 'utils/hooks';
 import { LabelWithCountHOF } from 'components/common/label-with-count';
 import { CVATMenuEditLabel } from '../common/cvat-menu-edit-label';
 
 interface MenuItemsData {
-    taskId: number;
     projectId: number | null;
     isAutomaticAnnotationEnabled: boolean;
-    isMergingConsensusEnabled: boolean;
     pluginActions: ReturnType<typeof usePlugins>;
-    onMergeConsensusJobs: () => void;
     onOpenBugTracker: (() => void) | null;
     onUploadAnnotations: () => void;
     onExportDataset: () => void;
@@ -26,7 +22,6 @@ interface MenuItemsData {
     startEditField: (key: string) => void;
     selectedIds: number[];
     isExportDatasetDisabled: boolean;
-    isQualityControlDisabled: boolean;
 }
 
 const bulkAllowedKeys = ['edit_assignee', 'backup_task', 'export_task_dataset', 'delete_task', 'edit_organization'];
@@ -34,13 +29,10 @@ const bulkAllowedKeys = ['edit_assignee', 'backup_task', 'export_task_dataset', 
 export default function TaskActionsItems(menuItemsData: MenuItemsData, taskMenuProps: unknown): MenuProps['items'] {
     const {
         startEditField,
-        taskId,
         selectedIds,
         projectId,
         pluginActions,
         isAutomaticAnnotationEnabled,
-        isMergingConsensusEnabled,
-        onMergeConsensusJobs,
         onUploadAnnotations,
         onExportDataset,
         onOpenBugTracker,
@@ -49,7 +41,6 @@ export default function TaskActionsItems(menuItemsData: MenuItemsData, taskMenuP
         onMoveTaskToProject,
         onDeleteTask,
         isExportDatasetDisabled,
-        isQualityControlDisabled,
     } = menuItemsData;
 
     const isBulkMode = selectedIds.length > 1;
@@ -100,32 +91,6 @@ export default function TaskActionsItems(menuItemsData: MenuItemsData, taskMenuP
         label: <CVATMenuEditLabel>{withCount('Assignee', 'edit_assignee')}</CVATMenuEditLabel>,
         disabled: isDisabled('edit_assignee'),
     }, 50]);
-
-    menuItems.push([{
-        key: 'view-analytics',
-        label: withCount('View analytics', 'view-analytics', `/tasks/${taskId}/analytics`),
-        disabled: isDisabled('view-analytics'),
-    }, 60]);
-
-    menuItems.push([{
-        key: 'quality_control',
-        label: withCount('Quality control', 'quality_control', `/tasks/${taskId}/quality-control`),
-        disabled: isDisabled('quality_control') || isQualityControlDisabled,
-    }, 70]);
-
-    menuItems.push([{
-        key: 'consensus_management',
-        label: withCount('Consensus management', 'consensus_management', `/tasks/${taskId}/consensus`),
-        disabled: isDisabled('consensus_management'),
-    }, 75]);
-
-    menuItems.push([{
-        key: 'merge_consensus_jobs',
-        onClick: onMergeConsensusJobs,
-        label: withCount('Merge consensus jobs', 'merge_consensus_jobs'),
-        disabled: isMergingConsensusEnabled || isDisabled('merge_consensus_jobs'),
-        itemIcon: isMergingConsensusEnabled ? <LoadingOutlined /> : undefined,
-    }, 80]);
 
     menuItems.push([{ type: 'divider' }, 89]);
 

@@ -8,10 +8,8 @@ import { Row, Col } from 'antd/lib/grid';
 import Text from 'antd/lib/typography/Text';
 import Collapse from 'antd/lib/collapse';
 import InputNumber from 'antd/lib/input-number';
-import Tag from 'antd/lib/tag';
 import CVATTooltip from 'components/common/cvat-tooltip';
 
-import { Source } from 'cvat-core-wrapper';
 import ItemAttribute from './object-item-attribute';
 
 interface Props {
@@ -24,9 +22,6 @@ interface Props {
     collapse(): void;
     sizeParams: SizeParams | null;
     changeSize(sizeType: SizeType, value: number): void;
-    source: Source;
-    score: number;
-    votes: number;
     textContent: string;
     detailsLabel?: string;
 }
@@ -87,9 +82,6 @@ function attrAreTheSame(prevProps: Props, nextProps: Props): boolean {
         nextProps.readonly === prevProps.readonly &&
         nextProps.collapsed === prevProps.collapsed &&
         nextProps.attributes === prevProps.attributes &&
-        nextProps.source === prevProps.source &&
-        nextProps.score === prevProps.score &&
-        nextProps.votes === prevProps.votes &&
         nextProps.textContent === prevProps.textContent &&
         nextProps.detailsLabel === prevProps.detailsLabel &&
         nextMixed.size === prevMixed.size &&
@@ -101,58 +93,11 @@ function attrAreTheSame(prevProps: Props, nextProps: Props): boolean {
 function ItemAttributesComponent(props: Props): JSX.Element | null {
     const {
         collapsed, attributes, values, readonly, changeAttribute, collapse, mixedAttributeIDs = new Set(),
-        sizeParams, changeSize, source, score, votes, detailsLabel = 'DETAILS',
+        sizeParams, changeSize, detailsLabel = 'DETAILS',
     } = props;
 
-    const isConsensus = source === Source.CONSENSUS;
-    const withScore = isConsensus;
-    const withVotes = isConsensus;
-
     const hasDetails = attributes.length > 0 || sizeParams !== null;
-
-    const baseTooltipAlign = {
-        points: ['bl', 'tl'],
-        offset: [10, 0],
-        overflow: { adjustX: true, adjustY: true },
-    };
-
-    const scoreTag = withScore ? (
-        <CVATTooltip
-            title='Consensus score'
-            align={{
-                ...baseTooltipAlign,
-                targetOffset: ['25%', '40%'],
-            }}
-        >
-            <Tag color='#FFB347' className='cvat-object-item-score-tag'>
-                {score.toFixed(2)}
-            </Tag>
-        </CVATTooltip>
-    ) : null;
-    const votesTag = withVotes ? (
-        <CVATTooltip
-            title='Number of votes'
-            align={{
-                ...baseTooltipAlign,
-                targetOffset: ['40%', '40%'],
-            }}
-        >
-            <Tag color='#FFB347' className='cvat-object-item-votes-tag'>
-                {votes}
-            </Tag>
-        </CVATTooltip>
-    ) : null;
-    const scoreVotesElement = scoreTag || votesTag ? (
-        <Row className='cvat-object-item-score-votes-wrapper'>
-            {scoreTag}
-            {votesTag}
-        </Row>
-    ) : null;
-
     if (!hasDetails) {
-        if (scoreVotesElement) {
-            return scoreVotesElement;
-        }
         return null;
     }
 
@@ -167,7 +112,6 @@ function ItemAttributesComponent(props: Props): JSX.Element | null {
                     label: (
                         <Row style={{ width: '100%' }} align='middle' justify='space-between'>
                             <Text style={{ fontSize: 10 }} type='secondary'>{detailsLabel}</Text>
-                            {scoreVotesElement}
                         </Row>
                     ),
                     children: [

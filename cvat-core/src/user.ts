@@ -22,7 +22,6 @@ export default class User {
     public readonly isSuperuser: boolean;
     public readonly isActive: boolean;
     public readonly isVerified: boolean;
-    public readonly hasAnalyticsAccess: boolean;
     public readonly cvatUsageReason: string;
     public readonly primaryRole: string;
     public readonly plannedActivities: string[];
@@ -43,7 +42,6 @@ export default class User {
             is_superuser: null,
             is_active: null,
             email_verification_required: null,
-            has_analytics_access: null,
             cvat_usage_reason: '',
             primary_role: '',
             planned_activities: [] as string[],
@@ -96,9 +94,6 @@ export default class User {
                 isVerified: {
                     get: () => !data.email_verification_required,
                 },
-                hasAnalyticsAccess: {
-                    get: () => data.has_analytics_access,
-                },
                 cvatUsageReason: {
                     get: () => data.cvat_usage_reason,
                 },
@@ -132,7 +127,6 @@ export default class User {
             is_superuser: this.isSuperuser,
             is_active: this.isActive,
             email_verification_required: this.isVerified,
-            has_analytics_access: this.hasAnalyticsAccess,
             cvat_usage_reason: this.cvatUsageReason,
             primary_role: this.primaryRole,
             planned_activities: this.plannedActivities,

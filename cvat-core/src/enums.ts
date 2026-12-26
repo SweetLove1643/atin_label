@@ -260,15 +260,6 @@ export enum DataStorageLocation {
     SHARE = 'share',
 }
 
-export enum WebhookSourceType {
-    ORGANIZATION = 'organization',
-    PROJECT = 'project',
-}
-
-export enum WebhookContentType {
-    JSON = 'application/json',
-}
-
 export enum LabelType {
     ANY = 'any',
     RECTANGLE = 'rectangle',

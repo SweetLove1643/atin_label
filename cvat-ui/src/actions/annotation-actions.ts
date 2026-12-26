@@ -13,7 +13,7 @@ import {
     finalizePastedShapePoints,
 } from 'cvat-canvas-wrapper';
 import {
-    getCore, MLModel, JobType, Job, QualityConflict,
+    getCore, MLModel, JobType, Job,
     ObjectState, ObjectType, ShapeType, JobState, JobValidationLayout,
     DimensionType, Source, AudioIntervalState, HistoryActions, SerializedData,
 } from 'cvat-core-wrapper';
@@ -174,7 +174,6 @@ export enum AnnotationActionTypes {
     RESTORE_FRAME_SUCCESS = 'RESTORE_FRAME_SUCCESS',
     RESTORE_FRAME_FAILED = 'RESTORE_FRAME_FAILED',
     UPDATE_BRUSH_TOOLS_CONFIG = 'UPDATE_BRUSH_TOOLS_CONFIG',
-    HIGHLIGHT_CONFLICT = 'HIGHLIGHT_CONFCLICT',
     HOVERED_CHAPTER = 'HOVERED_CHAPTER',
 }
 
@@ -261,15 +260,6 @@ export function showZLayers(zOrders: number[]): AnyAction {
         type: AnnotationActionTypes.SHOW_Z_LAYERS,
         payload: {
             zOrders,
-        },
-    };
-}
-
-export function highlightConflict(conflict: QualityConflict | null): AnyAction {
-    return {
-        type: AnnotationActionTypes.HIGHLIGHT_CONFLICT,
-        payload: {
-            conflict,
         },
     };
 }
@@ -1455,14 +1445,6 @@ export function getJobAsync({
                 validationLayout = await job.validationLayout();
             }
 
-            let conflicts: QualityConflict[] = [];
-            if (gtJob) {
-                const [report] = await cvat.analytics.quality.reports({ jobID: job.id, target: 'job' });
-                if (report) {
-                    conflicts = await cvat.analytics.quality.conflicts({ reportID: report.id });
-                }
-            }
-
             await job.logger.log(EventScope.loadJob, { duration: Date.now() - start });
 
             const openTime = Date.now();
@@ -1478,7 +1460,6 @@ export function getJobAsync({
                     groundTruthJobFramesMeta,
                     validationLayout,
                     issues,
-                    conflicts,
                     frameNumber,
                     frameFilename: frameData?.filename,
                     relatedFiles: frameData?.relatedFiles ?? 0,

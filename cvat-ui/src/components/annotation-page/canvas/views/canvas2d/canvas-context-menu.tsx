@@ -15,7 +15,7 @@ import { Workspace } from 'reducers';
 import { rotatePoint } from 'utils/math';
 import config from 'config';
 import {
-    AnnotationConflict, ObjectState, ShapeType, QualityConflict,
+    ObjectState, ShapeType,
 } from 'cvat-core-wrapper';
 import SelectionContextMenu from './selection-context-menu';
 
@@ -25,7 +25,6 @@ interface Props {
     contextMenuClientID: number | null;
     selection: boolean;
     objectStates: any[];
-    frameConflicts: QualityConflict[];
     visible: boolean;
     left: number;
     top: number;
@@ -39,7 +38,6 @@ interface ReviewContextMenuProps {
     top: number;
     left: number;
     latestComments: string[];
-    conflict?: QualityConflict;
     copyObject: ObjectState | null;
     onClick: (param: MenuInfo) => void;
 }
@@ -49,26 +47,17 @@ enum ReviewContextMenuKeys {
     QUICK_ISSUE_POSITION = 'quick_issue_position',
     QUICK_ISSUE_ATTRIBUTE = 'quick_issue_attribute',
     QUICK_ISSUE_FROM_LATEST = 'quick_issue_from_latest',
-    QUICK_ISSUE_FROM_CONFLICT = 'quick_issue_from_conflict',
     COPY_OBJECT = 'copy_object',
 }
 
 function ReviewContextMenu({
-    top, left, latestComments, conflict, copyObject, onClick,
+    top, left, latestComments, copyObject, onClick,
 }: ReviewContextMenuProps): JSX.Element {
     return (
         <Menu onClick={onClick} selectable={false} className='cvat-canvas-context-menu' style={{ top, left }}>
             <Menu.Item className='cvat-context-menu-item' key={ReviewContextMenuKeys.OPEN_ISSUE}>
                 Open an issue ...
             </Menu.Item>
-            {conflict ? (
-                <Menu.Item
-                    className='cvat-context-menu-item cvat-quick-issue-from-conflict'
-                    key={ReviewContextMenuKeys.QUICK_ISSUE_FROM_CONFLICT}
-                >
-                    {`Quick issue: ${conflict.description}`}
-                </Menu.Item>
-            ) : null}
             <Menu.Item className='cvat-context-menu-item' key={ReviewContextMenuKeys.QUICK_ISSUE_POSITION}>
                 Quick issue: incorrect position
             </Menu.Item>
@@ -111,7 +100,6 @@ export default function CanvasContextMenu(props: Props): JSX.Element | null {
         selection,
         contextMenuParentID,
         objectStates,
-        frameConflicts,
         visible,
         left,
         top,
@@ -150,20 +138,11 @@ export default function CanvasContextMenu(props: Props): JSX.Element | null {
 
     const copyObject = state?.isGroundTruth ? state : null;
     if (workspace === Workspace.REVIEW) {
-        const conflict = frameConflicts
-            .find((qualityConflict: QualityConflict) => qualityConflict.annotationConflicts.some(
-                (annotationConflict: AnnotationConflict) => (
-                    state && annotationConflict.serverID === state.serverID &&
-                    annotationConflict.type === state.objectType
-                ),
-            ));
-
         return ReactDOM.createPortal(
             <ReviewContextMenu
                 key={contextMenuClientID}
                 top={top}
                 left={left}
-                conflict={conflict}
                 copyObject={copyObject}
                 latestComments={latestComments}
                 onClick={(param: MenuInfo) => {
@@ -204,8 +183,6 @@ export default function CanvasContextMenu(props: Props): JSX.Element | null {
                             openIssue(points, config.QUICK_ISSUE_INCORRECT_POSITION_TEXT);
                         } else if (param.key === ReviewContextMenuKeys.QUICK_ISSUE_ATTRIBUTE) {
                             openIssue(points, config.QUICK_ISSUE_INCORRECT_ATTRIBUTE_TEXT);
-                        } else if (param.key === ReviewContextMenuKeys.QUICK_ISSUE_FROM_CONFLICT) {
-                            if (conflict) openIssue(points, conflict.description);
                         } else if (param.key === ReviewContextMenuKeys.COPY_OBJECT) {
                             if (copyObject) onCopyObject(copyObject);
                         } else if (

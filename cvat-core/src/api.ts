@@ -19,14 +19,10 @@ import MLModel from './ml-model';
 import { FrameData, FramesMetaData } from './frames';
 import CloudStorage from './cloud-storage';
 import Organization from './organization';
-import Webhook from './webhook';
 import AnnotationGuide from './guide';
 import { BaseAction, setActionMetadata } from './annotations-actions/base-action';
 import { BaseCollectionAction } from './annotations-actions/base-collection-action';
 import { BaseShapesAction } from './annotations-actions/base-shapes-action';
-import {
-    QualityConflict, QualityReport, QualityRequirement, QualitySettings,
-} from './quality';
 import ApiToken from './api-token';
 import { JobValidationLayout, TaskValidationLayout } from './validation-layout';
 import { Request } from './request';
@@ -174,12 +170,6 @@ function build(): CVATCore {
         users: {
             async get(filter = {}) {
                 const result = await PluginRegistry.apiWrapper(cvat.users.get, filter);
-                return result;
-            },
-        },
-        growth: {
-            async get(userId) {
-                const result = await PluginRegistry.apiWrapper(cvat.growth.get, userId);
                 return result;
             },
         },
@@ -409,58 +399,6 @@ function build(): CVATCore {
                 return result;
             },
         },
-        webhooks: {
-            async get(filter: any) {
-                const result = await PluginRegistry.apiWrapper(cvat.webhooks.get, filter);
-                return result;
-            },
-        },
-        consensus: {
-            settings: {
-                async get(filter = {}) {
-                    const result = await PluginRegistry.apiWrapper(cvat.consensus.settings.get, filter);
-                    return result;
-                },
-            },
-        },
-        analytics: {
-            events: {
-                async export(filter = {}) {
-                    const result = await PluginRegistry.apiWrapper(cvat.analytics.events.export, filter);
-                    return result;
-                },
-            },
-            quality: {
-                async reports(filter = {}, aggregate = false) {
-                    const result = await PluginRegistry.apiWrapper(cvat.analytics.quality.reports, filter, aggregate);
-                    return result;
-                },
-                async conflicts(filter = {}) {
-                    const result = await PluginRegistry.apiWrapper(cvat.analytics.quality.conflicts, filter);
-                    return result;
-                },
-                settings: {
-                    async get(filter = {}, aggregate = false) {
-                        const result = await PluginRegistry.apiWrapper(
-                            cvat.analytics.quality.settings.get,
-                            filter,
-                            aggregate,
-                        );
-                        return result;
-                    },
-                },
-                requirements: {
-                    async get(filter, aggregate = false) {
-                        const result = await PluginRegistry.apiWrapper(
-                            cvat.analytics.quality.requirements.get,
-                            filter,
-                            aggregate,
-                        );
-                        return result;
-                    },
-                },
-            },
-        },
         requests: {
             async list() {
                 const result = await PluginRegistry.apiWrapper(cvat.requests.list);
@@ -497,14 +435,9 @@ function build(): CVATCore {
             FrameData,
             CloudStorage,
             Organization,
-            Webhook,
             AnnotationGuide,
             BaseShapesAction,
             BaseCollectionAction,
-            QualitySettings,
-            QualityRequirement,
-            QualityConflict,
-            QualityReport,
             ApiToken,
             Request,
             FramesMetaData,
@@ -531,7 +464,6 @@ function build(): CVATCore {
     cvat.jobs = Object.freeze(cvat.jobs);
     cvat.frames = Object.freeze(cvat.frames);
     cvat.users = Object.freeze(cvat.users);
-    cvat.growth = Object.freeze(cvat.growth);
     cvat.plugins = Object.freeze(cvat.plugins);
     cvat.capabilities = Object.freeze(cvat.capabilities);
     cvat.lambda = Object.freeze(cvat.lambda);
@@ -541,9 +473,6 @@ function build(): CVATCore {
     cvat.exceptions = Object.freeze(cvat.exceptions);
     cvat.cloudStorages = Object.freeze(cvat.cloudStorages);
     cvat.organizations = Object.freeze(cvat.organizations);
-    cvat.webhooks = Object.freeze(cvat.webhooks);
-    cvat.consensus = Object.freeze(cvat.consensus);
-    cvat.analytics = Object.freeze(cvat.analytics);
     cvat.classes = Object.freeze(cvat.classes);
     cvat.utils = Object.freeze(cvat.utils);
 

@@ -15,66 +15,45 @@ import { Row, Col } from 'antd/lib/grid';
 import Text from 'antd/lib/typography/Text';
 
 import {
-    activateObject, fetchAnnotationsAsync, changeFrameAsync, highlightConflict,
+    activateObject, fetchAnnotationsAsync, changeFrameAsync,
 } from 'actions/annotation-actions';
 import { reviewActions } from 'actions/review-actions';
 import CVATTooltip from 'components/common/cvat-tooltip';
-import { ActiveControl, CombinedState, Workspace } from 'reducers';
+import { CombinedState, Workspace } from 'reducers';
 import Paragraph from 'antd/lib/typography/Paragraph';
-import { ConflictSeverity, QualityConflict, Issue } from 'cvat-core-wrapper';
+import { Issue } from 'cvat-core-wrapper';
 import { changeShowGroundTruth } from 'actions/settings-actions';
 import { ShowGroundTruthIcon } from 'icons';
-import ConflictRequirements from '../../review/conflict-requirements';
 
 export default function IssuesListComponent(): JSX.Element {
     const dispatch = useDispatch();
     const {
-        job,
         frame,
         frameIssues,
-        frameConflicts,
         showGroundTruth,
         issues,
-        conflicts,
         issuesHidden,
         issuesResolvedHidden,
-        highlightedConflict,
         workspace,
-        ready,
-        activeControl,
     } = useSelector((state: CombinedState) => ({
-        job: state.annotation.job.instance,
         frame: state.annotation.player.frame.number,
         frameIssues: state.review.frameIssues,
-        frameConflicts: state.review.frameConflicts,
         showGroundTruth: state.settings.shapes.showGroundTruth,
         issues: state.review.issues,
-        conflicts: state.review.conflicts,
         issuesHidden: state.review.issuesHidden,
         issuesResolvedHidden: state.review.issuesResolvedHidden,
-        highlightedConflict: state.annotation.annotations.highlightedConflict,
         workspace: state.annotation.workspace,
-        ready: state.annotation.canvas.ready,
-        activeControl: state.annotation.canvas.activeControl,
     }), shallowEqual);
 
     if (workspace === Workspace.AUDIO) {
         throw new Error('Not supported in audio workspace');
     }
 
-    let frames = issues
+    const frames = issues
         .filter((issue: Issue) => !issuesResolvedHidden || !issue.resolved)
         .map((issue: Issue) => issue.frame)
         .sort((a: number, b: number) => +a - +b);
 
-    if (showGroundTruth) {
-        // conflict frame is nullable for audio tasks
-        // but this component cannot be rendered in audio workspace
-        const conflictFrames = conflicts
-            .map((conflict) => conflict.frame!)
-            .sort((a, b) => a - b);
-        frames = [...new Set([...frames, ...conflictFrames])];
-    }
     const nearestLeft = frames.filter((_frame: number): boolean => _frame < frame).reverse()[0];
     const dynamicLeftProps: any = Number.isInteger(nearestLeft) ?
         {
@@ -156,7 +135,7 @@ export default function IssuesListComponent(): JSX.Element {
                             {
                                 workspace === Workspace.REVIEW ? (
                                     <Col>
-                                        <CVATTooltip title='Show Ground truth annotations and conflicts'>
+                                        <CVATTooltip title='Show Ground truth annotations'>
                                             <Icon
                                                 className={
                                                     `cvat-objects-sidebar-show-ground-truth ${showGroundTruth ? 'cvat-objects-sidebar-show-ground-truth-active' : ''}`
@@ -245,45 +224,6 @@ export default function IssuesListComponent(): JSX.Element {
                             </div>
                         );
                     },
-                )}
-                {showGroundTruth && frameConflicts.map(
-                    (frameConflict: QualityConflict): JSX.Element => (
-                        <div
-                            key={frameConflict.id}
-                            id={`cvat-objects-sidebar-conflict-item-${frameConflict.id}`}
-                            className={
-                                `${frameConflict.severity === ConflictSeverity.WARNING ?
-                                    'cvat-objects-sidebar-warning-item' : 'cvat-objects-sidebar-conflict-item'}
-                                  ${frameConflict.id === highlightedConflict?.id ? 'cvat-objects-sidebar-item-active' : ''}  `
-                            }
-                            onMouseEnter={() => {
-                                if (ready && activeControl === ActiveControl.CURSOR) {
-                                    dispatch(highlightConflict(frameConflict));
-                                }
-                            }}
-                            onMouseLeave={() => {
-                                if (ready && activeControl === ActiveControl.CURSOR) {
-                                    dispatch(highlightConflict(null));
-                                }
-                            }}
-                        >
-                            <Row>
-                                <Text strong>
-                                    {`#${frameConflict.id} • ${frameConflict.severity === ConflictSeverity.WARNING ?
-                                        'Warning' : 'Conflict'}`}
-                                </Text>
-                            </Row>
-                            <Row>
-                                <Paragraph ellipsis={{ rows: 2 }}>
-                                    {frameConflict.description}
-                                </Paragraph>
-                                <Text />
-                            </Row>
-                            {!!frameConflict.requirements.length && (
-                                <ConflictRequirements job={job} requirements={frameConflict.requirements} />
-                            )}
-                        </div>
-                    ),
                 )}
             </div>
         </>

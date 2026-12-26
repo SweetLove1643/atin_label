@@ -5,7 +5,7 @@
 
 import './styles.scss';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import Tag from 'antd/lib/tag';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -14,14 +14,13 @@ import {
     removeObject as removeObjectAction,
 } from 'actions/annotation-actions';
 import { CombinedState } from 'reducers';
-import { AnnotationConflict, ObjectState, ObjectType } from 'cvat-core-wrapper';
+import { ObjectState, ObjectType } from 'cvat-core-wrapper';
 import { filterAnnotations } from 'utils/filter-annotations';
 
 function FrameTags(): JSX.Element {
     const dispatch = useDispatch();
 
-    const { highlightedConflict, states, workspace } = useSelector((state: CombinedState) => ({
-        highlightedConflict: state.annotation.annotations.highlightedConflict,
+    const { states, workspace } = useSelector((state: CombinedState) => ({
         states: state.annotation.annotations.states,
         workspace: state.annotation.workspace,
     }), shallowEqual);
@@ -38,14 +37,6 @@ function FrameTags(): JSX.Element {
         );
     }, [states]);
 
-    const tagClassName = useCallback((tag: ObjectState): string => {
-        const tagHighlighted = (highlightedConflict?.annotationConflicts || [])
-            .find((conflict: AnnotationConflict) => (
-                conflict.serverID === tag.serverID && conflict.type === tag.objectType
-            ));
-        return tagHighlighted ? 'cvat-frame-tag-highlighted' : 'cvat-frame-tag';
-    }, [highlightedConflict]);
-
     return (
         <>
             <div className='cvat-canvas-annotation-frame-tags'>
@@ -53,7 +44,7 @@ function FrameTags(): JSX.Element {
                     .filter((tag: ObjectState) => !tag.isGroundTruth)
                     .map((tag: ObjectState) => (
                         <Tag
-                            className={tagClassName(tag)}
+                            className='cvat-frame-tag'
                             color={tag.label.color}
                             onClose={() => {
                                 onRemoveState(tag);
@@ -70,7 +61,7 @@ function FrameTags(): JSX.Element {
                     .filter((tag: ObjectState) => tag.isGroundTruth)
                     .map((tag: ObjectState) => (
                         <Tag
-                            className={tagClassName(tag)}
+                            className='cvat-frame-tag'
                             color={tag.label.color}
                             onClose={() => {
                                 onRemoveState(tag);
