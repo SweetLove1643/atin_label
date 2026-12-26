@@ -9,7 +9,7 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | **Xong** |
-| 2 | Autolabel nhanh, an toàn | Đang làm (2/5 task) |
+| 2 | Autolabel nhanh, an toàn | Đang làm (3/5 task) |
 | 3 | Quản lý model trên web | Đang làm (1/3 task) |
 | 4 | Giao diện, thống kê | Đang làm (0/3 task) |
 | 5 | Editor, re-autolabel | Chưa |
@@ -78,3 +78,6 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | Build giao diện luôn thất bại | Thiếu file `decoder.onnx` của plugin SAM; file này không có trong mã nguồn gốc | Cho phép build khi thiếu. **Plugin SAM kiểu cũ sẽ không chạy được** cho tới khi có SAM 2 ở phase 7 |
 | Lint hỏng 1 lỗi | Dòng quá dài từ P1-1 | Tách dòng |
 | Script build của tôi báo lint hỏng 2 lần | Chép thiếu file cấu hình ESLint | Sửa `dev/test_ui.sh` |
+- **P2-2 đọc frame nhanh: xong.** Đo trên máy dev, giá trị giữa của 40 frame, cùng lúc có việc khác chạy nên chỉ lấy để so sánh tương đối: video 421 → 28 ms/frame, ảnh rời 62 → 2,6 ms/frame. Mỗi lúc gửi 3 frame tới model (`CVAT_AUTOLABEL_CONCURRENCY`), kết quả vẫn ghi đúng thứ tự. 96 test, không lỗi (5 test bỏ qua có sẵn).
+- **Chưa kiểm chứng:** frame video nay gửi dạng JPEG 95 thay vì PNG. Phải so số khung và độ khớp trên model thật (GPU server) trước khi phát hành; nếu lệch quá 1% thì quay lại PNG.
+- 05:25 quota Gemini 5 giờ còn 13%, reset 09:28. Runner tự chờ; trong lúc đó chạy các bộ test lớn.
