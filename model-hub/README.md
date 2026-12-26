@@ -1,6 +1,10 @@
 # Hướng dẫn sử dụng Model Hub & Auto Labeling trên CVAT (Dành cho Annotator)
 
 Tài liệu này hướng dẫn team gán nhãn cách **đặt tên model chuẩn**, **thêm model mới chỉ bằng 1 lệnh** (không cần `cd`), và sử dụng **Auto Labeling** trực tiếp trên giao diện Web CVAT.
+
+> **Cảnh báo bảo mật — Chỉ tải lên file tin cậy (Only trusted files may be uploaded):**
+> File checkpoint PyTorch / Ultralytics (`.pt`, `.pth`) sử dụng định dạng `pickle` và **có thể thực thi mã bất kỳ khi nạp**. **Chỉ được phép upload/đăng ký các file weight đáng tin cậy** từ nguồn nội bộ đã kiểm soát. Việc kiểm tra (inspect) file trong subprocess riêng có giới hạn thời gian và bộ nhớ nhằm bảo vệ dịch vụ khỏi file hỏng/treo/tràn RAM, không phải sandbox bảo mật cho file không đáng tin cậy.
+
 ---
 
 ## Phần 1 — Quy chế đặt tên model chuẩn (Bắt buộc)

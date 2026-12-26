@@ -43,6 +43,10 @@ class EngineOutOfMemoryError(RuntimeError):
     """Raised when model loading or inference exhausts GPU or host memory."""
 
 
+class ModelInUseError(RuntimeError):
+    """Raised when attempting to delete a model that currently has active requests."""
+
+
 def is_oom_error(exc: BaseException) -> bool:
     """Return True if *exc* or its cause/context chain represents an OOM error."""
     seen: set[int] = set()
@@ -300,6 +304,8 @@ class ModelCache:
         self._infer_lock = threading.Lock()
         self._cache: OrderedDict[str, _CacheEntry] = OrderedDict()
         self._loading_count: int = 0
+        self._active_counts: dict[str, int] = {}
+        self._loading_models: dict[str, int] = {}
 
         self._reaper_stop = threading.Event()
         self._reaper_finalizer = weakref.finalize(self, self._reaper_stop.set)
@@ -381,11 +387,73 @@ class ModelCache:
         with self._lock:
             return list(self._cache.keys())
 
-    def refcount(self, model_name: str) -> int:
-        """Return the active checkout reference count for a cached model."""
+    def loaded_models_info(self) -> list[dict[str, Any]]:
+        """Return detailed runtime status for currently cached models."""
+        now = self._clock()
         with self._lock:
-            entry = self._cache.get(model_name)
-            return entry.refcount if entry is not None else 0
+            items: list[dict[str, Any]] = []
+            for name, entry in self._cache.items():
+                in_use = self._active_counts.get(name, 0) + self._loading_models.get(name, 0)
+                items.append(
+                    {
+                        "name": name,
+                        "in_use": in_use,
+                        "last_used_seconds_ago": round(max(0.0, now - entry.last_used), 2),
+                    }
+                )
+            return items
+
+    def _increment_active_locked(self, model_name: str) -> None:
+        self._active_counts[model_name] = self._active_counts.get(model_name, 0) + 1
+
+    def _decrement_active_locked(self, model_name: str) -> None:
+        cnt = self._active_counts.get(model_name, 0)
+        if cnt <= 1:
+            self._active_counts.pop(model_name, None)
+        else:
+            self._active_counts[model_name] = cnt - 1
+
+    def _decrement_loading_model_locked(self, model_name: str) -> None:
+        cnt = self._loading_models.get(model_name, 0)
+        if cnt <= 1:
+            self._loading_models.pop(model_name, None)
+        else:
+            self._loading_models[model_name] = cnt - 1
+
+    def refcount(self, model_name: str) -> int:
+        """Return the active checkout reference count for a model."""
+        with self._lock:
+            return self._active_counts.get(model_name, 0)
+
+    def in_use_count(self, model_name: str) -> int:
+        """Return active inference plus in-progress load count for a model."""
+        with self._lock:
+            return self._active_counts.get(model_name, 0) + self._loading_models.get(model_name, 0)
+
+    @contextmanager
+    def exclusive_if_idle(self, model_name: str) -> Iterator[bool]:
+        """Hold per-model lock if idle (no active/loading requests) and evict cache entry."""
+        load_lock = self._get_load_lock(model_name)
+        with load_lock:
+            popped: _CacheEntry | None = None
+            should_close = False
+            with self._lock:
+                in_use = self._active_counts.get(model_name, 0) + self._loading_models.get(
+                    model_name, 0
+                )
+                if in_use > 0:
+                    raise ModelInUseError(
+                        f"Model '{model_name}' is currently in use ({in_use} active request(s)); cannot delete while running"
+                    )
+                popped = self._cache.pop(model_name, None)
+                if popped is not None:
+                    popped.pending_close = True
+                    should_close = self._close_entry_if_ready_locked(popped)
+            try:
+                yield popped is not None
+            finally:
+                if popped is not None and should_close:
+                    self._safe_close_entries([popped])
 
     def start_idle_reaper(self) -> None:
         """Start the background idle-unload thread if idle_unload_seconds > 0."""
@@ -429,6 +497,7 @@ class ModelCache:
                     entry.last_used = self._clock()
                     if hold_ref:
                         entry.refcount += 1
+                        self._increment_active_locked(model_name)
                     return entry
 
         # Slow path: serialize load/reload ONLY for this model_name
@@ -454,6 +523,7 @@ class ModelCache:
                             entry.last_used = self._clock()
                             if hold_ref:
                                 entry.refcount += 1
+                                self._increment_active_locked(model_name)
                             return entry
                     else:
                         entry = None
@@ -531,6 +601,7 @@ class ModelCache:
                                 entry.last_used = self._clock()
                                 if hold_ref:
                                     entry.refcount += 1
+                                    self._increment_active_locked(model_name)
                                 return entry
                     else:
                         logger.info(
@@ -553,6 +624,9 @@ class ModelCache:
                 try:
                     with self._lock:
                         self._loading_count += 1
+                        self._loading_models[model_name] = (
+                            self._loading_models.get(model_name, 0) + 1
+                        )
                         slot_reserved = True
                         while len(self._cache) + self._loading_count > self.max_models:
                             victim = self._pop_idle_eviction_victim_locked()
@@ -596,6 +670,7 @@ class ModelCache:
                     to_close_evicted: list[_CacheEntry] = []
                     with self._lock:
                         self._loading_count -= 1
+                        self._decrement_loading_model_locked(model_name)
                         slot_reserved = False
 
                         existing = self._cache.pop(model_name, None)
@@ -616,11 +691,14 @@ class ModelCache:
                                 to_close_evicted.append(victim)
 
                         self._cache[model_name] = new_entry
+                        if hold_ref:
+                            self._increment_active_locked(model_name)
                         loaded_names = list(self._cache.keys())
                 finally:
                     if slot_reserved:
                         with self._lock:
                             self._loading_count = max(0, self._loading_count - 1)
+                            self._decrement_loading_model_locked(model_name)
 
                 if to_close_evicted:
                     self._safe_close_entries(to_close_evicted)
@@ -646,6 +724,7 @@ class ModelCache:
         with self._lock:
             if entry.refcount > 0:
                 entry.refcount -= 1
+            self._decrement_active_locked(entry.name)
             entry.last_used = self._clock()
             should_close = self._close_entry_if_ready_locked(entry)
         if should_close:
@@ -802,6 +881,98 @@ def collect_cuda_diagnostics() -> dict[str, Any]:
             info["init_error"] = str(exc)
 
     return info
+
+
+def collect_gpu_vram_info() -> dict[str, Any]:
+    """Collect CUDA GPU device and VRAM usage summary."""
+    empty = {
+        "available": False,
+        "device_count": 0,
+        "devices": [],
+        "vram_total_mb": 0.0,
+        "vram_used_mb": 0.0,
+        "vram_free_mb": 0.0,
+    }
+    try:
+        import torch
+    except ImportError:
+        return empty
+
+    cuda = getattr(torch, "cuda", None)
+    if cuda is None:
+        return empty
+    try:
+        if not bool(cuda.is_available()):
+            return empty
+        device_count = int(cuda.device_count())
+    except Exception:
+        return empty
+
+    if device_count <= 0:
+        return empty
+
+    devices: list[dict[str, Any]] = []
+    total_mb = 0.0
+    used_mb = 0.0
+    free_mb = 0.0
+    mib = 1024.0 * 1024.0
+
+    for idx in range(device_count):
+        try:
+            name = str(cuda.get_device_name(idx))
+        except Exception:
+            name = f"cuda:{idx}"
+
+        dev_total = 0.0
+        dev_free = 0.0
+        dev_used = 0.0
+        mem_get_info = getattr(cuda, "mem_get_info", None)
+        if callable(mem_get_info):
+            try:
+                free_b, total_b = mem_get_info(idx)
+                dev_total = round(float(total_b) / mib, 2)
+                dev_free = round(float(free_b) / mib, 2)
+                dev_used = round(max(0.0, float(total_b - free_b)) / mib, 2)
+            except Exception:
+                pass
+        if dev_total == 0.0:
+            try:
+                props = cuda.get_device_properties(idx)
+                dev_total = round(float(getattr(props, "total_memory", 0)) / mib, 2)
+            except Exception:
+                pass
+
+        dev_alloc = 0.0
+        dev_reserved = 0.0
+        try:
+            dev_alloc = round(float(cuda.memory_allocated(idx)) / mib, 2)
+            dev_reserved = round(float(cuda.memory_reserved(idx)) / mib, 2)
+        except Exception:
+            pass
+
+        devices.append(
+            {
+                "index": idx,
+                "name": name,
+                "vram_total_mb": dev_total,
+                "vram_used_mb": dev_used,
+                "vram_free_mb": dev_free,
+                "vram_allocated_mb": dev_alloc,
+                "vram_reserved_mb": dev_reserved,
+            }
+        )
+        total_mb += dev_total
+        used_mb += dev_used
+        free_mb += dev_free
+
+    return {
+        "available": True,
+        "device_count": device_count,
+        "devices": devices,
+        "vram_total_mb": round(total_mb, 2),
+        "vram_used_mb": round(used_mb, 2),
+        "vram_free_mb": round(free_mb, 2),
+    }
 
 
 class PredictionService:
@@ -1009,3 +1180,23 @@ class PredictionService:
     def reload_models(self, model_name: str | None = None) -> dict[str, Any]:
         reloaded = self.cache.reload(model_name=model_name)
         return {"reloaded": reloaded, "loaded_models": self.cache.loaded_models()}
+
+    def load_model(self, model_name: str) -> dict[str, Any]:
+        get_model(model_name, registry_file=self.registry_file)
+        self.cache.acquire(model_name)
+        return {
+            "model": model_name,
+            "loaded": True,
+            "loaded_models": self.cache.loaded_models(),
+        }
+
+    def unload_model(self, model_name: str) -> dict[str, Any]:
+        get_model(model_name, registry_file=self.registry_file)
+        unloaded = self.cache.reload(model_name=model_name)
+        free_cached_memory()
+        return {
+            "model": model_name,
+            "unloaded": bool(unloaded),
+            "in_use": self.cache.in_use_count(model_name),
+            "loaded_models": self.cache.loaded_models(),
+        }

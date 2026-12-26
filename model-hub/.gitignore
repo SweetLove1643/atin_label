@@ -19,6 +19,10 @@ models/*.onnx
 models/*.engine
 models/*.ts
 models/*.torchscript
+models/.staging/
+models/.trash/
+models/.versions/
+registry/*.lock
 
 # Inference outputs, logs & generated Nuclio build bundles
 outputs/

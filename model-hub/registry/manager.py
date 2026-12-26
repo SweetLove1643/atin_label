@@ -3,11 +3,26 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import re
+import threading
+import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None  # type: ignore[assignment]
+
+try:
+    import msvcrt
+except ImportError:  # pragma: no cover - POSIX
+    msvcrt = None  # type: ignore[assignment]
 
 ImgSize = int | list[int]
 
@@ -26,6 +41,83 @@ DEFAULT_INFERENCE_PARAMS: dict[str, Any] = {
 KNOWN_WEIGHT_EXTENSIONS = (".pt", ".pth", ".onnx", ".engine", ".ts", ".torchscript")
 
 _UNSET = object()
+_LOCKS_GUARD = threading.Lock()
+
+
+class _PathLockState:
+    def __init__(self) -> None:
+        self.rlock = threading.RLock()
+        self.depth = 0
+        self.file_obj: Any = None
+
+
+_PATH_LOCKS: dict[Path, _PathLockState] = {}
+
+
+def _get_path_lock_state(target: Path) -> _PathLockState:
+    resolved = target.resolve()
+    with _LOCKS_GUARD:
+        state = _PATH_LOCKS.get(resolved)
+        if state is None:
+            state = _PathLockState()
+            _PATH_LOCKS[resolved] = state
+        return state
+
+
+def _acquire_os_lock(file_obj: Any) -> None:
+    if fcntl is not None:
+        fcntl.flock(file_obj.fileno(), fcntl.LOCK_EX)
+        return
+    if msvcrt is not None:  # pragma: no cover - Windows fallback
+        while True:
+            try:
+                file_obj.seek(0)
+                msvcrt.locking(file_obj.fileno(), msvcrt.LK_NBLCK, 1)
+                return
+            except OSError:
+                time.sleep(0.01)
+
+
+def _release_os_lock(file_obj: Any) -> None:
+    if fcntl is not None:
+        fcntl.flock(file_obj.fileno(), fcntl.LOCK_UN)
+        return
+    if msvcrt is not None:  # pragma: no cover - Windows fallback
+        try:
+            file_obj.seek(0)
+            msvcrt.locking(file_obj.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+
+
+@contextmanager
+def registry_lock(registry_file: Path | str | None = None) -> Iterator[None]:
+    """Acquire a re-entrant thread + OS exclusive lock for registry read-modify-write."""
+    target = _resolve_registry_file(registry_file).resolve()
+    lock_path = target.with_name(f"{target.name}.lock")
+    state = _get_path_lock_state(target)
+    with state.rlock:
+        if state.depth == 0:
+            lock_path.parent.mkdir(parents=True, exist_ok=True)
+            file_obj = open(lock_path, "a+b")
+            try:
+                _acquire_os_lock(file_obj)
+            except Exception:
+                file_obj.close()
+                raise
+            state.file_obj = file_obj
+        state.depth += 1
+        try:
+            yield
+        finally:
+            state.depth -= 1
+            if state.depth == 0 and state.file_obj is not None:
+                fobj = state.file_obj
+                state.file_obj = None
+                try:
+                    _release_os_lock(fobj)
+                finally:
+                    fobj.close()
 
 
 def _resolve_registry_file(registry_file: Path | str | None = None) -> Path:
@@ -120,10 +212,20 @@ def _clean_defaults(defaults: dict[str, Any] | None) -> dict[str, Any]:
     if not defaults:
         return {}
     cleaned: dict[str, Any] = {}
-    if "conf" in defaults and defaults["conf"] is not None:
-        cleaned["conf"] = float(defaults["conf"])
-    if "iou" in defaults and defaults["iou"] is not None:
-        cleaned["iou"] = float(defaults["iou"])
+    for prob_key in ("conf", "iou"):
+        if prob_key in defaults and defaults[prob_key] is not None:
+            raw_val = defaults[prob_key]
+            if isinstance(raw_val, bool):
+                raise ValueError(f"defaults.{prob_key} must be a number in [0.0, 1.0], got bool")
+            try:
+                val = float(raw_val)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"defaults.{prob_key} must be a number in [0.0, 1.0], got {raw_val!r}"
+                ) from exc
+            if not math.isfinite(val) or not (0.0 <= val <= 1.0):
+                raise ValueError(f"defaults.{prob_key} must be in [0.0, 1.0], got {raw_val!r}")
+            cleaned[prob_key] = val
     if "imgsz" in defaults and defaults["imgsz"] is not None:
         cleaned["imgsz"] = normalize_imgsz(defaults["imgsz"])
     if "device" in defaults:
@@ -194,6 +296,10 @@ def register_model(
     description: str | None = None,
     defaults: dict[str, Any] | None = None,
     loader_config: dict[str, Any] | None = None,
+    enabled: bool = True,
+    version: int | None = None,
+    versions: list[dict[str, Any]] | None = None,
+    sha256: str | None = None,
     overwrite: bool = False,
     registry_file: Path | str | None = None,
     models_dir: Path | str | None = None,
@@ -205,59 +311,81 @@ def register_model(
         raise ValueError(
             f"Unsupported framework '{framework}'. Supported: {', '.join(SUPPORTED_FRAMEWORKS)}"
         )
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled must be a boolean")
+    if version is not None and isinstance(version, bool):
+        raise ValueError("version must be an integer")
 
     resolved_models_dir = _resolve_models_dir(models_dir)
     relative_path = _resolve_relative_weights(weights, resolved_models_dir)
     normalized_labels = _normalize_labels(labels)
     cleaned_defaults = _clean_defaults(defaults)
 
-    data = read_registry(registry_file=registry_file)
-    existing_idx = next(
-        (idx for idx, m in enumerate(data["models"]) if m.get("name") == name),
-        None,
-    )
+    with registry_lock(registry_file):
+        data = read_registry(registry_file=registry_file)
+        existing_idx = next(
+            (idx for idx, m in enumerate(data["models"]) if m.get("name") == name),
+            None,
+        )
 
-    if existing_idx is not None and not overwrite:
-        raise ValueError(f"Model already registered: {name}")
+        if existing_idx is not None and not overwrite:
+            raise ValueError(f"Model already registered: {name}")
 
-    now_iso = datetime.now(timezone.utc).isoformat()
-    if existing_idx is not None:
-        existing = data["models"][existing_idx]
-        model_id = existing.get("id") or str(uuid.uuid4())
-        created_at = existing.get("created_at") or now_iso
-        updated_at: str | None = now_iso
-    else:
-        model_id = str(uuid.uuid4())
-        created_at = now_iso
-        updated_at = None
+        now_iso = datetime.now(timezone.utc).isoformat()
+        if existing_idx is not None:
+            existing = data["models"][existing_idx]
+            model_id = existing.get("id") or str(uuid.uuid4())
+            created_at = existing.get("created_at") or now_iso
+            updated_at: str | None = now_iso
+            resolved_version = int(version) if version is not None else existing.get("version")
+            resolved_versions = (
+                [dict(v) for v in versions]
+                if versions is not None
+                else existing.get("versions")
+            )
+            resolved_sha256 = sha256 if sha256 is not None else existing.get("sha256")
+        else:
+            model_id = str(uuid.uuid4())
+            created_at = now_iso
+            updated_at = None
+            resolved_version = int(version) if version is not None else None
+            resolved_versions = [dict(v) for v in versions] if versions is not None else None
+            resolved_sha256 = sha256
 
-    model_info: dict[str, Any] = {
-        "id": model_id,
-        "name": name,
-        "framework": framework,
-        "task": task,
-        "weights": relative_path,
-        "labels": normalized_labels,
-        "created_at": created_at,
-    }
-    if display_name is not None:
-        model_info["display_name"] = display_name
-    if description is not None:
-        model_info["description"] = description
-    if cleaned_defaults:
-        model_info["defaults"] = cleaned_defaults
-    if loader_config:
-        model_info["loader_config"] = dict(loader_config)
-    if updated_at is not None:
-        model_info["updated_at"] = updated_at
+        model_info: dict[str, Any] = {
+            "id": model_id,
+            "name": name,
+            "framework": framework,
+            "task": task,
+            "weights": relative_path,
+            "labels": normalized_labels,
+            "enabled": enabled,
+            "created_at": created_at,
+        }
+        if display_name is not None:
+            model_info["display_name"] = display_name
+        if description is not None:
+            model_info["description"] = description
+        if cleaned_defaults:
+            model_info["defaults"] = cleaned_defaults
+        if loader_config:
+            model_info["loader_config"] = dict(loader_config)
+        if resolved_version is not None:
+            model_info["version"] = resolved_version
+        if resolved_versions is not None:
+            model_info["versions"] = resolved_versions
+        if resolved_sha256 is not None:
+            model_info["sha256"] = resolved_sha256
+        if updated_at is not None:
+            model_info["updated_at"] = updated_at
 
-    if existing_idx is not None:
-        data["models"][existing_idx] = model_info
-    else:
-        data["models"].append(model_info)
+        if existing_idx is not None:
+            data["models"][existing_idx] = model_info
+        else:
+            data["models"].append(model_info)
 
-    write_registry(data, registry_file=registry_file)
-    return model_info
+        write_registry(data, registry_file=registry_file)
+        return model_info
 
 
 def get_model(
@@ -287,86 +415,134 @@ def update_model(
     display_name: Any = _UNSET,
     description: Any = _UNSET,
     task: Any = _UNSET,
+    framework: Any = _UNSET,
+    weights: Any = _UNSET,
     labels: Any = _UNSET,
     defaults: Any = _UNSET,
     loader_config: Any = _UNSET,
+    enabled: Any = _UNSET,
+    version: Any = _UNSET,
+    versions: Any = _UNSET,
+    sha256: Any = _UNSET,
     registry_file: Path | str | None = None,
+    models_dir: Path | str | None = None,
 ) -> dict[str, Any]:
     """Update metadata fields on an existing registered model."""
-    data = read_registry(registry_file=registry_file)
-    target_idx = next(
-        (idx for idx, m in enumerate(data["models"]) if m.get("name") == name),
-        None,
-    )
-    if target_idx is None:
-        raise KeyError(f"Model not found: {name}")
+    with registry_lock(registry_file):
+        data = read_registry(registry_file=registry_file)
+        target_idx = next(
+            (idx for idx, m in enumerate(data["models"]) if m.get("name") == name),
+            None,
+        )
+        if target_idx is None:
+            raise KeyError(f"Model not found: {name}")
 
-    record = dict(data["models"][target_idx])
+        record = dict(data["models"][target_idx])
 
-    if display_name is not _UNSET:
-        if display_name is None:
-            record.pop("display_name", None)
-        else:
-            record["display_name"] = str(display_name)
-
-    if description is not _UNSET:
-        if description is None:
-            record.pop("description", None)
-        else:
-            record["description"] = str(description)
-
-    if task is not _UNSET and task is not None:
-        record["task"] = str(task)
-
-    if labels is not _UNSET:
-        record["labels"] = _normalize_labels(labels)
-
-    if defaults is not _UNSET:
-        if defaults is None:
-            record.pop("defaults", None)
-        else:
-            merged_defaults = dict(record.get("defaults") or {})
-            merged_defaults.update(_clean_defaults(defaults))
-            if merged_defaults:
-                record["defaults"] = merged_defaults
+        if display_name is not _UNSET:
+            if display_name is None:
+                record.pop("display_name", None)
             else:
+                record["display_name"] = str(display_name)
+
+        if description is not _UNSET:
+            if description is None:
+                record.pop("description", None)
+            else:
+                record["description"] = str(description)
+
+        if task is not _UNSET and task is not None:
+            record["task"] = str(task)
+
+        if framework is not _UNSET and framework is not None:
+            if framework not in SUPPORTED_FRAMEWORKS:
+                raise ValueError(
+                    f"Unsupported framework '{framework}'. Supported: {', '.join(SUPPORTED_FRAMEWORKS)}"
+                )
+            record["framework"] = str(framework)
+
+        if weights is not _UNSET and weights is not None:
+            resolved_models_dir = _resolve_models_dir(models_dir)
+            record["weights"] = _resolve_relative_weights(weights, resolved_models_dir)
+
+        if labels is not _UNSET:
+            record["labels"] = _normalize_labels(labels)
+
+        if defaults is not _UNSET:
+            if defaults is None:
                 record.pop("defaults", None)
-
-    if loader_config is not _UNSET:
-        if loader_config is None:
-            record.pop("loader_config", None)
-        else:
-            merged_cfg = dict(record.get("loader_config") or {})
-            merged_cfg.update(loader_config)
-            if merged_cfg:
-                record["loader_config"] = merged_cfg
             else:
-                record.pop("loader_config", None)
+                merged_defaults = dict(record.get("defaults") or {})
+                merged_defaults.update(_clean_defaults(defaults))
+                if merged_defaults:
+                    record["defaults"] = merged_defaults
+                else:
+                    record.pop("defaults", None)
 
-    record["updated_at"] = datetime.now(timezone.utc).isoformat()
-    data["models"][target_idx] = record
-    write_registry(data, registry_file=registry_file)
-    return record
+        if loader_config is not _UNSET:
+            if loader_config is None:
+                record.pop("loader_config", None)
+            else:
+                merged_cfg = dict(record.get("loader_config") or {})
+                merged_cfg.update(loader_config)
+                if merged_cfg:
+                    record["loader_config"] = merged_cfg
+                else:
+                    record.pop("loader_config", None)
+
+        if enabled is not _UNSET:
+            if not isinstance(enabled, bool):
+                raise ValueError("enabled must be a boolean")
+            record["enabled"] = enabled
+
+        if version is not _UNSET:
+            if version is None:
+                record.pop("version", None)
+            else:
+                if isinstance(version, bool):
+                    raise ValueError("version must be an integer")
+                record["version"] = int(version)
+
+        if versions is not _UNSET:
+            if versions is None:
+                record.pop("versions", None)
+            else:
+                if not isinstance(versions, list):
+                    raise ValueError("versions must be a list")
+                record["versions"] = [dict(v) for v in versions]
+
+        if sha256 is not _UNSET:
+            if sha256 is None:
+                record.pop("sha256", None)
+            else:
+                record["sha256"] = str(sha256)
+
+        record["updated_at"] = datetime.now(timezone.utc).isoformat()
+        data["models"][target_idx] = record
+        write_registry(data, registry_file=registry_file)
+        return record
 
 
 def unregister_model(
     name: str,
     *,
     delete_weights: bool = False,
+    move_to_trash: bool = False,
     registry_file: Path | str | None = None,
     models_dir: Path | str | None = None,
 ) -> dict[str, Any]:
     """Remove a model from the registry without deleting weights unless requested."""
-    data = read_registry(registry_file=registry_file)
-    target_idx = next(
-        (idx for idx, m in enumerate(data["models"]) if m.get("name") == name),
-        None,
-    )
-    if target_idx is None:
-        raise KeyError(f"Model not found: {name}")
+    with registry_lock(registry_file):
+        data = read_registry(registry_file=registry_file)
+        target_idx = next(
+            (idx for idx, m in enumerate(data["models"]) if m.get("name") == name),
+            None,
+        )
+        if target_idx is None:
+            raise KeyError(f"Model not found: {name}")
 
-    removed = data["models"].pop(target_idx)
-    write_registry(data, registry_file=registry_file)
+        removed = data["models"].pop(target_idx)
+        write_registry(data, registry_file=registry_file)
 
     if delete_weights and removed.get("weights"):
         resolved_models_dir = _resolve_models_dir(models_dir).resolve()
@@ -377,7 +553,14 @@ def unregister_model(
             pass
         else:
             if candidate.is_file():
-                candidate.unlink()
+                if move_to_trash:
+                    trash_dir = resolved_models_dir / ".trash"
+                    trash_dir.mkdir(parents=True, exist_ok=True)
+                    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                    trash_target = trash_dir / f"{ts}_{uuid.uuid4().hex[:8]}_{candidate.name}"
+                    candidate.replace(trash_target)
+                else:
+                    candidate.unlink()
 
     return removed
 

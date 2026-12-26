@@ -4,6 +4,9 @@
 
 Model Hub tập trung cho CVAT self-host (`192.168.1.183`), hỗ trợ Ultralytics YOLO (Detection & Segmentation), ONNX Runtime (`.onnx`), và PyTorch (`.pth` / TorchScript / torchvision / custom plugin).
 
+> **Cảnh báo bảo mật — Chỉ upload file tin cậy (Only trusted files may be uploaded):**
+> Các file `.pt` / `.pth` có thể thực thi code khi được load (do PyTorch/pickle deserialization). **Chỉ được phép tải lên các file weight đáng tin cậy (trusted files only).** Model Hub inspect file trong một subprocess ngắn hạn có giới hạn timeout (`MODEL_HUB_INSPECT_TIMEOUT_SECONDS`) và giới hạn RAM (`MODEL_HUB_INSPECT_MEMORY_MB`) để file hỏng hoặc quá nặng không làm sập server, không thay thế việc kiểm soát nguồn gốc file.
+
 ---
 
 ## 1. Kiến trúc tổng quan
@@ -41,6 +44,10 @@ Mọi thông số (port, GPU, mạng Docker, preload, API key, Nuclio timeout...
 | `CVAT_URL` | `http://192.168.1.183:8080` | URL CVAT dùng cho CLI `annotate_cvat.py` |
 | `CVAT_NETWORK` | `cvat_cvat` | Tên mạng Docker đang chạy CVAT & Nuclio |
 | `NUCLIO_TIMEOUT` | `120` | Timeout (giây) mỗi request từ Nuclio sang Model Hub |
+| `MODEL_HUB_MAX_UPLOAD_MB` | `1024` | Giới hạn dung lượng upload tối đa (MB) cho `POST /v1/uploads` |
+| `MODEL_HUB_STAGING_TTL_SECONDS` | `86400` | Thời gian giữ file tạm trong `models/.staging/` trước khi tự dọn (giây, mặc định 24h) |
+| `MODEL_HUB_INSPECT_TIMEOUT_SECONDS` | `120` | Timeout (giây) cho subprocess đọc metadata file weight |
+| `MODEL_HUB_INSPECT_MEMORY_MB` | `2048` | Giới hạn bộ nhớ (MB) cho subprocess inspect file `.pt`/`.onnx`/`.pth` |
 
 > **Khi muốn đổi `MODEL_HUB_PORT` (vd sang `8082`):**
 > 1. Sửa `MODEL_HUB_PORT=8082` trong `.env`.
@@ -310,3 +317,26 @@ python3 -m scripts.unregister_model --name old_model          # chỉ xóa metad
 python3 -m scripts.undeploy_cvat_model --model old_model       # chỉ gỡ khỏi Nuclio
 docker compose exec model-hub python -m scripts.predict --model model_yolo26_person_detection --input /app/outputs --recursive --jsonl
 ```
+
+---
+
+## 9. API Quản lý Model qua HTTP (`/v1/*`)
+
+Tất cả endpoint `/v1/*` đều yêu cầu header `X-API-Key`. **Chỉ upload file tin cậy** (xem cảnh báo bảo mật ở đầu tài liệu).
+
+| Method | Đường dẫn | Chức năng |
+| :--- | :--- | :--- |
+| `POST` | `/v1/uploads` | Upload stream weight vào `models/.staging/`, trả `upload_id`, `sha256`, `size_bytes` |
+| `DELETE` | `/v1/uploads/{upload_id}` | Huỷ và xoá file tạm trong staging |
+| `POST` | `/v1/uploads/{upload_id}/inspect` | Inspect framework, task, labels, `imgsz` trong subprocess cô lập (có timeout & memory limit) |
+| `POST` | `/v1/models` | Đăng ký model mới từ `upload_id` và metadata (khởi tạo version `1`) |
+| `GET` | `/v1/models` | Liệt kê model kèm `enabled`, `version`, `loaded`, `in_use` |
+| `GET` | `/v1/models/{name}` | Chi tiết một model |
+| `PATCH` | `/v1/models/{name}` | Cập nhật `display_name`, `description`, `conf`, `iou`, `imgsz`, `labels`, `enabled` |
+| `DELETE` | `/v1/models/{name}` | Gỡ model (bị chặn `409` nếu đang có request chạy; `?delete_weights=true` chuyển weight vào `models/.trash/`) |
+| `POST` | `/v1/models/{name}/load` | Nạp model vào cache VRAM/RAM |
+| `POST` | `/v1/models/{name}/unload` | Nhả model khỏi cache và giải phóng bộ nhớ GPU |
+| `GET` | `/v1/models/{name}/versions` | Xem lịch sử phiên bản (giữ tối đa 3 bản gần nhất) |
+| `POST` | `/v1/models/{name}/weights` | Thay weight tạo version mới (trả `409` kèm diff nếu đổi nhãn mà chưa `confirm_label_change=true`) |
+| `POST` | `/v1/models/{name}/rollback` | Quay lại phiên bản trước (hoặc chỉ định `version`) |
+| `GET` | `/v1/system` | Trạng thái GPU, VRAM, model đang nạp, dung lượng đĩa và giới hạn upload/inspect |
