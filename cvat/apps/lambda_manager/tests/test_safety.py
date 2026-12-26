@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import base64
 import tempfile
+import threading
 from copy import deepcopy
 from pathlib import Path
 from unittest import mock
 
 import requests
+from django.conf import settings
 from django.http import HttpResponseBadRequest, HttpResponseServerError
 from django.test import override_settings
 from rest_framework import status
@@ -351,11 +353,14 @@ class AutoAnnotationSnapshotAndSafetyTests(_SafetyTestBase):
         original = self._get_request(f"/api/tasks/{task['id']}/annotations", self.admin).json()
 
         calls = 0
+        calls_lock = threading.Lock()
 
         def fail_on_frame_2(func, payload):
             nonlocal calls
-            calls += 1
-            if calls == 3:
+            with calls_lock:
+                calls += 1
+                call_num = calls
+            if call_num == 3:
                 raise _make_http_error(400)
             return [
                 {
@@ -415,11 +420,14 @@ class AutoAnnotationSnapshotAndSafetyTests(_SafetyTestBase):
         original_job1 = self._get_request(f"/api/jobs/{job1['id']}/annotations", self.admin).json()
 
         calls = 0
+        calls_lock = threading.Lock()
 
         def fail_on_second_job_frame(func, payload):
             nonlocal calls
-            calls += 1
-            if calls == 2:
+            with calls_lock:
+                calls += 1
+                call_num = calls
+            if call_num == 2:
                 raise _make_http_error(400)
             return [
                 {
@@ -526,21 +534,23 @@ class AutoAnnotationSnapshotAndSafetyTests(_SafetyTestBase):
 
 class AutoAnnotationRetryAndErrorTests(_SafetyTestBase):
     def _patch_gateway_with_frame_tracking(self, handler):
-        orig_invoke = LambdaFunction.invoke
-        current_frame: list[int] = []
+        orig_prepare = LambdaFunction.prepare
+        payload_frames: dict[int, int] = {}
+        lock = threading.Lock()
 
         def track_frame(fn_self, db_task, data, **kwargs):
-            current_frame.append(data["frame"])
-            try:
-                return orig_invoke(fn_self, db_task, data, **kwargs)
-            finally:
-                current_frame.pop()
+            prepared = orig_prepare(fn_self, db_task, data, **kwargs)
+            with lock:
+                payload_frames[id(prepared.payload)] = data["frame"]
+            return prepared
 
         def dispatch(func, payload):
-            return handler(current_frame[-1], func, payload)
+            with lock:
+                frame = payload_frames[id(payload)]
+            return handler(frame, func, payload)
 
         return (
-            mock.patch.object(LambdaFunction, "invoke", autospec=True, side_effect=track_frame),
+            mock.patch.object(LambdaFunction, "prepare", autospec=True, side_effect=track_frame),
             mock.patch(
                 "cvat.apps.lambda_manager.views.LambdaGateway.invoke", side_effect=dispatch
             ),
@@ -553,10 +563,12 @@ class AutoAnnotationRetryAndErrorTests(_SafetyTestBase):
             owner=self.owner,
         )
         attempts = []
+        attempts_lock = threading.Lock()
 
         def flaky_then_ok(func, payload):
-            idx = len(attempts)
-            attempts.append(idx)
+            with attempts_lock:
+                idx = len(attempts)
+                attempts.append(idx)
             if idx == 0:
                 raise requests.ConnectionError("connection reset")
             if idx == 1:
@@ -602,9 +614,11 @@ class AutoAnnotationRetryAndErrorTests(_SafetyTestBase):
             owner=self.owner,
         )
         calls_by_frame: dict[int, int] = {}
+        calls_lock = threading.Lock()
 
         def fail_second_frame(frame, func, payload):
-            calls_by_frame[frame] = calls_by_frame.get(frame, 0) + 1
+            with calls_lock:
+                calls_by_frame[frame] = calls_by_frame.get(frame, 0) + 1
             if frame == 1:
                 raise _make_http_error(503)
             return [
@@ -645,44 +659,63 @@ class AutoAnnotationRetryAndErrorTests(_SafetyTestBase):
             self._generate_task_images(15),
             owner=self.owner,
         )
-        calls_by_frame: dict[int, int] = {}
 
-        def fail_after_frame_0(frame, func, payload):
-            calls_by_frame[frame] = calls_by_frame.get(frame, 0) + 1
-            if frame >= 1:
-                raise requests.Timeout("engine timeout")
-            return [
-                {
-                    "confidence": "0.9",
-                    "label": "car",
-                    "points": [2, 2, 10, 10],
-                    "type": "rectangle",
-                }
-            ]
+        def run_case(*, concurrency: int | None):
+            calls_by_frame: dict[int, int] = {}
+            calls_lock = threading.Lock()
 
-        p_fn, p_gw = self._patch_gateway_with_frame_tracking(fail_after_frame_0)
-        with p_fn, p_gw:
-            req = self._run_request(
-                {
-                    "function": id_function_detector,
-                    "task": task["id"],
-                    "cleanup": True,
-                    "mapping": {"car": {"name": "car"}},
-                }
+            def fail_after_frame_0(frame, func, payload):
+                with calls_lock:
+                    calls_by_frame[frame] = calls_by_frame.get(frame, 0) + 1
+                if frame >= 1:
+                    raise requests.Timeout("engine timeout")
+                return [
+                    {
+                        "confidence": "0.9",
+                        "label": "car",
+                        "points": [2, 2, 10, 10],
+                        "type": "rectangle",
+                    }
+                ]
+
+            p_fn, p_gw = self._patch_gateway_with_frame_tracking(fail_after_frame_0)
+            ctx = (
+                override_settings(AUTOLABEL_CONCURRENCY=concurrency)
+                if concurrency is not None
+                else mock.MagicMock()
             )
+            with ctx, p_fn, p_gw:
+                req = self._run_request(
+                    {
+                        "function": id_function_detector,
+                        "task": task["id"],
+                        "cleanup": True,
+                        "mapping": {"car": {"name": "car"}},
+                    }
+                )
+            self._delete_lambda_request(req["id"])
+            return req, calls_by_frame
 
+        req, calls_by_frame = run_case(concurrency=None)
         self.assertEqual(req["status"], "failed")
         self.assertEqual(req["failed_frames"], list(range(1, 11)))
         self.assertIn(AutoAnnotationAbortedError.__name__, req["exc_info"])
-        # Frame 0 + 10 failing frames (3 attempts each); frames 11..14 were never called.
-        self.assertEqual(calls_by_frame, {0: 1, **{f: 3 for f in range(1, 11)}})
+        self.assertEqual(calls_by_frame[0], 1)
+        for f in range(1, 11):
+            self.assertEqual(calls_by_frame[f], 3)
+        for f in range(11 + settings.AUTOLABEL_CONCURRENCY - 1, 15):
+            self.assertNotIn(f, calls_by_frame)
         self.assertEqual(len(list_snapshots(task["id"])), 1)
-        self._delete_lambda_request(req["id"])
-
         shapes = self._get_request(f"/api/tasks/{task['id']}/annotations", self.admin).json()[
             "shapes"
         ]
         self.assertEqual([s["frame"] for s in shapes], [0])
+
+        req_seq, calls_seq = run_case(concurrency=1)
+        self.assertEqual(req_seq["status"], "failed")
+        self.assertEqual(req_seq["failed_frames"], list(range(1, 11)))
+        # Frame 0 + 10 failing frames (3 attempts each); frames 11..14 were never called.
+        self.assertEqual(calls_seq, {0: 1, **{f: 3 for f in range(1, 11)}})
 
     def test_consecutive_failure_counter_resets_on_success(self):
         task = self._create_task(
@@ -691,9 +724,11 @@ class AutoAnnotationRetryAndErrorTests(_SafetyTestBase):
             owner=self.owner,
         )
         calls_by_frame: dict[int, int] = {}
+        calls_lock = threading.Lock()
 
         def fail_9_then_ok_twice(frame, func, payload):
-            calls_by_frame[frame] = calls_by_frame.get(frame, 0) + 1
+            with calls_lock:
+                calls_by_frame[frame] = calls_by_frame.get(frame, 0) + 1
             if frame in (9, 19):
                 return [
                     {
@@ -733,39 +768,52 @@ class AutoAnnotationRetryAndErrorTests(_SafetyTestBase):
             self._generate_task_images(4),
             owner=self.owner,
         )
-        calls = 0
 
-        def fail_with_400(func, payload):
-            nonlocal calls
-            calls += 1
-            if calls == 2:
-                raise _make_http_error(400)
-            return [
-                {
-                    "confidence": "0.9",
-                    "label": "car",
-                    "points": [2, 2, 10, 10],
-                    "type": "rectangle",
-                }
-            ]
+        def run_case(*, concurrency: int | None):
+            calls_by_frame: dict[int, int] = {}
+            calls_lock = threading.Lock()
 
-        with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
-            side_effect=fail_with_400,
-        ):
-            req = self._run_request(
-                {
-                    "function": id_function_detector,
-                    "task": task["id"],
-                    "cleanup": True,
-                    "mapping": {"car": {"name": "car"}},
-                }
+            def fail_frame_1_with_400(frame, func, payload):
+                with calls_lock:
+                    calls_by_frame[frame] = calls_by_frame.get(frame, 0) + 1
+                if frame == 1:
+                    raise _make_http_error(400)
+                return [
+                    {
+                        "confidence": "0.9",
+                        "label": "car",
+                        "points": [2, 2, 10, 10],
+                        "type": "rectangle",
+                    }
+                ]
+
+            p_fn, p_gw = self._patch_gateway_with_frame_tracking(fail_frame_1_with_400)
+            ctx = (
+                override_settings(AUTOLABEL_CONCURRENCY=concurrency)
+                if concurrency is not None
+                else mock.MagicMock()
             )
+            with ctx, p_fn, p_gw:
+                req = self._run_request(
+                    {
+                        "function": id_function_detector,
+                        "task": task["id"],
+                        "cleanup": True,
+                        "mapping": {"car": {"name": "car"}},
+                    }
+                )
+            self._delete_lambda_request(req["id"])
+            return req, calls_by_frame
 
+        req, calls_by_frame = run_case(concurrency=None)
         self.assertEqual(req["status"], "failed")
-        self.assertEqual(calls, 2)
+        self.assertEqual(calls_by_frame[1], 1)
         self.mock_sleep.assert_not_called()
-        self._delete_lambda_request(req["id"])
+
+        req_seq, calls_seq = run_case(concurrency=1)
+        self.assertEqual(req_seq["status"], "failed")
+        self.assertEqual(calls_seq, {0: 1, 1: 1})
+        self.mock_sleep.assert_not_called()
 
 
 class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
@@ -903,7 +951,7 @@ class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
         lambda_func = LambdaGateway().get(id_function_detector)
 
         dummy_b64 = base64.b64encode(b"fake-image-bytes").decode("ascii")
-        invoked_frames = []
+        processed_frames_seen = []
         recorded_progress = []
         submit_at_processed_counts = []
 
@@ -917,11 +965,11 @@ class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
                 }
             ]
 
-        orig_invoke = lambda_func.invoke
+        orig_postprocess = lambda_func.postprocess
 
-        def spy_invoke(task_arg, data, **kwargs):
-            invoked_frames.append(data["frame"])
-            return orig_invoke(task_arg, data, **kwargs)
+        def spy_postprocess(prepared, response):
+            processed_frames_seen.append(prepared.data["frame"])
+            return orig_postprocess(prepared, response)
 
         def record_progress(progress, failed_frames=None):
             recorded_progress.append(int(progress * 100))
@@ -931,12 +979,12 @@ class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
 
         def spy_submit(collector_self):
             if not collector_self._is_empty():
-                submit_at_processed_counts.append(len(invoked_frames))
+                submit_at_processed_counts.append(len(processed_frames_seen))
             return orig_submit(collector_self)
 
         with (
             mock.patch.object(lambda_func, "_get_image", return_value=dummy_b64),
-            mock.patch.object(lambda_func, "invoke", side_effect=spy_invoke),
+            mock.patch.object(lambda_func, "postprocess", side_effect=spy_postprocess),
             mock.patch(
                 "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
                 side_effect=fake_invoke,
@@ -956,7 +1004,7 @@ class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
                 conv_mask_to_poly=False,
             )
 
-        self.assertEqual(invoked_frames, list(range(750, 1000)))
+        self.assertEqual(processed_frames_seen, list(range(750, 1000)))
         self.assertEqual(recorded_progress[0], 0)
         self.assertEqual(recorded_progress[-1], 100)
         self.assertEqual(recorded_progress[125], 50)

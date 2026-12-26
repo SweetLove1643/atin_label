@@ -13,6 +13,7 @@ import re
 import textwrap
 from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import dataclass
 from datetime import timedelta
 from functools import wraps
 from typing import Any
@@ -40,7 +41,7 @@ from rest_framework.response import Response
 import cvat.apps.dataset_manager as dm
 from cvat.apps.dataset_manager.task import PatchAction
 from cvat.apps.engine.log import ServerLogManager
-from cvat.apps.engine.media_io.frame_provider import TaskFrameProvider
+from cvat.apps.engine.media_io.frame_provider import FrameOutputType, TaskFrameProvider
 from cvat.apps.engine.models import (
     Job,
     Label,
@@ -72,6 +73,8 @@ from cvat.apps.lambda_manager.utils import ROIHelper
 from cvat.utils.http import make_requests_session
 
 slogger = ServerLogManager(__name__)
+
+DETECTOR_VIDEO_JPEG_QUALITY = 95
 
 
 class LambdaGateway:
@@ -165,6 +168,18 @@ class LambdaGateway:
 
 class InvalidFunctionMetadataError(Exception):
     pass
+
+
+@dataclass
+class PreparedInvocation:
+    payload: dict[str, Any]
+    data: dict[str, Any]
+    mapping: dict[str, Any]
+    roi: dict[str, Any] | None
+    converter: DetectionResultConverter | None
+    signer: TimestampSigner | None
+    is_interactive: bool
+    request: ExtendedRequest | None
 
 
 class LambdaFunction:
@@ -311,7 +326,31 @@ class LambdaFunction:
         is_interactive: bool | None = False,
         request: ExtendedRequest | None = None,
         converter: DetectionResultConverter | None = None,
+        frame_provider: TaskFrameProvider | None = None,
     ):
+        prepared = self.prepare(
+            db_task,
+            data,
+            db_job=db_job,
+            is_interactive=is_interactive,
+            request=request,
+            converter=converter,
+            frame_provider=frame_provider,
+        )
+        response = self.infer(prepared)
+        return self.postprocess(prepared, response)
+
+    def prepare(
+        self,
+        db_task: Task,
+        data: dict[str, Any],
+        *,
+        db_job: Job | None = None,
+        is_interactive: bool | None = False,
+        request: ExtendedRequest | None = None,
+        converter: DetectionResultConverter | None = None,
+        frame_provider: TaskFrameProvider | None = None,
+    ) -> PreparedInvocation:
         if db_job is not None and db_job.get_task_id() != db_task.id:
             raise ValidationError(
                 "Job task ID does not match task ID", code=status.HTTP_400_BAD_REQUEST
@@ -337,6 +376,7 @@ class LambdaFunction:
         mapping = data.get("mapping", {})
         requested_roi = data.get("roi")
         roi = None
+        signer = None
 
         model_labels = self.labels
         task_labels = db_task.get_labels(prefetch=True)
@@ -488,9 +528,11 @@ class LambdaFunction:
         if self.kind in {FunctionKind.DETECTOR, FunctionKind.INTERACTOR}:
             frame = mandatory_arg("frame")
             if requested_roi is not None:
-                image, roi = self._get_roi(db_task, frame, requested_roi)
+                image, roi = self._get_roi(
+                    db_task, frame, requested_roi, frame_provider=frame_provider
+                )
             else:
-                image = self._get_image(db_task, frame)
+                image = self._get_image(db_task, frame, frame_provider=frame_provider)
 
         if self.kind == FunctionKind.DETECTOR:
             payload.update({"image": image})
@@ -523,8 +565,12 @@ class LambdaFunction:
         elif self.kind == FunctionKind.REID:
             payload.update(
                 {
-                    "image0": self._get_image(db_task, mandatory_arg("frame0")),
-                    "image1": self._get_image(db_task, mandatory_arg("frame1")),
+                    "image0": self._get_image(
+                        db_task, mandatory_arg("frame0"), frame_provider=frame_provider
+                    ),
+                    "image1": self._get_image(
+                        db_task, mandatory_arg("frame1"), frame_provider=frame_provider
+                    ),
                     "boxes0": mandatory_arg("boxes0"),
                     "boxes1": mandatory_arg("boxes1"),
                 }
@@ -576,7 +622,9 @@ class LambdaFunction:
 
                 payload.update(
                     {
-                        "image": self._get_image(db_task, mandatory_arg("frame")),
+                        "image": self._get_image(
+                            db_task, mandatory_arg("frame"), frame_provider=frame_provider
+                        ),
                         "shapes": list(map(prepare_shape, shapes)),
                         "states": [
                             (
@@ -598,7 +646,26 @@ class LambdaFunction:
                 code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
-        response = self.gateway.invoke(self, payload)
+        return PreparedInvocation(
+            payload=payload,
+            data=data,
+            mapping=mapping,
+            roi=roi,
+            converter=converter,
+            signer=signer,
+            is_interactive=bool(is_interactive),
+            request=request,
+        )
+
+    def infer(self, prepared: PreparedInvocation) -> Any:
+        return self.gateway.invoke(self, prepared.payload)
+
+    def postprocess(self, prepared: PreparedInvocation, response: Any) -> Any:
+        data = prepared.data
+        mapping = prepared.mapping
+        roi = prepared.roi
+        converter = prepared.converter
+        signer = prepared.signer
 
         def check_attr_value(value, db_attr):
             if db_attr is None:
@@ -665,7 +732,7 @@ class LambdaFunction:
 
             response = converter.convert(
                 conv_mask_to_poly=data.get("conv_mask_to_poly", False),
-                frame=mandatory_arg("frame"),
+                frame=data["frame"],
                 annotations=response_filtered,
             )
 
@@ -694,35 +761,76 @@ class LambdaFunction:
                 image_height=roi["image_height"],
             )
 
-        if is_interactive and request:
-            org_id = getattr(request.iam_context["organization"], "id", None)
+        if prepared.is_interactive and prepared.request:
+            org_id = getattr(prepared.request.iam_context["organization"], "id", None)
             internal_ai_agent_function_call_signal.send(
                 sender=self,
-                user_id=request.user.id,
+                user_id=prepared.request.user.id,
                 org_id=org_id,
             )
 
         return response
 
-    def _get_roi(self, db_task, frame, roi: list) -> tuple[str, dict]:
-        frame_provider = TaskFrameProvider(db_task)
-        frame_data = frame_provider.get_frame(frame)
-        image_bytes = frame_data.data.getvalue()
+    def _use_jpeg_video_frames(self) -> bool:
+        return self is not None and self.kind == FunctionKind.DETECTOR
 
-        with Image.open(io.BytesIO(image_bytes)) as image:
+    def _get_roi(
+        self,
+        db_task,
+        frame,
+        roi: list,
+        *,
+        frame_provider: TaskFrameProvider | None = None,
+    ) -> tuple[str, dict]:
+        use_jpeg_video = self is not None and self._use_jpeg_video_frames()
+        own_provider = frame_provider is None
+        provider = TaskFrameProvider(db_task) if own_provider else frame_provider
+        try:
+            frame_data = provider.get_frame(frame, out_type=FrameOutputType.PIL)
+        finally:
+            if own_provider:
+                provider.unload()
+
+        with frame_data.data as image:
             parsed_roi = ROIHelper.parse_roi(roi)
             parsed_roi.update({"image_width": image.width, "image_height": image.height})
             cropped_image = ROIHelper.crop_image(image, parsed_roi)
 
             with io.BytesIO() as output:
-                cropped_image.save(output, format=cropped_image.format or "PNG")
+                if cropped_image.format:
+                    cropped_image.save(output, format=cropped_image.format)
+                elif use_jpeg_video:
+                    to_save = (
+                        cropped_image
+                        if cropped_image.mode in ("RGB", "L")
+                        else cropped_image.convert("RGB")
+                    )
+                    to_save.save(
+                        output,
+                        format="JPEG",
+                        quality=DETECTOR_VIDEO_JPEG_QUALITY,
+                    )
+                else:
+                    cropped_image.save(output, format="PNG")
                 return base64.b64encode(output.getvalue()).decode("utf-8"), parsed_roi
 
-    def _get_image(self, db_task, frame):
-        frame_provider = TaskFrameProvider(db_task)
-        image = frame_provider.get_frame(frame)
-
-        return base64.b64encode(image.data.getvalue()).decode("utf-8")
+    def _get_image(
+        self,
+        db_task,
+        frame,
+        *,
+        frame_provider: TaskFrameProvider | None = None,
+    ):
+        use_jpeg_video = self is not None and self._use_jpeg_video_frames()
+        video_jpeg_quality = DETECTOR_VIDEO_JPEG_QUALITY if use_jpeg_video else None
+        own_provider = frame_provider is None
+        provider = TaskFrameProvider(db_task) if own_provider else frame_provider
+        try:
+            image = provider.get_frame(frame, video_jpeg_quality=video_jpeg_quality)
+            return base64.b64encode(image.data.getvalue()).decode("utf-8")
+        finally:
+            if own_provider:
+                provider.unload()
 
 
 class LambdaQueue:
@@ -1151,40 +1259,45 @@ class LambdaJob:
         total_pairs = len(frame_set) - 1
         if total_pairs == 0:
             cls._update_progress(1.0)
-        for i, (frame0, frame1) in enumerate(zip(frame_set[:-1], frame_set[1:])):
-            boxes0 = boxes_by_frame[frame0]
-            for box in boxes0:
-                if "path_id" not in box:
-                    path_id = len(paths)
-                    paths[path_id] = [box]
-                    box["path_id"] = path_id
+        frame_provider = TaskFrameProvider(db_task)
+        try:
+            for i, (frame0, frame1) in enumerate(zip(frame_set[:-1], frame_set[1:])):
+                boxes0 = boxes_by_frame[frame0]
+                for box in boxes0:
+                    if "path_id" not in box:
+                        path_id = len(paths)
+                        paths[path_id] = [box]
+                        box["path_id"] = path_id
 
-            boxes1 = boxes_by_frame[frame1]
-            if boxes0 and boxes1:
-                matching = invoke_with_retry(
-                    lambda f0=frame0, f1=frame1, b0=boxes0, b1=boxes1: function.invoke(
-                        db_task,
-                        db_job=db_job,
-                        data={
-                            "frame0": f0,
-                            "frame1": f1,
-                            "boxes0": b0,
-                            "boxes1": b1,
-                            "threshold": threshold,
-                            "max_distance": max_distance,
-                        },
+                boxes1 = boxes_by_frame[frame1]
+                if boxes0 and boxes1:
+                    matching = invoke_with_retry(
+                        lambda f0=frame0, f1=frame1, b0=boxes0, b1=boxes1: function.invoke(
+                            db_task,
+                            db_job=db_job,
+                            data={
+                                "frame0": f0,
+                                "frame1": f1,
+                                "boxes0": b0,
+                                "boxes1": b1,
+                                "threshold": threshold,
+                                "max_distance": max_distance,
+                            },
+                            frame_provider=frame_provider,
+                        )
                     )
-                )
-                invocation_count += 1
+                    invocation_count += 1
 
-                for idx0, idx1 in enumerate(matching):
-                    if idx1 >= 0:
-                        path_id = boxes0[idx0]["path_id"]
-                        boxes1[idx1]["path_id"] = path_id
-                        paths[path_id].append(boxes1[idx1])
+                    for idx0, idx1 in enumerate(matching):
+                        if idx1 >= 0:
+                            path_id = boxes0[idx0]["path_id"]
+                            boxes1[idx1]["path_id"] = path_id
+                            paths[path_id].append(boxes1[idx1])
 
-            if not LambdaJob._update_progress((i + 1) / total_pairs):
-                break
+                if not LambdaJob._update_progress((i + 1) / total_pairs):
+                    break
+        finally:
+            frame_provider.unload()
 
         for box in boxes_by_frame[frame_set[-1]]:
             if "path_id" not in box:
