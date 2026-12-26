@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import shlex
 import shutil
 import subprocess
 import sys
-import unicodedata
 import urllib.request
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +17,8 @@ if str(_HUB_ROOT) not in sys.path:
     sys.path.insert(0, str(_HUB_ROOT))
 
 from registry.manager import (  # noqa: E402
-    KNOWN_WEIGHT_EXTENSIONS,
     MODELS_DIR,
     SUPPORTED_FRAMEWORKS,
-    ImgSize,
     normalize_imgsz,
     parse_labels_spec,
 )
@@ -37,11 +32,17 @@ from service.config import (  # noqa: E402
     get_env_str,
     load_env_file,
 )
-
-MODEL_NAME_PATTERN = re.compile(
-    r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*_model_[a-z][a-z0-9]*_[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+from service.naming import (  # noqa: E402
+    MODEL_NAME_PATTERN,
+    RECOMMENDED_MAX_NAME_LEN,
+    build_standard_model_name,
+    copy_or_move_weight,
+    format_imgsz_arg,
+    infer_framework_from_path,
+    slugify_token,
+    validate_model_name,
+    validate_standard_model_name,
 )
-RECOMMENDED_MAX_NAME_LEN = 55
 
 _HTTP_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -51,122 +52,6 @@ def _strip_quotes(raw: str) -> str:
     if len(text) >= 2 and text[0] == text[-1] and text[0] in ('"', "'"):
         return text[1:-1].strip()
     return text
-
-
-def slugify_token(raw: str, *, allow_underscore: bool = True) -> str:
-    """Normalize a Vietnamese/Unicode string into a lowercase ASCII identifier token."""
-    text = str(raw).replace("đ", "d").replace("Đ", "d")
-    normalized = unicodedata.normalize("NFKD", text)
-    ascii_only = normalized.encode("ascii", "ignore").decode("ascii").lower()
-    if allow_underscore:
-        return re.sub(r"[^a-z0-9]+", "_", ascii_only).strip("_")
-    return re.sub(r"[^a-z0-9]+", "", ascii_only)
-
-
-def build_standard_model_name(
-    project: str,
-    arch: str,
-    purpose: str,
-) -> str:
-    """Build `<project>_model_<arch>_<purpose>` and validate it."""
-    proj_tok = slugify_token(project, allow_underscore=True)
-    arch_tok = slugify_token(arch, allow_underscore=False)
-    purp_tok = slugify_token(purpose, allow_underscore=True)
-
-    if not proj_tok or not proj_tok[0].isalpha():
-        raise ValueError(f"Project token '{project}' -> '{proj_tok}' must start with a letter a-z")
-    if not arch_tok or not arch_tok[0].isalpha():
-        raise ValueError(f"Arch token '{arch}' -> '{arch_tok}' must start with a letter a-z")
-    if not purp_tok or not purp_tok[0].isalpha():
-        raise ValueError(f"Purpose token '{purpose}' -> '{purp_tok}' must start with a letter a-z")
-
-    name = f"{proj_tok}_model_{arch_tok}_{purp_tok}"
-    ok, reason = validate_standard_model_name(name)
-    if not ok:
-        raise ValueError(reason)
-    return name
-
-
-def validate_standard_model_name(name: str) -> tuple[bool, str]:
-    """Validate a model name against `<project>_model_<arch>_<purpose>`."""
-    if not isinstance(name, str) or not MODEL_NAME_PATTERN.fullmatch(name):
-        return (
-            False,
-            f"Ten model '{name}' chua dung quy chuan "
-            "'<ten_du_an>_model_<loai_model>_<chuc_nang>' "
-            "(chi dung chu thuong a-z, so 0-9, dau gach duoi '_', khong dau cach/dau '-'). "
-            "Vi du: atin_model_yolo26_person_detection hoac kho_model_yolov8seg_box_seg. "
-            "Hoac dung --project / --arch / --purpose de tu dong tao ten chuan "
-            "(hoac --allow-custom-name neu muon giu ten cu).",
-        )
-    return True, ""
-
-
-def infer_framework_from_path(weights_path: Path) -> str:
-    """Infer Model Hub framework from weight file extension."""
-    ext = weights_path.suffix.lower()
-    if ext == ".pt":
-        return "ultralytics"
-    if ext == ".onnx":
-        return "onnx"
-    if ext in (".pth", ".ts", ".torchscript"):
-        return "pytorch"
-    raise ValueError(
-        f"Cannot infer framework from extension '{weights_path.suffix}'. "
-        f"Pass --framework ({', '.join(SUPPORTED_FRAMEWORKS)}) explicitly."
-    )
-
-
-def format_imgsz_arg(imgsz: ImgSize) -> str:
-    """Format normalized imgsz into CLI string ('1280' or '736x1280')."""
-    if isinstance(imgsz, list):
-        return f"{imgsz[0]}x{imgsz[1]}"
-    return str(imgsz)
-
-
-def copy_or_move_weight(
-    src: Path,
-    dst: Path,
-    *,
-    move: bool = False,
-    overwrite: bool = False,
-) -> tuple[str, bool]:
-    """Atomically copy (or move) a weight file into centralized `models/`."""
-    src_resolved = src.expanduser().resolve()
-    dst_resolved = dst.expanduser().resolve()
-
-    if not src_resolved.is_file():
-        raise FileNotFoundError(f"Weight file not found: {src_resolved}")
-    if src_resolved.suffix.lower() not in KNOWN_WEIGHT_EXTENSIONS:
-        raise ValueError(
-            f"Unsupported weight extension '{src_resolved.suffix}'. "
-            f"Supported: {', '.join(KNOWN_WEIGHT_EXTENSIONS)}"
-        )
-
-    if src_resolved == dst_resolved:
-        return "in_place", True
-
-    existed_before = dst_resolved.exists()
-    if existed_before and not overwrite:
-        raise FileExistsError(
-            f"Destination weight already exists: {dst_resolved}. "
-            "Pass --overwrite to replace it or choose another --purpose."
-        )
-
-    dst_resolved.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = dst_resolved.with_name(f".{dst_resolved.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        shutil.copy2(src_resolved, tmp_path)
-        tmp_path.replace(dst_resolved)
-    except Exception:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
-        raise
-
-    if move:
-        src_resolved.unlink()
-        return "moved", existed_before
-    return "copied", existed_before
 
 
 def _resolve_execution_mode(mode: str, container_name: str, network: str) -> str:
@@ -384,10 +269,12 @@ def _resolve_model_name(args: argparse.Namespace, src_path: Path) -> str:
         return build_standard_model_name(args.project, args.arch, args.purpose)
 
     candidate = args.name or src_path.stem
-    if not args.allow_custom_name:
-        ok, reason = validate_standard_model_name(candidate)
-        if not ok:
-            raise ValueError(reason)
+    ok, reason = validate_model_name(
+        candidate,
+        allow_custom_name=bool(args.allow_custom_name),
+    )
+    if not ok:
+        raise ValueError(reason)
     return candidate
 
 

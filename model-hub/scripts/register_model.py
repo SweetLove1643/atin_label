@@ -12,24 +12,20 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from loaders.onnx_loader import inspect_onnx_weights  # noqa: E402
 from registry.manager import (  # noqa: E402
     DEFAULT_INFERENCE_PARAMS,
     KNOWN_WEIGHT_EXTENSIONS,
     MODELS_DIR,
     SUPPORTED_FRAMEWORKS,
-    ImgSize,
     normalize_imgsz,
     parse_labels_spec,
     register_model,
 )
-
-_ULTRALYTICS_TASK_MAP = {
-    "detect": "detection",
-    "segment": "segmentation",
-    "pose": "pose",
-    "classify": "classification",
-}
+from service.inspector import (  # noqa: E402
+    _ULTRALYTICS_TASK_MAP,
+    _extract_ultralytics_imgsz,
+    infer_defaults_for_framework,
+)
 
 
 def _discover_weights(name: str, models_dir: Path) -> Path:
@@ -46,28 +42,6 @@ def _discover_weights(name: str, models_dir: Path) -> Path:
     return candidates[0]
 
 
-def _extract_ultralytics_imgsz(model: Any) -> ImgSize | None:
-    """Extract training/override imgsz from an Ultralytics YOLO object."""
-    candidates: list[Any] = []
-    ckpt = getattr(model, "ckpt", None)
-    if isinstance(ckpt, dict):
-        train_args = ckpt.get("train_args")
-        if isinstance(train_args, dict) and "imgsz" in train_args:
-            candidates.append(train_args["imgsz"])
-    overrides = getattr(model, "overrides", None)
-    if isinstance(overrides, dict) and "imgsz" in overrides:
-        candidates.append(overrides["imgsz"])
-
-    for cand in candidates:
-        if cand is None:
-            continue
-        try:
-            return normalize_imgsz(cand)
-        except ValueError:
-            continue
-    return None
-
-
 def _infer_defaults_for_framework(
     framework: str,
     weights: Path,
@@ -77,55 +51,18 @@ def _infer_defaults_for_framework(
     skip_inspect: bool,
     preset: str | None,
 ) -> tuple[str, dict[str, str], dict[str, Any]]:
-    inferred_task: str | None = None
-    inferred_labels = dict(labels)
-    extra_defaults: dict[str, Any] = {}
-
-    if not skip_inspect:
-        if framework == "ultralytics":
-            from ultralytics import YOLO
-
-            print(f"Inspecting Ultralytics checkpoint: {weights}")
-            yolo_kwargs: dict[str, Any] = {}
-            if weights.suffix.lower() == ".onnx" and requested_task != "auto":
-                mapped = {v: k for k, v in _ULTRALYTICS_TASK_MAP.items()}.get(requested_task)
-                if mapped:
-                    yolo_kwargs["task"] = mapped
-            model = YOLO(str(weights), **yolo_kwargs)
-            inferred_task = _ULTRALYTICS_TASK_MAP.get(model.task, str(model.task))
-            if not inferred_labels:
-                inferred_labels = {str(k): str(v) for k, v in model.names.items()}
-            inferred_imgsz = _extract_ultralytics_imgsz(model)
-            if inferred_imgsz is not None:
-                extra_defaults["imgsz"] = inferred_imgsz
-        elif framework == "onnx":
-            print(f"Inspecting ONNX model: {weights}")
-            info = inspect_onnx_weights(weights)
-            inferred_task = info.get("task")
-            if not inferred_labels and info.get("labels"):
-                inferred_labels = dict(info["labels"])
-            if info.get("imgsz") is not None:
-                extra_defaults["imgsz"] = normalize_imgsz(info["imgsz"])
-
-    if requested_task == "auto":
-        if inferred_task:
-            task = inferred_task
-        elif preset in ("yolo_seg", "yolo_e2e_seg", "torchvision_seg"):
-            task = "segmentation"
-        else:
-            task = "detection"
-    else:
-        if inferred_task and requested_task != inferred_task:
-            raise ValueError(
-                f"Task mismatch: requested '{requested_task}', checkpoint reports '{inferred_task}'"
-            )
-        task = requested_task
-
-    if not inferred_labels and framework in ("onnx", "pytorch"):
-        raise ValueError(
-            "Labels could not be auto-detected from weights; pass --labels (e.g. --labels person,car or labels.json)"
-        )
-    return task, inferred_labels, extra_defaults
+    if not skip_inspect and framework in ("ultralytics", "onnx"):
+        print(f"Inspecting {framework} weights: {weights}")
+    return infer_defaults_for_framework(
+        framework,
+        weights,
+        requested_task=requested_task,
+        labels=labels,
+        skip_inspect=skip_inspect,
+        preset=preset,
+        use_subprocess=True,
+        inspect_pytorch=False,
+    )
 
 
 def main() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -255,3 +256,119 @@ def test_imgsz_normalization_validation_and_fallbacks(tmp_path: Path):
     errs = validate_model_record(bad_defaults_rec, models_dir=models_dir)
     assert any("defaults.imgsz" in e for e in errs)
     assert any("defaults.conf" in e for e in errs)
+
+
+def test_registry_lock_prevents_concurrent_lost_updates_and_duplicates(tmp_path: Path):
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    reg_file = tmp_path / "registry" / "models.json"
+
+    # 1. Parallel distinct registrations -> all records must survive in models.json
+    num_models = 8
+    barrier_distinct = threading.Barrier(num_models)
+    errors_distinct: list[BaseException] = []
+
+    def _register_distinct(idx: int) -> None:
+        w = models_dir / f"model_{idx}.pt"
+        w.write_bytes(f"w-{idx}".encode("utf-8"))
+        barrier_distinct.wait(timeout=5.0)
+        try:
+            register_model(
+                name=f"model_{idx}",
+                weights=w,
+                framework="ultralytics",
+                task="detection",
+                labels={"0": "person"},
+                registry_file=reg_file,
+                models_dir=models_dir,
+            )
+        except BaseException as exc:
+            errors_distinct.append(exc)
+
+    threads = [threading.Thread(target=_register_distinct, args=(i,)) for i in range(num_models)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10.0)
+    assert errors_distinct == []
+    assert len(list_models(registry_file=reg_file)) == num_models
+
+    # 2. Parallel duplicate registrations -> exactly one succeeds, others raise ValueError
+    dup_weight = models_dir / "dup.pt"
+    dup_weight.write_bytes(b"dup")
+    barrier_dup = threading.Barrier(4)
+    outcomes: list[str] = []
+    outcomes_lock = threading.Lock()
+
+    def _register_dup() -> None:
+        barrier_dup.wait(timeout=5.0)
+        try:
+            register_model(
+                name="race_model",
+                weights=dup_weight,
+                framework="ultralytics",
+                task="detection",
+                labels={"0": "person"},
+                registry_file=reg_file,
+                models_dir=models_dir,
+            )
+            status = "ok"
+        except ValueError:
+            status = "duplicate"
+        with outcomes_lock:
+            outcomes.append(status)
+
+    dup_threads = [threading.Thread(target=_register_dup) for _ in range(4)]
+    for t in dup_threads:
+        t.start()
+    for t in dup_threads:
+        t.join(timeout=10.0)
+    assert outcomes.count("ok") == 1
+    assert outcomes.count("duplicate") == 3
+
+
+def test_registry_enabled_version_validation_and_move_to_trash(tmp_path: Path):
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    w = models_dir / "m_trash.pt"
+    w.write_bytes(b"pt-bytes")
+    reg_file = tmp_path / "models.json"
+
+    rec = register_model(
+        name="m_trash",
+        weights=w,
+        framework="ultralytics",
+        task="detection",
+        labels={"0": "person"},
+        enabled=False,
+        version=1,
+        versions=[{"version": 1, "weights": "m_trash.pt"}],
+        sha256="abc123",
+        registry_file=reg_file,
+        models_dir=models_dir,
+    )
+    assert rec["enabled"] is False
+    assert rec["version"] == 1
+    assert rec["sha256"] == "abc123"
+
+    with pytest.raises(ValueError, match="enabled must be a boolean"):
+        update_model("m_trash", enabled="yes", registry_file=reg_file)
+    with pytest.raises(ValueError, match="defaults.conf"):
+        update_model("m_trash", defaults={"conf": 1.5}, registry_file=reg_file)
+    with pytest.raises(ValueError, match="defaults.iou"):
+        update_model("m_trash", defaults={"iou": True}, registry_file=reg_file)
+
+    upd = update_model("m_trash", enabled=True, registry_file=reg_file)
+    assert upd["enabled"] is True
+
+    unregister_model(
+        "m_trash",
+        delete_weights=True,
+        move_to_trash=True,
+        registry_file=reg_file,
+        models_dir=models_dir,
+    )
+    assert not w.exists()
+    trashed = list((models_dir / ".trash").glob("*_m_trash.pt"))
+    assert len(trashed) == 1
+    assert trashed[0].read_bytes() == b"pt-bytes"

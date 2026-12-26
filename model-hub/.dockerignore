@@ -13,6 +13,10 @@ models/*.onnx
 models/*.engine
 models/*.ts
 models/*.torchscript
+models/.staging/
+models/.trash/
+models/.versions/
+registry/*.lock
 outputs/
 logs/
 adapters/cvat/nuclio_functions/
