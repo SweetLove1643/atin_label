@@ -81,3 +81,5 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - **P2-2 đọc frame nhanh: xong.** Đo trên máy dev, giá trị giữa của 40 frame, cùng lúc có việc khác chạy nên chỉ lấy để so sánh tương đối: video 421 → 28 ms/frame, ảnh rời 62 → 2,6 ms/frame. Mỗi lúc gửi 3 frame tới model (`CVAT_AUTOLABEL_CONCURRENCY`), kết quả vẫn ghi đúng thứ tự. 96 test, không lỗi (5 test bỏ qua có sẵn).
 - **Chưa kiểm chứng:** frame video nay gửi dạng JPEG 95 thay vì PNG. Phải so số khung và độ khớp trên model thật (GPU server) trước khi phát hành; nếu lệch quá 1% thì quay lại PNG.
 - 05:25 quota Gemini 5 giờ còn 13%, reset 09:28. Runner tự chờ; trong lúc đó chạy các bộ test lớn.
+- **05:43 test lớn trên code đã gộp:** toàn bộ luật phân quyền đạt 28048/28048; các lỗi quá 5 giây trước đó là do máy bận. Bốn nhóm test backend lỗi vì container test không cho ghi file tạm vào `/opt/cvat` (lỗi môi trường); đã sửa image và đang chạy lại.
+- 05:33 quota Gemini 5 giờ hết. Ba phiên agy đang chờ, tự chạy tiếp lúc khoảng 09:10–09:28.
