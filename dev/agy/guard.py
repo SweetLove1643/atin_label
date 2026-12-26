@@ -24,6 +24,7 @@ DENIED = [
     (r"\bdown\b.*(\s-v\b|--volumes)", "no volume removal"),
     (r"(^|[\s\"'/\\])\.env(\s|$|[\"'])", "no access to .env"),
     (r"~[/\\]|\$HOME|\$\{HOME|%USERPROFILE%|%APPDATA%|\$env:(USERPROFILE|APPDATA|LOCALAPPDATA|HOME)", "stay in the repository"),
+    (r"(^|[;|&]\s*)bash\b", "use PowerShell or Python"),
     (r"\b(shutdown|reg|schtasks|winget|choco|Invoke-Expression|iex|Start-Process|setx|taskkill|Stop-Process)\b", "no system changes"),
     (r"-EncodedCommand", "no encoded commands"),
 ]

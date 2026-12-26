@@ -1,0 +1,10 @@
+# How to run checks (for agy tasks)
+
+Run from the root of your worktree. Docker is available; there is no Node.js, Django or FastAPI on the host.
+A skipped test counts as not run: use the containers below.
+
+- Backend tests: `python dev/test_backend.py cvat.apps.lambda_manager [more targets]` (about 1 minute, targets run in parallel)
+- Permission rules: `python dev/test_backend.py --rules`
+- Django checks and missing migrations: `python dev/test_backend.py --migrations`
+- AI engine tests: `docker run --rm -v "<absolute worktree path>/model-hub:/src:ro" atinlabel/engine:test`
+- Do not start, stop or restart the `atinlabel_dev-*` containers: they serve another checkout.
