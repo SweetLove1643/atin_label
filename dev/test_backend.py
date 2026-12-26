@@ -2,6 +2,7 @@
 
     python dev/test_backend.py [--tree DIR] [--jobs 3] cvat.apps.lambda_manager cvat.apps.iam
     python dev/test_backend.py --rules          # generate and run the OPA permission tests
+    python dev/test_backend.py app.tests.A,app.tests.B   # comma: same container
     python dev/test_backend.py --migrations     # manage.py check and makemigrations --check
 
 Each container has an in-memory SQLite database and private redis and OPA servers, so targets do
@@ -17,7 +18,7 @@ from pathlib import Path
 
 RULES = (
     "cp -r /opt/cvat/cvat/apps /tmp/apps; cd /tmp; python apps/iam/rules/tests/generate_tests.py -a apps >/dev/null"
-    " && opa test $(ls -d apps/*/rules)"
+    " && opa test --timeout 60s $(ls -d apps/*/rules)"
 )
 MIGRATIONS = "python manage.py check && python manage.py makemigrations --check --dry-run"
 
@@ -44,7 +45,7 @@ def main():
     opts = parser.parse_args()
     tree = opts.tree.resolve()
 
-    runs = [(target, [target], None) for target in opts.targets]
+    runs = [(target, target.split(","), None) for target in opts.targets]
     if opts.rules:
         runs.append(("rules", ["-c", RULES], "bash"))
     if opts.migrations:
