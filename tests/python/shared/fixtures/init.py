@@ -26,7 +26,6 @@ PREFIX = "test"
 CONTAINER_NAME_FILES = ["docker-compose.tests.yml"]
 
 DC_FILES = CONTAINER_NAME_FILES + [
-    "docker-compose.dev.yml",
     "tests/docker-compose.static_cache.yml",
     "tests/docker-compose.file_share.yml",
     "tests/docker-compose.moto.yml",
@@ -38,9 +37,7 @@ class Container(str, Enum):
     DB = "cvat_db"
     SERVER = "cvat_server"
     WORKER_ANNOTATION = "cvat_worker_annotation"
-    WORKER_IMPORT = "cvat_worker_import"
-    WORKER_EXPORT = "cvat_worker_export"
-    WORKER_UTILS = "cvat_worker_utils"
+    WORKER_MAIN = "cvat_worker_main"
 
     def __str__(self):
         return self.value
@@ -300,7 +297,7 @@ def create_compose_files(container_name_files):
 
             for service_name, service_config in dc_config["services"].items():
                 service_config.pop("container_name", None)
-                if service_name in (Container.SERVER, Container.WORKER_UTILS):
+                if service_name in (Container.SERVER, Container.WORKER_MAIN):
                     service_env = service_config["environment"]
                     service_env["DJANGO_SETTINGS_MODULE"] = "cvat.settings.testing_rest"
 
@@ -361,7 +358,7 @@ def kube_restore_data_volumes():
 
 
 def get_server_image_tag():
-    return f"cvat/server:{os.environ.get('CVAT_VERSION', 'dev')}"
+    return f"atinlabel/server:{os.environ.get('ATINLABEL_VERSION', 'dev')}"
 
 
 def docker_compose(dc_files, cvat_root_dir):

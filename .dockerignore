@@ -11,9 +11,7 @@
 /static
 /serverless
 /site
-/helm-chart
 /dev
-/changelog.d
 /cvat-cli
 /profiles
 **/__pycache__

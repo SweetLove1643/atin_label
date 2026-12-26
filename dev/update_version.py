@@ -134,18 +134,8 @@ REPLACEMENT_RULES = [
     ),
     ReplacementRule(
         "docker-compose.yml",
-        re.compile(r"(\$\{CVAT_VERSION:-)([\w.]+)(\})"),
+        re.compile(r"(\$\{ATINLABEL_VERSION:-)([\w.]+)(\})"),
         lambda v, m: m[1] + v.compose_repr() + m[3],
-    ),
-    ReplacementRule(
-        "helm-chart/values.yaml",
-        re.compile(r"(^    image: cvat/(?:ui|server)\n    tag: )([\w.]+)", re.M),
-        lambda v, m: m[1] + v.compose_repr(),
-    ),
-    ReplacementRule(
-        "helm-chart/Chart.yaml",
-        re.compile(r"^version: [\d.]+$", re.M),
-        lambda v, m: f"version: {v.major}.{v.minor}.{v.patch}",
     ),
     ReplacementRule(
         "cvat-sdk/gen/generate.sh",

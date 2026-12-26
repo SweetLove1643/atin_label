@@ -7,8 +7,7 @@ x-allow-moto: &allow-moto
 
 services:
   cvat_server: *allow-moto
-  cvat_worker_export: *allow-moto
-  cvat_worker_import: *allow-moto
+  cvat_worker_main: *allow-moto
   cvat_worker_chunks: *allow-moto
 
   moto:
@@ -35,7 +34,7 @@ services:
       timeout: 5s
       retries: 12
     networks:
-      cvat:
+      atinlabel:
         aliases:
           - moto
 
@@ -55,7 +54,7 @@ services:
       - ./tests/cypress/e2e/actions_tasks/assets/case_65_manifest/:/mnt/images_with_manifest:ro
       - ./tests/mounted_file_share/:/mnt/mounted_file_share:ro
     networks:
-      - cvat
+      - atinlabel
     entrypoint:
       - python
       - /mnt/init_s3.py
