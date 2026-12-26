@@ -7,6 +7,10 @@ from pathlib import Path
 import pytest
 
 from service.config import (
+    DEFAULT_IDLE_UNLOAD_SECONDS,
+    DEFAULT_VRAM_FRACTION,
+    get_env_bool,
+    get_env_float,
     get_env_int,
     get_env_optional_str,
     get_env_str,
@@ -64,3 +68,32 @@ def test_env_getters_empty_and_invalid(monkeypatch):
 
     with pytest.raises(ValueError, match="TEST_BAD_INT"):
         get_env_int("TEST_BAD_INT", 8081)
+
+
+def test_env_float_bool_and_engine_defaults(monkeypatch):
+    assert DEFAULT_IDLE_UNLOAD_SECONDS == 600
+    assert DEFAULT_VRAM_FRACTION == 0.4
+
+    monkeypatch.delenv("TEST_FLOAT", raising=False)
+    monkeypatch.delenv("TEST_BOOL", raising=False)
+    assert get_env_float("TEST_FLOAT", 0.4) == 0.4
+    assert get_env_bool("TEST_BOOL", False) is False
+
+    monkeypatch.setenv("TEST_FLOAT", "  0.25 ")
+    monkeypatch.setenv("TEST_BOOL", "YES")
+    assert get_env_float("TEST_FLOAT", 0.4) == 0.25
+    assert get_env_bool("TEST_BOOL", False) is True
+
+    monkeypatch.setenv("TEST_FLOAT", "   ")
+    monkeypatch.setenv("TEST_BOOL", "off")
+    assert get_env_float("TEST_FLOAT", 0.4) == 0.4
+    assert get_env_bool("TEST_BOOL", True) is False
+
+    for bad_float in ("abc", "nan", "inf", "-inf"):
+        monkeypatch.setenv("TEST_FLOAT", bad_float)
+        with pytest.raises(ValueError, match="TEST_FLOAT"):
+            get_env_float("TEST_FLOAT", 0.4)
+
+    monkeypatch.setenv("TEST_BOOL", "maybe")
+    with pytest.raises(ValueError, match="TEST_BOOL"):
+        get_env_bool("TEST_BOOL", False)

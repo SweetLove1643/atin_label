@@ -18,6 +18,7 @@ from service.config import (
     DEFAULT_NUCLIO_RUNTIME,
     DEFAULT_NUCLIO_TIMEOUT,
 )
+from service.functions import build_cvat_spec
 
 
 def slugify_nuclio_name(model_name: str, prefix: str = "mh") -> str:
@@ -42,32 +43,6 @@ def slugify_nuclio_name(model_name: str, prefix: str = "mh") -> str:
         return f"{head}-{digest}"
 
     return base.rstrip("-") or "mh-model"
-
-
-def build_cvat_spec(
-    model_info: dict[str, Any],
-    *,
-    output_type: str = "auto",
-) -> list[dict[str, Any]]:
-    """Build CVAT serverless label spec from model metadata."""
-    shape_type = resolve_output_type(model_info.get("task", "detection"), output_type)
-    labels = dict(model_info.get("labels") or {})
-
-    def _sort_key(item: tuple[str, str]) -> tuple[int, Any]:
-        k = item[0]
-        return (0, int(k)) if str(k).isdigit() else (1, str(k))
-
-    spec: list[dict[str, Any]] = []
-    for idx, (raw_id, label_name) in enumerate(sorted(labels.items(), key=_sort_key)):
-        id_val = int(raw_id) if str(raw_id).isdigit() else idx
-        spec.append(
-            {
-                "id": id_val,
-                "name": str(label_name),
-                "type": shape_type,
-            }
-        )
-    return spec
 
 
 def _yaml_single_quote(value: str) -> str:
