@@ -8,3 +8,4 @@ A skipped test counts as not run: use the containers below.
 - Django checks and missing migrations: `python dev/test_backend.py --migrations`
 - AI engine tests: `docker run --rm -v "<absolute worktree path>/model-hub:/src:ro" atinlabel/engine:test`
 - Do not start, stop or restart the `atinlabel_dev-*` containers: they serve another checkout.
+- UI: `bash dev/test_ui.sh` runs type check, lint and the production build (about 6 minutes, 4 GB of RAM, waits when another checkout is running it). While editing use `bash dev/test_ui.sh --lint-only` or `--no-build`; run the full command once at the end.

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Type check, lint and build the UI in a container. Usage: bash dev/test_ui.sh [--no-build|--lint-only]
-# Uses up to 4 GB of RAM: run only one at a time.
+# Uses up to 4 GB of RAM, so runs from different checkouts wait for each other.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$(pwd -W 2>/dev/null || pwd)"
-MSYS_NO_PATHCONV=1 docker run --rm -i -m 4g -e NO_BUILD="${1:-}" -e DISABLE_HUSKY=1 \
+# `docker run --name` fails while another checkout is using the name, so wait for our turn.
+while docker ps -a --format '{{.Names}}' | grep -qx atinlabel_ui_test; do sleep 5; done
+MSYS_NO_PATHCONV=1 docker run --rm -i --name atinlabel_ui_test -m 4g -e NO_BUILD="${1:-}" -e DISABLE_HUSKY=1 \
     -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     -v "$root:/src:ro" -v atinlabel_dev_node_modules:/w/node_modules node:lts-slim bash -s <<'IN'
 set -uo pipefail
