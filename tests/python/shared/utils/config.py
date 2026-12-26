@@ -17,6 +17,8 @@ SHARE_DIR = (ROOT_DIR.parents[1] / "mounted_file_share").resolve()
 USER_PASS = "!Q@W#E$R"  # nosec
 BASE_URL = "http://localhost:8080"
 API_URL = BASE_URL + "/api/"
+SESSION_COOKIE_NAME = "atinlabel_sessionid"
+CSRF_COOKIE_NAME = "atinlabel_csrftoken"
 
 # MiniIO settings
 MOTO_KEY = "moto_access_key"

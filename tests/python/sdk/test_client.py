@@ -325,3 +325,72 @@ def test_organization_context_manager():
         assert client.organization_slug == "def"
 
     assert client.organization_slug == "abc"
+
+
+class TestClientCookieDetection:
+    @pytest.mark.parametrize(
+        "session_cookie, csrf_cookie, fresh_cookie",
+        [
+            ("atinlabel_sessionid", "atinlabel_csrftoken", "atinlabel_sessionfresh"),
+            ("sessionid", "csrftoken", "sessionfresh"),
+            ("custom_sessionid", "custom_csrftoken", "custom_sessionfresh"),
+        ],
+    )
+    def test_detects_auth_cookies_on_login_and_logout(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        session_cookie: str,
+        csrf_cookie: str,
+        fresh_cookie: str,
+    ):
+        client = Client(BASE_URL, check_server_version=False)
+        logout_calls = 0
+
+        def fake_create_login(_request):
+            client.api_client.cookies[session_cookie] = "session-value"
+            client.api_client.cookies[csrf_cookie] = "csrf-value"
+            client.api_client.cookies[fresh_cookie] = "1"
+
+        def fake_create_logout():
+            nonlocal logout_calls
+            logout_calls += 1
+
+        monkeypatch.setattr(client.api_client.auth_api, "create_login", fake_create_login)
+        monkeypatch.setattr(client.api_client.auth_api, "create_logout", fake_create_logout)
+
+        client.login(("user", "password"))
+
+        assert client.has_credentials()
+        assert client.api_client.configuration.api_key["csrfHeaderAuth"] == "csrf-value"
+
+        client.logout()
+
+        assert logout_calls == 1
+        assert not client.has_credentials()
+        assert session_cookie not in client.api_client.cookies
+        assert csrf_cookie not in client.api_client.cookies
+        assert fresh_cookie not in client.api_client.cookies
+        assert "csrfHeaderAuth" not in client.api_client.configuration.api_key
+
+    @pytest.mark.parametrize(
+        "cookies_to_set",
+        [
+            {"atinlabel_csrftoken": "csrf-value"},
+            {"atinlabel_sessionid": "session-value"},
+            {"csrftoken": "csrf-value"},
+            {"sessionid": "session-value"},
+        ],
+    )
+    def test_login_requires_both_session_and_csrf_cookies(
+        self, monkeypatch: pytest.MonkeyPatch, cookies_to_set: dict[str, str]
+    ):
+        client = Client(BASE_URL, check_server_version=False)
+
+        def fake_create_login(_request):
+            for name, value in cookies_to_set.items():
+                client.api_client.cookies[name] = value
+
+        monkeypatch.setattr(client.api_client.auth_api, "create_login", fake_create_login)
+
+        with pytest.raises(AssertionError):
+            client.login(("user", "password"))

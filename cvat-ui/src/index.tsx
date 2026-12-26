@@ -37,10 +37,13 @@ import { getServerAPISchemaAsync } from 'actions/server-actions';
 import { getGrowthDataAsync, updateGrowthDataAsync } from 'actions/growth-actions';
 import { navigationActions } from 'actions/navigation-actions';
 import { UserGrowthDataModifiableFields } from 'cvat-core-wrapper';
+import branding from 'branding';
 import {
     CombinedState, GrowthState, NotificationsState, PluginsState,
 } from './reducers';
 import './utils/dayjs-wrapper';
+
+document.title = branding.name;
 
 createCVATStore(createRootReducer);
 

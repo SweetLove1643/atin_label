@@ -23,6 +23,7 @@ import { KeyMap } from 'utils/mousetrap-react';
 import { shortcutsActions } from 'actions/shortcuts-actions';
 import { useDispatch, useSelector } from 'react-redux';
 import { CombinedState } from 'reducers';
+import branding from 'branding';
 import MultipleShortcutsDisplay from './multiple-shortcuts-display';
 
 interface Props {
@@ -147,7 +148,15 @@ function ShortcutsSettingsComponent(props: Props): JSX.Element {
             </Row>
             <Row className='cvat-shortcuts-setting'>
                 <Col span={24}>
-                    <Alert message='Shortcut may consist of any combination of modifiers (alt, ctrl, command, or shift) and one non-modifier at the end. Some key combinations may be reserved by the browser and cannot be overridden in CVAT.' type='warning' showIcon />
+                    <Alert
+                        message={
+                            'Shortcut may consist of any combination of modifiers (alt, ctrl, command, or shift) ' +
+                            'and one non-modifier at the end. Some key combinations may be reserved by the browser ' +
+                            `and cannot be overridden in ${branding.name}.`
+                        }
+                        type='warning'
+                        showIcon
+                    />
                     {items ? (
                         <Collapse
                             items={items}

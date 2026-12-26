@@ -42,6 +42,7 @@ import {
 import { ObjectState, ObjectType, ShapeType } from 'cvat-core-wrapper';
 import { RenderData } from 'cvat-canvas-wrapper';
 import { filterAnnotations } from 'utils/filter-annotations';
+import branding from 'branding';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import { ShortcutScope } from 'utils/enums';
 import { subKeyMap } from 'utils/component-subkeymap';
@@ -190,7 +191,7 @@ const componentShortcuts = {
     },
     COPY_SHAPE: {
         name: 'Copy shape',
-        description: 'Copy shape to CVAT internal clipboard',
+        description: `Copy shape to ${branding.name} internal clipboard`,
         sequences: ['ctrl+c', 'command+c'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },

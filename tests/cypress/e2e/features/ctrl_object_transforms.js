@@ -54,7 +54,7 @@ context('Object transforms while holding Ctrl', { scrollBehavior: false }, () =>
     });
 
     beforeEach(() => {
-        cy.getCookie('csrftoken').then(({ value }) => {
+        cy.getCookie('atinlabel_csrftoken').then(({ value }) => {
             cy.request({
                 method: 'DELETE',
                 url: `/api/jobs/${jobId}/annotations`,

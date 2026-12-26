@@ -16,7 +16,7 @@ import { ThunkDispatch } from 'utils/redux';
 import { resetAfterErrorAsync } from 'actions/boundaries-actions';
 import { CombinedState } from 'reducers';
 import { logError } from 'cvat-logger';
-import config from 'config';
+import branding from 'branding';
 
 interface OwnProps {
     children: JSX.Element;
@@ -137,14 +137,19 @@ class GlobalErrorBoundary extends React.PureComponent<Props, State> {
                             </Paragraph>
                             <ul>
                                 <li>
-                                    Notify an administrator or submit the issue directly on
-                                    <a href={config.GITHUB_URL}> GitHub. </a>
-                                    Please, provide also:
+                                    Notify an administrator
+                                    {branding.links.repository ? (
+                                        <>
+                                            {' or submit the issue directly on '}
+                                            <a href={branding.links.repository}>GitHub</a>
+                                        </>
+                                    ) : null}
+                                    . Please, provide also:
                                     <ul>
                                         <li>Full error message above</li>
                                         <li>Steps to reproduce the issue</li>
                                         <li>Your operating system and browser version</li>
-                                        <li>CVAT version</li>
+                                        <li>{`${branding.name} version`}</li>
                                         <ul>
                                             <li>
                                                 <Text strong>Server: </Text>
@@ -162,7 +167,7 @@ class GlobalErrorBoundary extends React.PureComponent<Props, State> {
                                         Press
                                         {/* eslint-disable-next-line */}
                                         <a onClick={restoreGlobalState}> here </a>
-                                        if you wish CVAT tried to restore your annotation progress or
+                                        {`if you wish ${branding.name} tried to restore your annotation progress or`}
                                         {/* eslint-disable-next-line */}
                                         <a onClick={() => window.location.reload()}> update </a>
                                         the page

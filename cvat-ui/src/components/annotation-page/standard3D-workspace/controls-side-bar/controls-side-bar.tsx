@@ -31,6 +31,7 @@ import ControlVisibilityObserver from 'components/annotation-page/standard-works
 import { filterApplicableForType } from 'utils/filter-applicable-labels';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { ShortcutScope } from 'utils/enums';
+import branding from 'branding';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 
 interface Props {
@@ -50,7 +51,7 @@ interface Props {
 const componentShortcuts: Record<string, KeyMapItem> = {
     PASTE_SHAPE: {
         name: 'Paste shape',
-        description: 'Paste a shape from internal CVAT clipboard',
+        description: `Paste a shape from internal ${branding.name} clipboard`,
         sequences: ['ctrl+v', 'command+v'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },

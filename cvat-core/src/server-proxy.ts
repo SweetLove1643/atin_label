@@ -39,6 +39,8 @@ import { isEmail, isResourceURL } from './common';
 import config from './config';
 import { ServerError } from './exceptions';
 
+const APP_NAME = 'ATIN Label';
+
 type Params = {
     org: number | string,
     location?: StorageLocation,
@@ -215,7 +217,7 @@ function generateHealthCheckError(errorData: AxiosError<unknown>): ServerError |
     }
 
     const message = [
-        'Server health check failed. CVAT cannot start while required services report errors:',
+        `Server health check failed. ${APP_NAME} cannot start while required services report errors:`,
         ...failedChecks.map(([checkName, checkStatus]) => `${checkName} - ${checkStatus}`),
     ].join('\n');
 
@@ -293,12 +295,16 @@ function generateError(errorData: AxiosError): ServerError {
     }
 
     if (errorData.code === 'ECONNABORTED' || errorData.message.toLowerCase().includes('timeout')) {
-        return new ServerError('The request timed out. The CVAT server did not respond in time.', 0, errorData.code);
+        return new ServerError(
+            `The request timed out. The ${APP_NAME} server did not respond in time.`,
+            0,
+            errorData.code,
+        );
     }
 
     // Server is unavailable (no any response)
     const message = errorData.message === 'Network Error' ?
-        'Network error. The CVAT server is not reachable.' : `${errorData.message}.`;
+        `Network error. The ${APP_NAME} server is not reachable.` : `${errorData.message}.`;
     return new ServerError(message, 0, errorData.code);
 }
 
@@ -1353,7 +1359,7 @@ async function createTask(
     onUpdate({
         status: RQStatus.UNKNOWN,
         progress: 0,
-        message: 'CVAT is creating your task',
+        message: `${APP_NAME} is creating your task`,
     });
 
     try {
@@ -1367,7 +1373,7 @@ async function createTask(
     onUpdate({
         status: RQStatus.UNKNOWN,
         progress: 0,
-        message: 'CVAT is uploading task data to the server',
+        message: `${APP_NAME} is uploading task data to the server`,
     });
 
     async function bulkUpload(taskId, files) {
@@ -1391,7 +1397,7 @@ async function createTask(
             onUpdate({
                 status: RQStatus.UNKNOWN,
                 progress: percentage,
-                message: 'CVAT is uploading task data to the server',
+                message: `${APP_NAME} is uploading task data to the server`,
             });
             await Axios.post(`${backendAPI}/tasks/${taskId}/data`, taskData, {
                 ...params,
@@ -1419,7 +1425,7 @@ async function createTask(
                 onUpdate({
                     status: RQStatus.UNKNOWN,
                     progress: percentage,
-                    message: 'CVAT is uploading task data to the server',
+                    message: `${APP_NAME} is uploading task data to the server`,
                 });
             },
             chunkSize,

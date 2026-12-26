@@ -15,6 +15,7 @@ import { Canvas, CanvasMode } from 'cvat-canvas-wrapper';
 import { LabelType } from 'cvat-core-wrapper';
 
 import { ShortcutScope } from 'utils/enums';
+import branding from 'branding';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import { subKeyMap } from 'utils/component-subkeymap';
 import ControlVisibilityObserver, {
@@ -86,7 +87,7 @@ const componentShortcuts = {
     },
     PASTE_SHAPE: {
         name: 'Paste shape',
-        description: 'Paste a shape from internal CVAT clipboard',
+        description: `Paste a shape from internal ${branding.name} clipboard`,
         sequences: ['ctrl+v', 'command+v'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },

@@ -6,6 +6,7 @@
 import re
 import textwrap
 
+from django.conf import settings
 from drf_spectacular.authentication import BasicScheme, SessionScheme, TokenScheme
 from drf_spectacular.extensions import OpenApiAuthenticationExtension, OpenApiFilterExtension
 from drf_spectacular.openapi import AutoSchema
@@ -58,8 +59,8 @@ class TokenAuthenticationScheme(TokenScheme):
 
 class SessionAuthenticationScheme(SessionScheme):
     """
-    This class adds csrftoken cookie into security sections. It must be used together with
-    the 'sessionid' cookie.
+    This class adds the CSRF cookie into security sections. It must be used together with
+    the session cookie.
     """
 
     name = ["sessionAuth", "csrfAuth", "csrfHeaderAuth"]
@@ -67,9 +68,11 @@ class SessionAuthenticationScheme(SessionScheme):
 
     def get_security_definition(self, auto_schema):
         sessionid_schema = super().get_security_definition(auto_schema)
+        sessionid_schema["name"] = settings.SESSION_COOKIE_NAME
 
-        csrf_token_description = textwrap.dedent("""\
-            A CSRF protection token. Can be received in the 'csrftoken' cookie in the
+        csrf_cookie_name = settings.CSRF_COOKIE_NAME
+        csrf_token_description = textwrap.dedent(f"""\
+            A CSRF protection token. Can be received in the '{csrf_cookie_name}' cookie in the
             server response on the /api/auth/login endpoint. The 'Origin' header
             must also be specified in the request.
         """)
@@ -77,7 +80,7 @@ class SessionAuthenticationScheme(SessionScheme):
         csrftoken_cookie_schema = {
             "type": "apiKey",
             "in": "cookie",
-            "name": "csrftoken",
+            "name": csrf_cookie_name,
             "description": csrf_token_description,
         }
         csrftoken_header_schema = {

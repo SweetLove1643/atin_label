@@ -15,6 +15,8 @@ import { DeleteOutlined, PlusCircleOutlined } from '@ant-design/icons';
 import Button from 'antd/lib/button';
 import Input from 'antd/lib/input';
 
+import branding from 'branding';
+
 interface Props {
     onInvite: (values: Store) => void;
     onCancelInvite: () => void;
@@ -49,11 +51,14 @@ function InvitationModal(props: Props): JSX.Element {
                 form={form}
             >
                 <Paragraph>
-                    <Text>Invite CVAT users to collaborate </Text>
+                    <Text>{`Invite ${branding.name} users to collaborate `}</Text>
                 </Paragraph>
                 <Paragraph>
                     <Text type='secondary'>
-                        If the email address is registered on CVAT, the user will be added to the organization
+                        {
+                            `If the email address is registered on ${branding.name}, ` +
+                            'the user will be added to the organization'
+                        }
                     </Text>
                 </Paragraph>
                 <Form.List name='users'>

@@ -131,7 +131,15 @@ class Client:
         self._repos: dict[str, Repo] = {}
         """A cache for created Repository instances"""
 
+        self._session_cookie_name: str | None = None
+        self._csrf_cookie_name: str | None = None
+
     _ORG_SLUG_HEADER = "X-Organization"
+    _AUTH_COOKIE_PAIRS: tuple[tuple[str, str], ...] = (
+        ("atinlabel_sessionid", "atinlabel_csrftoken"),
+        ("sessionid", "csrftoken"),
+    )
+    _AUTH_COOKIE_SUFFIXES: tuple[str, ...] = ("sessionid", "csrftoken", "sessionfresh")
 
     @property
     def organization_slug(self) -> str | None:
@@ -174,6 +182,23 @@ class Client:
     def close(self) -> None:
         return self.__exit__(None, None, None)
 
+    def _detect_auth_cookies(self) -> tuple[str | None, str | None]:
+        cookies = self.api_client.cookies
+        for session_name, csrf_name in self._AUTH_COOKIE_PAIRS:
+            if session_name in cookies or csrf_name in cookies:
+                return (
+                    session_name if session_name in cookies else None,
+                    csrf_name if csrf_name in cookies else None,
+                )
+
+        session_name = next((name for name in cookies if name.endswith("sessionid")), None)
+        csrf_name = next((name for name in cookies if name.endswith("csrftoken")), None)
+        return session_name, csrf_name
+
+    def _has_session_cookies(self) -> bool:
+        session_cookie, csrf_cookie = self._detect_auth_cookies()
+        return session_cookie is not None or csrf_cookie is not None
+
     def login(self, credentials: Credentials | tuple[str, str]) -> None:
         if self.has_credentials():
             self.logout()
@@ -189,22 +214,37 @@ class Client:
         self.api_client.auth_api.create_login(
             models.LoginSerializerExRequest(username=credentials[0], password=credentials[1])
         )
-        assert "sessionid" in self.api_client.cookies
-        assert "csrftoken" in self.api_client.cookies
+        session_cookie, csrf_cookie = self._detect_auth_cookies()
+        assert session_cookie is not None, "Session cookie not found in login response"
+        assert csrf_cookie is not None, "CSRF cookie not found in login response"
+        self._session_cookie_name = session_cookie
+        self._csrf_cookie_name = csrf_cookie
         self.api_client.configuration.api_key["csrfHeaderAuth"] = self.api_client.cookies[
-            "csrftoken"
+            csrf_cookie
         ].value
 
     def has_credentials(self) -> bool:
-        return (
-            ("sessionid" in self.api_client.cookies)
-            or ("csrftoken" in self.api_client.cookies)
-            or self.api_client.configuration.access_token
-        )
+        return bool(self._has_session_cookies() or self.api_client.configuration.access_token)
 
     def _clear_credentials(self):
-        self.api_client.cookies.pop("sessionid", None)
-        self.api_client.cookies.pop("csrftoken", None)
+        session_cookie, csrf_cookie = self._detect_auth_cookies()
+        cookie_names = {
+            self._session_cookie_name,
+            self._csrf_cookie_name,
+            session_cookie,
+            csrf_cookie,
+            *(name for pair in self._AUTH_COOKIE_PAIRS for name in pair),
+            *(
+                name
+                for name in list(self.api_client.cookies)
+                if name.endswith(self._AUTH_COOKIE_SUFFIXES)
+            ),
+        }
+        for cookie_name in cookie_names:
+            if cookie_name is not None:
+                self.api_client.cookies.pop(cookie_name, None)
+        self._session_cookie_name = None
+        self._csrf_cookie_name = None
         self.api_client.configuration.api_key.pop("csrfHeaderAuth", None)
         self.api_client.configuration.access_token = None
 
@@ -212,7 +252,7 @@ class Client:
         if not self.has_credentials():
             return
 
-        if "sessionid" in self.api_client.cookies or "csrftoken" in self.api_client.cookies:
+        if self._has_session_cookies():
             self.api_client.auth_api.create_logout()
 
         self._clear_credentials()

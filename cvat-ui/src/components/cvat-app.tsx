@@ -73,6 +73,7 @@ import showPlatformNotification, {
 } from 'utils/platform-checker';
 import '../styles.scss';
 import appConfig from 'config';
+import branding from 'branding';
 import EventRecorder from 'utils/event-recorder';
 import { authQuery } from 'utils/auth-query';
 import CVATMarkdown from './common/cvat-markdown';
@@ -232,7 +233,9 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             });
         })
             .catch((error: unknown) => {
-                const healthCheckError = error instanceof Error ? error.message : 'The CVAT server is not reachable.';
+                const healthCheckError = error instanceof Error ?
+                    error.message :
+                    `The ${branding.name} server is not reachable.`;
 
                 this.setState({
                     healthIinitialized: true,
@@ -256,7 +259,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                             <Col>
                                 <Text>
                                     {`The browser you are using is ${name} ${version} based on ${engine}.` +
-                                        ' CVAT was tested in the latest versions of Chrome and Firefox.' +
+                                        ` ${branding.name} was tested in the latest versions of Chrome and Firefox.` +
                                         ' We recommend to use Chrome (or another Chromium based browser)'}
                                 </Text>
                             </Col>
@@ -277,7 +280,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                 className: 'cvat-modal-unsupported-features-warning',
                 content: (
                     <Text>
-                        {`${name} v${version} does not support API, which is used by CVAT. `}
+                        {`${name} v${version} does not support API, which is used by ${branding.name}. `}
                         It is strongly recommended to update your browser.
                     </Text>
                 ),

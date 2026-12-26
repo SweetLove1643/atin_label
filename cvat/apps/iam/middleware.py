@@ -91,27 +91,27 @@ class SessionRefreshMiddleware:
     """
 
     _REFRESH_INTERVAL = timedelta(days=1)
-    _COOKIE_NAME = "sessionfresh"
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         response = self.get_response(request)
+        cookie_name = settings.SESSION_FRESH_COOKIE_NAME
 
         shared_cookie_args = {
-            "key": self._COOKIE_NAME,
+            "key": cookie_name,
             "domain": getattr(settings, "SESSION_COOKIE_DOMAIN"),
             "path": getattr(settings, "SESSION_COOKIE_PATH", "/"),
             "samesite": getattr(settings, "SESSION_COOKIE_SAMESITE", "Lax"),
         }
 
         if request.session.is_empty():
-            if self._COOKIE_NAME in request.COOKIES:
+            if cookie_name in request.COOKIES:
                 response.delete_cookie(**shared_cookie_args)
             return response
 
-        if self._COOKIE_NAME in request.COOKIES:
+        if cookie_name in request.COOKIES:
             # Session is still fresh.
             return response
 

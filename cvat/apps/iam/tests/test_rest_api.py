@@ -8,6 +8,7 @@ from allauth.account.forms import default_token_generator
 from allauth.account.models import EmailAddress
 from allauth.account.utils import user_pk_to_url_str
 from allauth.account.views import EmailVerificationSentView
+from django.conf import settings
 from django.test import override_settings
 from django.urls import path, re_path, reverse
 from rest_framework import status
@@ -221,8 +222,8 @@ class UserRegisterAPITestCase(ApiTestBase):
             data={"email": self.user_data["email"], "password": self.user_data["password1"]},
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn("sessionid", response.cookies)
-        self.assertIn("csrftoken", response.cookies)
+        self.assertIn(settings.SESSION_COOKIE_NAME, response.cookies)
+        self.assertIn(settings.CSRF_COOKIE_NAME, response.cookies)
 
     def _authenticate_with_basic_auth(self, *, should_be_authorized: bool):
         credentials_str = f'{self.user_data["username"]}:{self.user_data["password1"]}'

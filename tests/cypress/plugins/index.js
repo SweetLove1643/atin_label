@@ -49,8 +49,8 @@ module.exports = (on, config) => {
                 }),
             });
 
-            const sessionId = loginResp.headers.get('set-cookie').match(/sessionid=[^;]+/)[0];
-            const csrfToken = loginResp.headers.get('set-cookie').match(/csrftoken=[^;]+/)[0];
+            const sessionId = loginResp.headers.get('set-cookie').match(/atinlabel_sessionid=[^;]+/)[0];
+            const csrfToken = loginResp.headers.get('set-cookie').match(/atinlabel_csrftoken=[^;]+/)[0];
 
             const cookieHeader = `${sessionId}; ${csrfToken}`;
             return { cookie: cookieHeader, 'x-csrftoken': csrfToken.split('=')[1] };

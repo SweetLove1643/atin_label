@@ -11,6 +11,7 @@ import Button from 'antd/lib/button';
 import Text from 'antd/lib/typography/Text';
 
 import { UndoIcon, RedoIcon } from 'icons';
+import branding from 'branding';
 import { ActiveControl } from 'reducers';
 import { RectDrawingMethod } from 'cvat-canvas-wrapper';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
@@ -94,7 +95,7 @@ function LeftGroup(props: Props): JSX.Element {
                     closable={false}
                     footer={[]}
                 >
-                    <Text>CVAT is saving your annotations, please wait </Text>
+                    <Text>{`${branding.name} is saving your annotations, please wait `}</Text>
                     <LoadingOutlined />
                 </Modal>
             )}
