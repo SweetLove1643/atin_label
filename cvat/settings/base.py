@@ -500,7 +500,9 @@ USE_I18N = True
 
 USE_TZ = True
 
-CSRF_COOKIE_NAME = "csrftoken"
+SESSION_COOKIE_NAME = "atinlabel_sessionid"
+CSRF_COOKIE_NAME = "atinlabel_csrftoken"
+SESSION_FRESH_COOKIE_NAME = "atinlabel_sessionfresh"
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/2.0/howto/static-files/
@@ -860,7 +862,12 @@ TMP_FILE_OR_DIR_RETENTION_DAYS = 3
 
 LOGO_FILENAME = "logo.svg"
 ABOUT_INFO = {
-    "subtitle": "Open Data Annotation Platform",
+    "name": "ATIN Label",
+    "subtitle": "Data Annotation Platform",
+    "description": (
+        "ATIN Label is a web-based image and video annotation platform for computer vision "
+        "datasets. Based on CVAT, MIT License."
+    ),
 }
 
 if ONE_RUNNING_JOB_IN_QUEUE_PER_USER:

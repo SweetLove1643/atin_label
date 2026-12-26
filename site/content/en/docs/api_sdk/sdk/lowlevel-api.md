@@ -235,8 +235,8 @@ from cvat_sdk.api_client import models
 )
 
 # Set up required headers
-assert "sessionid" in api_client.cookies # managed by ApiClient automatically
-api_client.set_default_header("X-CSRFToken", api_client.cookies["csrftoken"].value)
+assert "atinlabel_sessionid" in api_client.cookies # managed by ApiClient automatically
+api_client.set_default_header("X-CSRFToken", api_client.cookies["atinlabel_csrftoken"].value)
 api_client.set_default_header("Origin", api_client.build_origin_header())
 ```
 {{% /tab %}}

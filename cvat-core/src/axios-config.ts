@@ -7,7 +7,7 @@ import axiosRetry from 'axios-retry';
 
 Axios.defaults.withCredentials = true;
 Axios.defaults.xsrfHeaderName = 'X-CSRFTOKEN';
-Axios.defaults.xsrfCookieName = 'csrftoken';
+Axios.defaults.xsrfCookieName = 'atinlabel_csrftoken';
 
 axiosRetry(Axios, {
     retryCondition: (error) => error.response && error.response.status === Axios.HttpStatusCode.TooManyRequests,

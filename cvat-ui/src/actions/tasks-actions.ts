@@ -13,6 +13,7 @@ import { ThunkDispatch, ThunkAction } from 'utils/redux';
 
 import { ValidationMode } from 'components/create-task-page/quality-configuration-form';
 import { ResourceUpdateTypes } from 'utils/enums';
+import branding from 'branding';
 import { getInferenceStatusAsync } from './models-actions';
 import { updateRequestProgress } from './requests-actions';
 
@@ -304,7 +305,7 @@ ThunkAction {
                     let helperMessage = '';
                     if (!message) {
                         if ([RQStatus.QUEUED, RQStatus.STARTED].includes(status)) {
-                            message = 'CVAT queued the task to import';
+                            message = `${branding.name} queued the task to import`;
                             helperMessage = 'You may close the window.';
                         } else if (status === RQStatus.FAILED) {
                             message = 'Images processing failed';

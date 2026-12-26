@@ -21,6 +21,7 @@ import ProjectSearchField from 'components/create-task-page/project-search-field
 import { useSelector, useDispatch } from 'react-redux';
 import { CombinedState } from 'reducers';
 import { createWebhookAsync, updateWebhookAsync } from 'actions/webhooks-actions';
+import branding from 'branding';
 
 export enum WebhookContentType {
     APPLICATION_JSON = 'application/json',
@@ -265,7 +266,7 @@ function SetupWebhookContent(props: Props): JSX.Element {
                         </Checkbox>
                     </Form.Item>
                     <Form.Item
-                        help='CVAT will deliver events for active webhooks only'
+                        help={`${branding.name} will deliver events for active webhooks only`}
                         name='isActive'
                         valuePropName='checked'
                     >

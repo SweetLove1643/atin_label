@@ -17,6 +17,7 @@ import {
 } from '@ant-design/icons';
 
 import { CombinedState } from 'reducers';
+import branding from 'branding';
 
 interface ServerUnavailableProps {
     details: string | null;
@@ -48,8 +49,10 @@ function DefaultServerUnavailableComponent({ details }: ServerUnavailableProps):
         return (
             <div className='cvat-server-unavailable-message'>
                 <Text>
-                    CVAT could not reach the server or one of the services required to run it.
-                    Make sure the backend, database, Redis and Open Policy Agent are running and available.
+                    {
+                        `${branding.name} could not reach the server or one of the services required to run it. ` +
+                        'Make sure the backend, database, Redis and Open Policy Agent are running and available.'
+                    }
                 </Text>
             </div>
         );

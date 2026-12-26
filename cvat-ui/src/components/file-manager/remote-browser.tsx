@@ -23,6 +23,7 @@ import {
 
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { getCore, CloudStorage } from 'cvat-core-wrapper';
+import branding from 'branding';
 import config from 'config';
 import { RemoteFileType } from 'reducers';
 import { useIsMounted } from 'utils/hooks';
@@ -334,7 +335,7 @@ function RemoteBrowser(props: Props): JSX.Element {
                     <Text strong>
                         <a target='_blank' rel='noopener noreferrer' href={SHARE_MOUNT_GUIDE_URL}> mounted </a>
                     </Text>
-                    share before you built CVAT and the shared storage contains files
+                    share before you built {branding.name} and the shared storage contains files
                 </Paragraph>
             </>
         );

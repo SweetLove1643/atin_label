@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import branding from 'branding';
+
 const NO_BREAK_SPACE = '\u00a0';
 const UNDEFINED_ATTRIBUTE_VALUE = '__undefined__';
 const CHANGELOG_URL = 'https://github.com/cvat-ai/cvat/blob/develop/CHANGELOG.md';
@@ -129,7 +131,7 @@ const PAID_PLACEHOLDER_CONFIG = {
     features: {
         qualityControl:
         'The Quality Control feature enables effortless evaluation of annotation quality by creating' +
-        ' a Ground Truth job that works as benchmark. CVAT automatically compares all task-related jobs' +
+        ` a Ground Truth job that works as benchmark. ${branding.name} automatically compares all task-related jobs` +
         ' to this benchmark, calculating annotation precision to ensure high-quality results.',
         analyticsReport:
         'The Analytics Report feature provides comprehensive insights into your resource, including key metrics like' +

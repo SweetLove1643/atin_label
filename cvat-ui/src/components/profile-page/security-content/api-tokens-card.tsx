@@ -28,6 +28,7 @@ import {
 } from 'actions/auth-actions';
 import CVATTable from 'components/common/cvat-table';
 import CVATTooltip from 'components/common/cvat-tooltip';
+import branding from 'branding';
 import ApiTokenForm from './api-token-form';
 import ApiTokenCreatedModal from './api-token-created-modal';
 
@@ -239,7 +240,7 @@ function ApiTokensCard(): JSX.Element {
                                                 <Text>
                                                     Personal Access Tokens (PATs) are text strings that
                                                     can be used for authentication instead of a username/email
-                                                    and password. They allow interaction with the CVAT server
+                                                    {` and password. They allow interaction with the ${branding.name} server `}
                                                     API via various clients, including custom scripts, the CVAT
                                                     Python SDK, and the CVAT CLI.
                                                 </Text>

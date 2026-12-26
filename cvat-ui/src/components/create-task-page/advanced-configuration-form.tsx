@@ -16,6 +16,7 @@ import Form, { FormInstance, RuleObject, RuleRender } from 'antd/lib/form';
 import Text from 'antd/lib/typography/Text';
 import { Store } from 'antd/lib/form/interface';
 import CVATTooltip from 'components/common/cvat-tooltip';
+import branding from 'branding';
 import patterns from 'utils/validation-patterns';
 import { isInteger } from 'utils/validation';
 import SourceStorageField from 'components/storage/source-storage-field';
@@ -272,12 +273,15 @@ class AdvancedConfigurationForm extends React.PureComponent<Props> {
     private renderCopyDataCheckbox(): JSX.Element {
         return (
             <Form.Item
-                help='If you have a low data transfer rate over the network you can copy data into CVAT to speed up work'
+                help={
+                    `If you have a low data transfer rate over the network you can copy data into ${branding.name} ` +
+                    'to speed up work'
+                }
                 name='copyData'
                 valuePropName='checked'
             >
                 <Checkbox>
-                    <Text className='cvat-text-color'>Copy data into CVAT</Text>
+                    <Text className='cvat-text-color'>{`Copy data into ${branding.name}`}</Text>
                 </Checkbox>
             </Form.Item>
         );

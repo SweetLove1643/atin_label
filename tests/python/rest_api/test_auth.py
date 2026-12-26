@@ -11,7 +11,13 @@ from unittest import mock
 import pytest
 from cvat_sdk.api_client import ApiClient, Configuration, models
 
-from shared.utils.config import BASE_URL, USER_PASS, make_api_client
+from shared.utils.config import (
+    BASE_URL,
+    CSRF_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+    USER_PASS,
+    make_api_client,
+)
 
 
 @pytest.mark.usefixtures("restore_db_per_class")
@@ -34,8 +40,8 @@ class TestTokenAuth:
         )
 
         # Remove automatically managed cookies
-        api_client.cookies.pop("sessionid")
-        api_client.cookies.pop("csrftoken")
+        api_client.cookies.pop(SESSION_COOKIE_NAME)
+        api_client.cookies.pop(CSRF_COOKIE_NAME)
 
         # Set up the token authentication
         api_client.set_default_header("Authorization", "Token " + auth.key)
@@ -57,7 +63,7 @@ class TestTokenAuth:
         original_request = RESTClientObject.request
 
         def patched_request(*args, **kwargs):
-            assert "sessionid" not in kwargs["headers"].get("Cookie", "")
+            assert SESSION_COOKIE_NAME not in kwargs["headers"].get("Cookie", "")
             assert "X-CSRFToken" not in kwargs["headers"]
             assert kwargs["headers"]["Authorization"] == "Token " + auth_key
 
@@ -117,7 +123,7 @@ class TestSessionAuth:
 
         # Set up the session and CSRF authentication
         api_client.set_default_header("Origin", api_client.build_origin_header())
-        api_client.set_default_header("X-CSRFToken", api_client.cookies["csrftoken"].value)
+        api_client.set_default_header("X-CSRFToken", api_client.cookies[CSRF_COOKIE_NAME].value)
 
         return auth
 
@@ -136,8 +142,8 @@ class TestSessionAuth:
         original_request = RESTClientObject.request
 
         def patched_request(*args, **kwargs):
-            assert "sessionid" in kwargs["headers"].get("Cookie", "")
-            assert "csrftoken" in kwargs["headers"].get("Cookie", "")
+            assert SESSION_COOKIE_NAME in kwargs["headers"].get("Cookie", "")
+            assert CSRF_COOKIE_NAME in kwargs["headers"].get("Cookie", "")
             assert "X-CSRFToken" in kwargs["headers"]
             assert "Origin" in kwargs["headers"]
             assert "Authorization" not in kwargs["headers"]
@@ -170,8 +176,8 @@ class TestSessionAuth:
             config = Configuration(
                 host=BASE_URL,
                 api_key={
-                    "sessionAuth": api_client.cookies["sessionid"].value,
-                    "csrfAuth": api_client.cookies["csrftoken"].value,
+                    "sessionAuth": api_client.cookies[SESSION_COOKIE_NAME].value,
+                    "csrfAuth": api_client.cookies[CSRF_COOKIE_NAME].value,
                 },
             )
 
@@ -206,7 +212,7 @@ class TestAccessTokenAuth:
         original_request = RESTClientObject.request
 
         def patched_request(*args, **kwargs):
-            assert "sessionid" not in kwargs["headers"].get("Cookie", "")
+            assert SESSION_COOKIE_NAME not in kwargs["headers"].get("Cookie", "")
             assert "X-CSRFToken" not in kwargs["headers"]
             assert kwargs["headers"]["Authorization"] == "Bearer " + access_token
 
@@ -239,7 +245,7 @@ class TestAccessTokenAuth:
                 "Origin", session_api_client.build_origin_header()
             )
             session_api_client.set_default_header(
-                "X-CSRFToken", session_api_client.cookies["csrftoken"].value
+                "X-CSRFToken", session_api_client.cookies[CSRF_COOKIE_NAME].value
             )
 
             with self.make_client(token=token) as token_api_client:

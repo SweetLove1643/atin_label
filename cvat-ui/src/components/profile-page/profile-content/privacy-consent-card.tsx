@@ -10,6 +10,7 @@ import Switch from 'antd/lib/switch';
 
 import { updateGrowthDataAsync } from 'actions/growth-actions';
 import { CombinedState } from 'reducers';
+import branding from 'branding';
 
 function PrivacyConsentCard(): JSX.Element {
     const dispatch = useDispatch();
@@ -34,7 +35,7 @@ function PrivacyConsentCard(): JSX.Element {
                 <div className='cvat-profile-privacy-consent-item-copy'>
                     <div className='cvat-profile-privacy-consent-item-title'>Allow promotional notifications</div>
                     <div className='cvat-profile-privacy-consent-item-description'>
-                        Occasional product and community updates from CVAT.
+                        {`Occasional product and community updates from ${branding.name}.`}
                     </div>
                 </div>
             </div>

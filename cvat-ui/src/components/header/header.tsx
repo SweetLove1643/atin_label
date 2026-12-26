@@ -29,7 +29,7 @@ import Dropdown from 'antd/lib/dropdown';
 import Modal from 'antd/lib/modal';
 import Text from 'antd/lib/typography/Text';
 
-import config from 'config';
+import branding from 'branding';
 
 import { Organization } from 'cvat-core-wrapper';
 import CVATTooltip from 'components/common/cvat-tooltip';
@@ -175,8 +175,8 @@ function HeaderComponent(props: Props): JSX.Element {
     } = props;
 
     const {
-        CHANGELOG_URL, LICENSE_URL, GITHUB_URL, GUIDE_URL, DISCORD_URL,
-    } = config;
+        repository, guide, changelog, license, upstream,
+    } = branding.links;
 
     const isMounted = useIsMounted();
 
@@ -206,24 +206,26 @@ function HeaderComponent(props: Props): JSX.Element {
 
     const aboutPlugins = usePlugins((state: CombinedState) => state.plugins.components.about.links.items, props);
     const aboutLinks: [JSX.Element, number][] = [];
-    aboutLinks.push([(
-        <Col key='changelog'>
-            <a href={CHANGELOG_URL} target='_blank' rel='noopener noreferrer'>
-                What&apos;s new?
-            </a>
-        </Col>
-    ), 0]);
+    if (changelog) {
+        aboutLinks.push([(
+            <Col key='changelog'>
+                <a href={changelog} target='_blank' rel='noopener noreferrer'>
+                    What&apos;s new?
+                </a>
+            </Col>
+        ), 0]);
+    }
     aboutLinks.push([(
         <Col key='license'>
-            <a href={LICENSE_URL} target='_blank' rel='noopener noreferrer'>
+            <a href={license} target='_blank' rel='noopener noreferrer'>
                 MIT License
             </a>
         </Col>
     ), 10]);
     aboutLinks.push([(
-        <Col key='discord'>
-            <a href={DISCORD_URL} target='_blank' rel='noopener noreferrer'>
-                Find us on Discord
+        <Col key='upstream'>
+            <a href={upstream} target='_blank' rel='noopener noreferrer'>
+                CVAT on GitHub
             </a>
         </Col>
     ), 20]);
@@ -234,10 +236,10 @@ function HeaderComponent(props: Props): JSX.Element {
 
     const showAboutModal = useCallback((): void => {
         Modal.info({
-            title: `${about.server.name}`,
+            title: branding.name,
             content: (
                 <div>
-                    <p>{`${about.server.description}`}</p>
+                    <p>{branding.description}</p>
                     <p>
                         <Text strong>Server version:</Text>
                         <Text type='secondary'>{` ${about.server.version}`}</Text>
@@ -245,6 +247,16 @@ function HeaderComponent(props: Props): JSX.Element {
                     <p>
                         <Text strong>UI version:</Text>
                         <Text type='secondary'>{` ${about.packageVersion.ui}`}</Text>
+                    </p>
+                    <p>
+                        <Text strong>{branding.basedOn}</Text>
+                        <br />
+                        {branding.copyrightHolders.map((holder) => (
+                            <React.Fragment key={holder}>
+                                <Text type='secondary'>{holder}</Text>
+                                <br />
+                            </React.Fragment>
+                        ))}
                     </p>
                     <Row justify='space-around'>
                         { aboutLinks.sort((item1, item2) => item1[1] - item2[1])
@@ -491,32 +503,36 @@ function HeaderComponent(props: Props): JSX.Element {
                 ) : null}
             </div>
             <div className='cvat-right-header'>
-                <CVATTooltip overlay='Click to open repository'>
-                    <Button
-                        icon={<GithubOutlined />}
-                        size='large'
-                        className='cvat-open-repository-button cvat-header-button'
-                        type='link'
-                        href={GITHUB_URL}
-                        onClick={(event: React.MouseEvent): void => {
-                            event.preventDefault();
-                            window.open(GITHUB_URL, '_blank');
-                        }}
-                    />
-                </CVATTooltip>
-                <CVATTooltip overlay='Click to open guide'>
-                    <Button
-                        icon={<QuestionCircleOutlined />}
-                        size='large'
-                        className='cvat-open-guide-button cvat-header-button'
-                        type='link'
-                        href={GUIDE_URL}
-                        onClick={(event: React.MouseEvent): void => {
-                            event.preventDefault();
-                            window.open(GUIDE_URL, '_blank');
-                        }}
-                    />
-                </CVATTooltip>
+                {repository ? (
+                    <CVATTooltip overlay='Click to open repository'>
+                        <Button
+                            icon={<GithubOutlined />}
+                            size='large'
+                            className='cvat-open-repository-button cvat-header-button'
+                            type='link'
+                            href={repository}
+                            onClick={(event: React.MouseEvent): void => {
+                                event.preventDefault();
+                                window.open(repository, '_blank');
+                            }}
+                        />
+                    </CVATTooltip>
+                ) : null}
+                {guide ? (
+                    <CVATTooltip overlay='Click to open guide'>
+                        <Button
+                            icon={<QuestionCircleOutlined />}
+                            size='large'
+                            className='cvat-open-guide-button cvat-header-button'
+                            type='link'
+                            href={guide}
+                            onClick={(event: React.MouseEvent): void => {
+                                event.preventDefault();
+                                window.open(guide, '_blank');
+                            }}
+                        />
+                    </CVATTooltip>
+                ) : null}
                 <Dropdown
                     trigger={['click']}
                     destroyPopupOnHide
