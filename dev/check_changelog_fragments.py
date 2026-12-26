@@ -11,8 +11,12 @@ RE_PLACEHOLDER_PR_URL = re.compile(r"//github\.com/[\w.-]+/[\w.-]+/pull/X")
 
 
 def main():
+    scriv_path = REPO_ROOT / "changelog.d/scriv.ini"
+    if not scriv_path.is_file():
+        sys.exit(0)
+
     scriv_config = configparser.ConfigParser()
-    scriv_config.read(REPO_ROOT / "changelog.d/scriv.ini")
+    scriv_config.read(scriv_path)
 
     scriv_section = scriv_config["scriv"]
     assert scriv_section["format"] == "md"

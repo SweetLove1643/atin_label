@@ -159,16 +159,19 @@ jobs:
           path: tests/python/allure-results
 
       - name: Unit tests
+        env:
+          ATINLABEL_DATA_DIR: /tmp/atinlabel-unit
         run: |
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d cvat_opa cvat_server cvat_db
+          mkdir -p "$ATINLABEL_DATA_DIR"
+          docker compose -f docker-compose.yml up -d cvat_opa cvat_server cvat_db
           max_tries=12
-          while [[  $(curl -s -o /dev/null -w "%{http_code}" localhost:8181/health?bundles) != "200" && max_tries -gt 0 ]]; do (( max_tries-- )); sleep 5; done
+          while ! docker compose -f docker-compose.yml exec -T cvat_server curl -sf http://opa:8181/health?bundles > /dev/null && [[ $max_tries -gt 0 ]]; do (( max_tries-- )); sleep 5; done
 
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.ci.yml \
-            run --env PYTHONDEVMODE=1 cvat_ci /bin/bash \
+          docker build -f Dockerfile.ci -t cvat_ci .
+          docker run --rm --network atinlabel_atinlabel -e PYTHONDEVMODE=1 cvat_ci /bin/bash \
             -c 'python manage.py test cvat.apps -v 2'
 
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.ci.yml down -v
+          docker compose -f docker-compose.yml down -v
 
   e2e_testing:
     needs: build
@@ -221,10 +224,12 @@ jobs:
           docker image ls -a
 
       - name: Run CVAT instance
+        env:
+          ATINLABEL_DATA_DIR: /tmp/atinlabel-e2e
         run: |
+          mkdir -p "$ATINLABEL_DATA_DIR"
           docker compose \
             -f docker-compose.yml \
-            -f docker-compose.dev.yml \
             -f tests/docker-compose.file_share.yml \
             -f tests/docker-compose.moto.yml \
             -f components/serverless/docker-compose.serverless.yml up -d
@@ -232,7 +237,7 @@ jobs:
       - name: Waiting for server
         id: wait-server
         env:
-          API_ABOUT_PAGE: "localhost:8080/api/server/about"
+          API_ABOUT_PAGE: "localhost:8088/api/server/about"
         run: |
           max_tries=60
           status_code=$(curl -s -o /tmp/server_response -w "%{http_code}" ${API_ABOUT_PAGE})
@@ -261,11 +266,12 @@ jobs:
 
       - name: Add user for tests
         env:
+          ATINLABEL_DATA_DIR: /tmp/atinlabel-e2e
           DJANGO_SU_NAME: "admin"
           DJANGO_SU_EMAIL: "admin@localhost.company"
           DJANGO_SU_PASSWORD: "12qwaszx"
         run: |
-          docker exec -i cvat_server /bin/bash -c "echo \"from django.contrib.auth import get_user_model; get_user_model().objects.create_superuser('${DJANGO_SU_NAME}', '${DJANGO_SU_EMAIL}', '${DJANGO_SU_PASSWORD}')\" | python3 ~/manage.py shell"
+          docker compose exec -T cvat_server /bin/bash -c "echo \"from django.contrib.auth import get_user_model; get_user_model().objects.create_superuser('${DJANGO_SU_NAME}', '${DJANGO_SU_EMAIL}', '${DJANGO_SU_PASSWORD}')\" | python3 ~/manage.py shell"
 
       - name: Run tests
         run: |
@@ -299,8 +305,10 @@ jobs:
 
       - name: Creating a log file from "cvat" container logs
         if: failure()
+        env:
+          ATINLABEL_DATA_DIR: /tmp/atinlabel-e2e
         run: |
-            docker logs cvat_server > ${{ github.workspace }}/tests/cvat.log
+            docker compose logs cvat_server > ${{ github.workspace }}/tests/cvat.log
 
       - name: Uploading cypress screenshots as an artifact
         if: failure()

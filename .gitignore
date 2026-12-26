@@ -37,11 +37,6 @@ yarn-error.log*
 /tests/.nyc_output
 .idea/
 
-#Ignore helm-related files
-/helm-chart/Chart.lock
-/helm-chart/values.*.yaml
-/helm-chart/charts/*
-
 #Ignore website temp files
 /site/public/
 /site/resources/
@@ -88,6 +83,7 @@ dist/
 *.log
 *.log.*
 .env
+!.env.example
 /dev/agy/state/
 /model-hub/models/
 /model-hub/logs/

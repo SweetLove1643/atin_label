@@ -16,7 +16,6 @@ If your CVAT is deployed through docker, run
 ```shell
 docker compose \
   -f docker-compose.yml \
-  \  # optionally -f docker-compose.dev.yml \
   -f ./utils/ffmpeg_compatibility/docker-compose.yml \
   run --rm generate_chunks_for_task <task_id>
 ```

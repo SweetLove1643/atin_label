@@ -5,11 +5,6 @@ x-allow-static-cache: &allow-static-cache
 
 services:
   cvat_server: *allow-static-cache
-  cvat_worker_utils: *allow-static-cache
-  cvat_worker_import: *allow-static-cache
-  cvat_worker_export: *allow-static-cache
+  cvat_worker_main: *allow-static-cache
   cvat_worker_annotation: *allow-static-cache
-  cvat_worker_webhooks: *allow-static-cache
-  cvat_worker_quality_reports: *allow-static-cache
   cvat_worker_chunks: *allow-static-cache
-  cvat_worker_consensus: *allow-static-cache
