@@ -14,6 +14,7 @@ import {
     Request, JobValidationLayout, ObjectState,
     AboutData, ShapeType, ObjectType, ApiToken, AudioIntervalState,
     Membership, AnnotationFormats, CloudStorage,
+    HubModelRecord, HubSystemInfo,
 } from 'cvat-core-wrapper';
 
 import type { IntelligentScissors, OpenCVTracker } from 'utils/opencv-wrapper/opencv-wrapper';
@@ -500,6 +501,24 @@ export interface ActiveInference {
     speed?: number | null;
 }
 
+export interface HubModelActionState {
+    loading: boolean;
+    action: 'load' | 'unload' | 'toggle' | 'update' | 'delete' | null;
+    error: string | null;
+}
+
+export interface ModelsHubState {
+    initialized: boolean;
+    fetching: boolean;
+    available: boolean;
+    error: string | null;
+    models: HubModelRecord[];
+    systemInfo: HubSystemInfo | null;
+    systemFetching: boolean;
+    systemError: string | null;
+    modelActions: Record<string, HubModelActionState>;
+}
+
 export interface ModelsState {
     initialized: boolean;
     fetching: boolean;
@@ -522,6 +541,7 @@ export interface ModelsState {
         [index: string]: Preview;
     };
     selected: (number | string)[];
+    hub: ModelsHubState;
 }
 
 export interface ErrorState {

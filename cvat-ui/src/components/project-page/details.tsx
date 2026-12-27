@@ -16,6 +16,7 @@ import UserSelector from 'components/task-page/user-selector';
 import MdGuideControl from 'components/md-guide/md-guide-control';
 import { CombinedState } from 'reducers';
 import { usePlugins } from 'utils/hooks';
+import AutolabelPresetsSection from './autolabel-presets-section';
 
 const core = getCore();
 
@@ -93,6 +94,7 @@ export default function DetailsComponent(props: DetailsComponentProps): JSX.Elem
                     })
                 )}
             />
+            <AutolabelPresetsSection project={project} />
         </div>
     );
 }

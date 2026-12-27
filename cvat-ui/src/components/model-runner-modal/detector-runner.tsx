@@ -4,7 +4,9 @@
 // SPDX-License-Identifier: MIT
 
 import './styles.scss';
-import React, { useEffect, useState } from 'react';
+import React, {
+    useCallback, useEffect, useMemo, useState,
+} from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import Select from 'antd/lib/select';
 import Text from 'antd/lib/typography/Text';
@@ -17,11 +19,21 @@ import { QuestionCircleOutlined } from '@ant-design/icons';
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { clamp } from 'utils/math';
 import {
-    MLModel, ModelKind, DimensionType, Label, LabelType,
+    MLModel,
+    ModelKind,
+    DimensionType,
+    Label,
+    LabelType,
+    SerializedAutolabelPreset,
 } from 'cvat-core-wrapper';
 import { type Canvas } from 'cvat-canvas-wrapper';
 
-import LabelsMapperComponent, { LabelInterface, FullMapping } from './labels-mapper';
+import LabelsMapperComponent, {
+    LabelInterface,
+    FullMapping,
+    ServerMapping,
+} from './labels-mapper';
+import ProjectPresetsBar from './project-presets-bar';
 import RegionOfInterestInputComponent from './region-of-interest-input';
 import ModelSelectorDropdownContent from './model-selector-dropdown-content';
 
@@ -32,18 +44,13 @@ interface Props {
     models: MLModel[];
     labels: Label[];
     dimension: DimensionType;
+    projectId?: number | null;
     frameWidth?: number;
     frameHeight?: number;
     canvasInstance?: Canvas;
     onRegionOfInterestChange?: (regionOfInterest: RegionOfInterest) => void;
     runInference(model: MLModel, body: object): void;
 }
-
-type ServerMapping = Record<string, {
-    name: string;
-    attributes: Record<string, string>;
-    sublabels?: ServerMapping;
-}>;
 
 export interface AnnotateTaskRequestBody {
     type: 'annotate_task';
@@ -75,7 +82,7 @@ function convertMappingToServer(mapping: FullMapping): ServerMapping {
 
 function DetectorRunner(props: Props): JSX.Element {
     const {
-        models, withCleanup, labels, dimension, runInference,
+        models, withCleanup, labels, dimension, projectId, runInference,
         frameWidth, frameHeight, canvasInstance, onRegionOfInterestChange,
     } = props;
 
@@ -86,8 +93,8 @@ function DetectorRunner(props: Props): JSX.Element {
     const [mapping, setMapping] = useState<FullMapping>([]);
     const [convertMasksToPolygons, setConvertMasksToPolygons] = useState<boolean>(false);
     const [detectorThreshold, setDetectorThreshold] = useState<number | null>(null);
-    const [modelLabels, setModelLabels] = useState<LabelInterface[]>([]);
-    const [taskLabels, setTaskLabels] = useState<LabelInterface[]>([]);
+    const [appliedPresetMapping, setAppliedPresetMapping] = useState<ServerMapping | null>(null);
+    const [mappingResetNonce, setMappingResetNonce] = useState<number>(0);
     const [regionOfInterest, setRegionOfInterest] = useState<RegionOfInterest>(null);
 
     const model = models.find((_model): boolean => _model.id === modelID);
@@ -99,38 +106,34 @@ function DetectorRunner(props: Props): JSX.Element {
 
     const buttonEnabled = model && (isReId || (isDetector && mapping.length));
 
-    useEffect(() => {
-        const converted = labels.map((label) => ({
-            name: label.name,
-            type: label.type,
-            color: label.color,
-            attributes: label.attributes.map((attr) => ({
+    const taskLabels = useMemo<LabelInterface[]>(() => labels.map((label) => ({
+        name: label.name,
+        type: label.type,
+        color: label.color,
+        attributes: label.attributes.map((attr) => ({
+            name: attr.name,
+            input_type: attr.inputType,
+            values: [...attr.values],
+        })),
+        sublabels: (label.structure?.sublabels || []).map((sublabel) => ({
+            name: sublabel.name,
+            type: sublabel.type,
+            color: sublabel.color,
+            attributes: sublabel.attributes.map((attr) => ({
                 name: attr.name,
                 input_type: attr.inputType,
                 values: [...attr.values],
             })),
-            sublabels: (label.structure?.sublabels || []).map((sublabel) => ({
-                name: sublabel.name,
-                type: sublabel.type,
-                color: sublabel.color,
-                attributes: sublabel.attributes.map((attr) => ({
-                    name: attr.name,
-                    input_type: attr.inputType,
-                    values: [...attr.values],
-                })),
-            })),
-        }));
+        })),
+    })), [labels]);
 
-        setTaskLabels(converted);
-        if (model) {
-            setModelLabels(model.labels);
-            if (!model.labels.length && model.kind !== ModelKind.REID) {
-                notification.warning({ message: 'This model does not have specified labels' });
-            }
-        } else {
-            setModelLabels([]);
+    const modelLabels = useMemo<LabelInterface[]>(() => (model ? model.labels : []), [model]);
+
+    useEffect(() => {
+        if (model && !model.labels.length && model.kind !== ModelKind.REID) {
+            notification.warning({ message: 'This model does not have specified labels' });
         }
-    }, [labels, model]);
+    }, [model]);
 
     useEffect(() => {
         if (!showROI) {
@@ -144,8 +147,33 @@ function DetectorRunner(props: Props): JSX.Element {
         }
     }, [regionOfInterest]);
 
+    const serverMapping = useMemo(() => convertMappingToServer(mapping), [mapping]);
+
+    const handleApplyPreset = useCallback((preset: SerializedAutolabelPreset) => {
+        setModelID(preset.function_id);
+        setDetectorThreshold(preset.threshold);
+        setConvertMasksToPolygons(Boolean(preset.conv_mask_to_poly));
+        if (withCleanup) {
+            setCleanup(Boolean(preset.cleanup));
+        }
+        setAppliedPresetMapping(preset.mapping || null);
+        setMappingResetNonce((prev) => prev + 1);
+    }, [withCleanup]);
+
     return (
         <div className='cvat-run-model-content'>
+            {typeof projectId === 'number' && projectId > 0 && (
+                <ProjectPresetsBar
+                    projectId={projectId}
+                    models={models}
+                    currentModelId={modelID}
+                    currentThreshold={detectorThreshold}
+                    currentMapping={serverMapping}
+                    currentConvMaskToPoly={convertMasksToPolygons}
+                    currentCleanup={cleanup}
+                    onApplyPreset={handleApplyPreset}
+                />
+            )}
             <Row justify='start'>
                 <Col>
                     <Text className='cvat-text-color'>Model</Text>
@@ -157,9 +185,12 @@ function DetectorRunner(props: Props): JSX.Element {
                         dropdownRender={(menu) => <ModelSelectorDropdownContent>{menu}</ModelSelectorDropdownContent>}
                         placeholder={dimension === DimensionType.DIMENSION_2D ? 'Select a model' : 'No models available'}
                         disabled={dimension !== DimensionType.DIMENSION_2D}
+                        value={modelID ?? undefined}
                         style={{ width: '100%' }}
                         onChange={(_modelID: string): void => {
                             setModelID(_modelID);
+                            setAppliedPresetMapping(null);
+                            setMappingResetNonce((prev) => prev + 1);
                         }}
                     >
                         {models.map(
@@ -181,10 +212,11 @@ function DetectorRunner(props: Props): JSX.Element {
                         </CVATTooltip>
                     </div>
                     <LabelsMapperComponent
-                        key={modelID} // rerender when model switched
+                        key={`${modelID || 'none'}:${mappingResetNonce}`}
                         onUpdateMapping={(_mapping: FullMapping) => setMapping(_mapping)}
                         modelLabels={modelLabels}
                         taskLabels={taskLabels}
+                        initialMapping={appliedPresetMapping}
                     />
                 </div>
             )}
@@ -290,7 +322,6 @@ function DetectorRunner(props: Props): JSX.Element {
                         type='primary'
                         onClick={() => {
                             if (!model) return;
-                            const serverMapping = convertMappingToServer(mapping);
                             if (model.kind === ModelKind.DETECTOR) {
                                 const body: AnnotateTaskRequestBody = {
                                     type: 'annotate_task',

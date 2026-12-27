@@ -1452,6 +1452,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                 models={detectors}
                 labels={labels}
                 dimension={jobInstance.dimension}
+                projectId={jobInstance.projectId}
                 frameWidth={frameData.width}
                 frameHeight={frameData.height}
                 canvasInstance={this.props.canvasInstance}

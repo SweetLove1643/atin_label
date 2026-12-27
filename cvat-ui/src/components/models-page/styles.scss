@@ -35,7 +35,8 @@
 
 .cvat-models-page-top-bar {
     .cvat-models-page-search-bar {
-        width: $grid-unit-size * 32;
+        width: $grid-unit-size * 28;
+        max-width: 100%;
     }
 
     > div {
@@ -51,6 +52,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: $grid-unit-size;
     width: 100%;
 
     > div {
@@ -245,4 +248,339 @@
     overflow: hidden;
     line-height: 20px;
     white-space: normal;
+}
+
+.cvat-models-page-top-bar-stack {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 1.5;
+    width: 100%;
+}
+
+.cvat-models-hub-status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $grid-unit-size;
+    padding: $grid-unit-size $grid-unit-size * 1.5;
+    border: 1px solid $border-color-1;
+    border-radius: $border-radius-base;
+    background: $background-color-1;
+}
+
+.cvat-models-hub-vram-metric {
+    display: flex;
+    align-items: center;
+    gap: $grid-unit-size;
+}
+
+.cvat-models-hub-metric-label {
+    white-space: nowrap;
+}
+
+.cvat-models-hub-vram-progress {
+    width: 96px;
+    margin-bottom: 0;
+}
+
+.cvat-models-page-filter-select {
+    min-width: 140px;
+}
+
+.cvat-hub-model-card {
+    height: 100%;
+    border: 1px solid $border-color-1;
+    border-radius: $border-radius-base;
+    background: $background-color-1;
+    transition: box-shadow $box-shadow-transition;
+
+    &:hover {
+        box-shadow: $box-shadow-base;
+    }
+
+    &.cvat-hub-model-card-disabled {
+        opacity: 0.65;
+    }
+}
+
+.cvat-hub-model-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: $grid-unit-size;
+}
+
+.cvat-hub-model-card-titles {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.cvat-hub-model-card-title {
+    font-size: 15px;
+    line-height: 1.35;
+}
+
+.cvat-hub-model-card-name {
+    font-size: 12px;
+}
+
+.cvat-hub-model-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $grid-unit-size * 0.5;
+    margin-top: $grid-unit-size * 1.25;
+
+    .ant-tag {
+        margin-inline-end: 0;
+    }
+}
+
+.cvat-hub-model-card-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: $grid-unit-size;
+    margin-top: $grid-unit-size * 1.5;
+    padding: $grid-unit-size;
+    border-radius: var(--cvat-border-radius-sm);
+    background: var(--cvat-color-fill-alter);
+}
+
+.cvat-hub-model-card-metric {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    > span:first-child {
+        font-size: 11px;
+    }
+}
+
+.cvat-hub-model-card-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $grid-unit-size * 0.5;
+    margin-top: $grid-unit-size * 1.25;
+
+    .ant-tag {
+        margin-inline-end: 0;
+    }
+}
+
+.cvat-models-extra-section {
+    margin-top: $grid-unit-size * 3;
+    padding-top: $grid-unit-size * 2;
+    border-top: 1px solid $border-color-1;
+}
+
+.cvat-models-extra-title {
+    display: block;
+    margin-bottom: $grid-unit-size;
+}
+
+.cvat-hub-wizard-steps {
+    margin-bottom: $grid-unit-size * 2.5;
+}
+
+.cvat-hub-wizard-section {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 2;
+}
+
+.cvat-hub-upload-progress-box {
+    padding: $grid-unit-size * 1.5;
+    border: 1px solid $border-color-1;
+    border-radius: $border-radius-base;
+    background: var(--cvat-color-fill-alter);
+}
+
+.cvat-hub-upload-progress-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $grid-unit-size;
+    margin-bottom: $grid-unit-size * 0.5;
+}
+
+.cvat-hub-centered-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: $grid-unit-size;
+    padding: $grid-unit-size * 4 0;
+}
+
+.cvat-hub-inspect-summary {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 1.5;
+}
+
+.cvat-hub-labels-tag-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $grid-unit-size * 0.5;
+    max-height: 150px;
+    overflow-y: auto;
+    padding: $grid-unit-size;
+    border: 1px solid $border-color-1;
+    border-radius: $border-radius-base;
+
+    .ant-tag {
+        margin-inline-end: 0;
+    }
+}
+
+.cvat-hub-wizard-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $grid-unit-size;
+    padding-top: $grid-unit-size;
+    border-top: 1px solid $border-color-1;
+}
+
+.cvat-hub-form-grid {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 1.5;
+}
+
+.cvat-hub-form-field {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 0.5;
+}
+
+.cvat-hub-form-switch-row {
+    display: flex;
+    align-items: center;
+    gap: $grid-unit-size;
+    padding-top: $grid-unit-size * 2;
+}
+
+.cvat-hub-name-preview {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $grid-unit-size;
+}
+
+.cvat-hub-label-diff-summary {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 0.5;
+
+    .ant-tag {
+        margin-inline-end: $grid-unit-size * 0.5;
+    }
+}
+
+.cvat-hub-versions-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $grid-unit-size;
+}
+
+.cvat-hub-test-container {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 1.5;
+}
+
+.cvat-hub-test-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: $grid-unit-size;
+}
+
+.cvat-hub-test-task-picker {
+    padding: $grid-unit-size * 1.5;
+    border: 1px solid $border-color-1;
+    border-radius: $border-radius-base;
+    background: var(--cvat-color-fill-alter);
+}
+
+.cvat-hub-test-threshold-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $grid-unit-size * 1.5;
+    padding: $grid-unit-size $grid-unit-size * 1.5;
+    border: 1px solid $border-color-1;
+    border-radius: $border-radius-base;
+    background: $background-color-1;
+}
+
+.cvat-hub-test-threshold-slider {
+    flex: 1;
+    min-width: 180px;
+}
+
+.cvat-hub-test-preview-pane {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 360px;
+    max-height: 500px;
+    padding: $grid-unit-size;
+    border: 1px solid $border-color-1;
+    border-radius: $border-radius-base;
+    background: var(--cvat-color-fill-tertiary);
+    overflow: auto;
+}
+
+.cvat-hub-test-canvas-wrapper {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+}
+
+.cvat-hub-test-image {
+    display: block;
+    max-width: 100%;
+    max-height: 470px;
+    width: auto;
+    height: auto;
+}
+
+.cvat-hub-test-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.cvat-hub-test-loading-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--cvat-color-bg-mask);
+}
+
+.cvat-hub-test-results-pane {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size;
+}
+
+.cvat-hub-test-metrics,
+.cvat-hub-test-class-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $grid-unit-size * 0.5;
+
+    .ant-tag {
+        margin-inline-end: 0;
+    }
 }

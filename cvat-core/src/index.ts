@@ -64,6 +64,31 @@ export default interface CVATCore {
         cancel: typeof lambdaManager.cancel;
         listen: typeof lambdaManager.listen;
         requests: typeof lambdaManager.requests;
+        hub: {
+            systemInfo: typeof lambdaManager.hubSystemInfo;
+            listModels: typeof lambdaManager.hubListModels;
+            getModel: typeof lambdaManager.hubGetModel;
+            uploadWeights: typeof lambdaManager.hubUploadWeights;
+            deleteUpload: typeof lambdaManager.hubDeleteUpload;
+            inspectUpload: typeof lambdaManager.hubInspectUpload;
+            registerModel: typeof lambdaManager.hubRegisterModel;
+            updateModel: typeof lambdaManager.hubUpdateModel;
+            deleteModel: typeof lambdaManager.hubDeleteModel;
+            loadModel: typeof lambdaManager.hubLoadModel;
+            unloadModel: typeof lambdaManager.hubUnloadModel;
+            reloadModels: typeof lambdaManager.hubReloadModels;
+            listVersions: typeof lambdaManager.hubListVersions;
+            replaceWeights: typeof lambdaManager.hubReplaceWeights;
+            rollbackModel: typeof lambdaManager.hubRollbackModel;
+            predictFile: typeof lambdaManager.hubPredictFile;
+            fetchTaskFrame: typeof lambdaManager.hubFetchTaskFrame;
+        };
+        presets: {
+            list: typeof lambdaManager.listPresets;
+            create: typeof lambdaManager.createPreset;
+            update: typeof lambdaManager.updatePreset;
+            delete: typeof lambdaManager.deletePreset;
+        };
     };
     server: {
         about: () => Promise<AboutData>;
@@ -246,3 +271,39 @@ export default interface CVATCore {
 
 export type { ResourceStatistics, ResourceStatisticsOptions, ResourceStatisticsSummary } from './statistics';
 export type { LambdaRequestProgress, LambdaStatusCallback } from './lambda-manager';
+export type {
+    AutolabelPresetMappingEntry,
+    HubDeleteModelResponse,
+    HubDetection,
+    HubDetectionBBox,
+    HubGpuDeviceInfo,
+    HubInspectResponse,
+    HubLabelChangeConfirmationDetail,
+    HubLabelDiff,
+    HubLoadedModelStatus,
+    HubLoadModelResponse,
+    HubModelDefaults,
+    HubModelMutationResponse,
+    HubModelMutationResult,
+    HubModelRecord,
+    HubModelsListResponse,
+    HubModelVersion,
+    HubPredictionResult,
+    HubSystemInfo,
+    HubUnloadModelResponse,
+    HubUploadResponse,
+    HubVersionsResponse,
+    SerializedAutolabelPreset,
+} from './server-response-types';
+export type {
+    AutolabelPresetCreatePayload,
+    AutolabelPresetsFilter,
+    AutolabelPresetUpdatePayload,
+    HubInspectPayload,
+    HubPredictFileParams,
+    HubRegisterModelPayload,
+    HubReplaceWeightsPayload,
+    HubRollbackModelPayload,
+    HubUpdateModelPayload,
+    HubUploadOptions,
+} from './server-request-types';

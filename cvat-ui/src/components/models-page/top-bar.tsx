@@ -2,50 +2,66 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React, { useState } from 'react';
+import React from 'react';
 import { Row, Col } from 'antd/lib/grid';
+import Button from 'antd/lib/button';
 import Input from 'antd/lib/input';
-import {
-    SortingComponent,
-    ResourceFilterHOC,
-    defaultVisibility,
-    ResourceSelectionInfo,
-} from 'components/resource-sorting-filtering';
-import { CombinedState, ModelsQuery } from 'reducers';
+import Select from 'antd/lib/select';
+import Space from 'antd/lib/space';
+import { PlusOutlined } from '@ant-design/icons';
+
+import { HubSystemInfo } from 'cvat-core-wrapper';
+import { CombinedState } from 'reducers';
 import { usePlugins } from 'utils/hooks';
 import dimensions from 'utils/dimensions';
-import {
-    localStorageRecentKeyword, localStorageRecentCapacity, config,
-} from './models-filter-configuration';
-
-const FilteringComponent = ResourceFilterHOC(
-    config, localStorageRecentKeyword, localStorageRecentCapacity,
-);
+import HubStatusBar from './hub-status-bar';
+import { HubModelSortField, HubModelStatusFilter } from './hub-utils';
 
 interface VisibleTopBarProps {
-    onApplyFilter(filter: string | null): void;
-    onApplySorting(sorting: string | null): void;
-    onApplySearch(search: string | null): void;
-    query: ModelsQuery;
-    disabled?: boolean;
-    selectedCount: number;
-    onSelectAll: () => void;
+    search: string;
+    statusFilter: HubModelStatusFilter;
+    taskFilter: string;
+    availableTasks: string[];
+    sort: HubModelSortField;
+    isAdmin: boolean;
+    systemInfo: HubSystemInfo | null;
+    systemFetching: boolean;
+    systemError: string | null;
+    hubAvailable: boolean;
+    hubFetching: boolean;
+    onSearchChange: (search: string) => void;
+    onStatusFilterChange: (status: HubModelStatusFilter) => void;
+    onTaskFilterChange: (task: string) => void;
+    onSortChange: (sort: HubModelSortField) => void;
+    onRefresh: () => void;
+    onAddModel: () => void;
 }
 
 export default function TopBarComponent(props: Readonly<VisibleTopBarProps>): JSX.Element {
     const {
-        query, onApplyFilter, onApplySorting, onApplySearch, disabled, selectedCount, onSelectAll,
+        search,
+        statusFilter,
+        taskFilter,
+        availableTasks,
+        sort,
+        isAdmin,
+        systemInfo,
+        systemFetching,
+        systemError,
+        hubAvailable,
+        hubFetching,
+        onSearchChange,
+        onStatusFilterChange,
+        onTaskFilterChange,
+        onSortChange,
+        onRefresh,
+        onAddModel,
     } = props;
-    const [visibility, setVisibility] = useState(defaultVisibility);
-    const plugins = usePlugins((state: CombinedState) => state.plugins.components.modelsPage.topBar.items, props);
-    const controls = [];
-    if (plugins.length) {
-        controls.push(
-            ...plugins.map(({ component: Component }, index) => (
-                <Component key={index} targetProps={props} />
-            )),
-        );
-    }
+
+    const plugins = usePlugins(
+        (state: CombinedState) => state.plugins.components.modelsPage.topBar.items,
+        props,
+    );
 
     return (
         <Row
@@ -54,57 +70,79 @@ export default function TopBarComponent(props: Readonly<VisibleTopBarProps>): JS
             align='middle'
         >
             <Col {...dimensions}>
-                <div className='cvat-models-page-filters-wrapper'>
-                    <div>
-                        <Input.Search
-                            disabled={disabled}
-                            enterButton
-                            onSearch={(phrase: string) => {
-                                onApplySearch(phrase);
-                            }}
-                            defaultValue={query.search || ''}
-                            className='cvat-models-page-search-bar'
-                            placeholder='Search ...'
-                        />
-                        <ResourceSelectionInfo selectedCount={selectedCount} onSelectAll={onSelectAll} />
-                    </div>
-                    <div>
-                        <SortingComponent
-                            disabled={disabled}
-                            visible={visibility.sorting}
-                            onVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, sorting: visible })
+                <div className='cvat-models-page-top-bar-stack'>
+                    <HubStatusBar
+                        systemInfo={systemInfo}
+                        systemFetching={systemFetching}
+                        systemError={systemError}
+                        hubAvailable={hubAvailable}
+                        hubFetching={hubFetching}
+                        onRefresh={onRefresh}
+                    />
+
+                    <div className='cvat-models-page-filters-wrapper'>
+                        <Space size='small' wrap>
+                            <Input.Search
+                                allowClear
+                                enterButton
+                                value={search}
+                                onChange={(e) => onSearchChange(e.target.value)}
+                                onSearch={(phrase) => onSearchChange(phrase)}
+                                className='cvat-models-page-search-bar'
+                                placeholder='Search models or labels...'
+                            />
+                            <Select<HubModelStatusFilter>
+                                value={statusFilter}
+                                onChange={onStatusFilterChange}
+                                className='cvat-models-page-filter-select'
+                                options={[
+                                    { value: 'all', label: 'All statuses' },
+                                    { value: 'loaded', label: 'Loaded' },
+                                    { value: 'ready', label: 'Ready' },
+                                    { value: 'disabled', label: 'Disabled' },
+                                ]}
+                            />
+                            <Select<string>
+                                value={taskFilter}
+                                onChange={onTaskFilterChange}
+                                className='cvat-models-page-filter-select'
+                                options={[
+                                    { value: 'all', label: 'All tasks' },
+                                    ...availableTasks.map((task) => ({ value: task, label: task })),
+                                ]}
+                            />
+                            <Select<HubModelSortField>
+                                value={sort}
+                                onChange={onSortChange}
+                                className='cvat-models-page-filter-select'
+                                options={[
+                                    { value: 'name', label: 'Sort: Name (A-Z)' },
+                                    { value: '-name', label: 'Sort: Name (Z-A)' },
+                                    { value: 'status', label: 'Sort: Status' },
+                                    { value: 'task', label: 'Sort: Task' },
+                                    { value: '-created_at', label: 'Sort: Newest' },
+                                    { value: 'created_at', label: 'Sort: Oldest' },
+                                ]}
+                            />
+                        </Space>
+
+                        <Space size='small'>
+                            {plugins.map(({ component: Component }, index) => (
+                                <Component key={index} targetProps={props} />
+                            ))}
+                            {isAdmin && (
+                                <Button
+                                    type='primary'
+                                    icon={<PlusOutlined />}
+                                    disabled={!hubAvailable}
+                                    onClick={onAddModel}
+                                >
+                                    Add model
+                                </Button>
                             )}
-                            defaultFields={query.sort?.split(',') || []}
-                            sortingFields={[
-                                'Name', 'Provider', 'Kind', 'Owner', 'ID', 'Created date',
-                            ]}
-                            onApplySorting={onApplySorting}
-                        />
-                        <FilteringComponent
-                            disabled={disabled}
-                            value={query.filter}
-                            predefinedVisible={visibility.predefined}
-                            builderVisible={visibility.builder}
-                            recentVisible={visibility.recent}
-                            onPredefinedVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, predefined: visible })
-                            )}
-                            onBuilderVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, builder: visible })
-                            )}
-                            onRecentVisibleChange={(visible: boolean) => (
-                                setVisibility({
-                                    ...defaultVisibility,
-                                    builder: visibility.builder,
-                                    recent: visible,
-                                })
-                            )}
-                            onApplyFilter={onApplyFilter}
-                        />
+                        </Space>
                     </div>
                 </div>
-                {controls}
             </Col>
         </Row>
     );
