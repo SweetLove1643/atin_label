@@ -187,5 +187,21 @@ export default function implementProject(Project: typeof ProjectClass): typeof P
         },
     });
 
+    Object.defineProperty(Project.prototype.statistics, 'implementation', {
+        value: async function statisticsImplementation(
+            this: ProjectClass,
+            options: Parameters<typeof ProjectClass.prototype.statistics>[0] = {},
+        ): ReturnType<typeof ProjectClass.prototype.statistics> {
+            const params: { include_ground_truth?: boolean; include_replicas?: boolean } = {};
+            if (typeof options?.includeGroundTruth === 'boolean') {
+                params.include_ground_truth = options.includeGroundTruth;
+            }
+            if (typeof options?.includeReplicas === 'boolean') {
+                params.include_replicas = options.includeReplicas;
+            }
+            return serverProxy.projects.statistics(this.id, params);
+        },
+    });
+
     return Project;
 }

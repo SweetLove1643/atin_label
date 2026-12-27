@@ -289,3 +289,5 @@ export default interface CVATCore {
     };
 // eslint-disable-next-line semi
 }
+
+export type { ResourceStatistics, ResourceStatisticsOptions, ResourceStatisticsSummary } from './statistics';

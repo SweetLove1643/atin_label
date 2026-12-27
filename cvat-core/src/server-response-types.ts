@@ -63,6 +63,107 @@ interface SerializedStorage {
     cloud_storage_id: number | null;
 }
 
+export interface SerializedResourceStatisticsSummary {
+    total_frames: number;
+    annotated_frames: number;
+    jobs_completed: number;
+    jobs_total: number;
+}
+
+export interface SerializedStatisticsResolution {
+    width: number;
+    height: number;
+    count: number;
+}
+
+export interface SerializedStatisticsData {
+    total_frames: number;
+    annotated_frames: number;
+    empty_frames: number;
+    deleted_frames: number;
+    resolutions: SerializedStatisticsResolution[];
+}
+
+export interface SerializedStatisticsLabelCount {
+    label_id: number;
+    label_name: string;
+    color: string;
+    shapes: number;
+    tags: number;
+    tracks: number;
+    keyframes: number;
+    total: number;
+}
+
+export interface SerializedStatisticsObjects {
+    total: number;
+    shapes: number;
+    tags: number;
+    tracks: number;
+    keyframes: number;
+    average_per_frame: number;
+    average_per_annotated_frame: number;
+    by_label: SerializedStatisticsLabelCount[];
+    by_type: Record<string, number>;
+}
+
+export interface SerializedStatisticsScoreBucket {
+    range_start: number;
+    range_end: number;
+    count: number;
+}
+
+export interface SerializedStatisticsAIQuality {
+    auto_count: number;
+    semi_auto_count: number;
+    edited_rate: number | null;
+    average_score: number | null;
+    score_distribution: SerializedStatisticsScoreBucket[];
+}
+
+export interface SerializedStatisticsAssigneeProgress {
+    user_id: number | null;
+    username: string | null;
+    jobs_total: number;
+    jobs_completed: number;
+    by_state: Record<string, number>;
+}
+
+export interface SerializedStatisticsProgress {
+    jobs_total: number;
+    jobs_completed: number;
+    by_stage: Record<string, number>;
+    by_state: Record<string, number>;
+    by_assignee: SerializedStatisticsAssigneeProgress[];
+    open_issues: number;
+    resolved_issues: number;
+}
+
+export interface SerializedStatisticsSizeThresholds {
+    small_max: number;
+    medium_max: number;
+}
+
+export interface SerializedStatisticsSizes {
+    small: number;
+    medium: number;
+    large: number;
+    thresholds: SerializedStatisticsSizeThresholds;
+}
+
+export interface SerializedResourceStatistics {
+    scope: 'project' | 'task' | 'job';
+    object_id: number;
+    computed_at: string;
+    included_job_types: JobType[];
+    data: SerializedStatisticsData;
+    objects: SerializedStatisticsObjects;
+    sources: Record<string, number>;
+    ai_quality: SerializedStatisticsAIQuality;
+    progress: SerializedStatisticsProgress;
+    sizes: SerializedStatisticsSizes;
+}
+
 export interface SerializedProject {
     assignee: SerializedUser | null;
     id: number;
@@ -80,6 +181,7 @@ export interface SerializedProject {
     tasks: { count: number; url: string; };
     task_subsets: string[];
     status: ProjectStatus;
+    summary?: SerializedResourceStatisticsSummary;
 }
 
 export interface SerializedTask {
@@ -119,6 +221,7 @@ export interface SerializedTask {
     subset: string;
     updated_date: string;
     url: string;
+    summary?: SerializedResourceStatisticsSummary;
 }
 
 export interface SerializedJob {

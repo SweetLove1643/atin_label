@@ -723,6 +723,14 @@ export function implementJob(Job: typeof JobClass): typeof JobClass {
         },
     });
 
+    Object.defineProperty(Job.prototype.statistics, 'implementation', {
+        value: async function statisticsImplementation(
+            this: JobClass,
+        ): ReturnType<typeof JobClass.prototype.statistics> {
+            return serverProxy.jobs.statistics(this.id);
+        },
+    });
+
     return Job;
 }
 
@@ -958,6 +966,22 @@ export function implementTask(Task: typeof TaskClass): typeof TaskClass {
             this: TaskClass,
         ): ReturnType<typeof TaskClass.prototype.mergeConsensusJobs> {
             return serverProxy.tasks.mergeConsensusJobs(this.id, 'task');
+        },
+    });
+
+    Object.defineProperty(Task.prototype.statistics, 'implementation', {
+        value: async function statisticsImplementation(
+            this: TaskClass,
+            options: Parameters<typeof TaskClass.prototype.statistics>[0] = {},
+        ): ReturnType<typeof TaskClass.prototype.statistics> {
+            const params: { include_ground_truth?: boolean; include_replicas?: boolean } = {};
+            if (typeof options?.includeGroundTruth === 'boolean') {
+                params.include_ground_truth = options.includeGroundTruth;
+            }
+            if (typeof options?.includeReplicas === 'boolean') {
+                params.include_replicas = options.includeReplicas;
+            }
+            return serverProxy.tasks.statistics(this.id, params);
         },
     });
 

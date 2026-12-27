@@ -149,6 +149,12 @@ from cvat.apps.engine.serializers import (
     TaskWriteSerializer,
     UserSerializer,
 )
+from cvat.apps.engine.statistics import (
+    ResourceStatisticsSerializer,
+    job_statistics_view,
+    project_statistics_view,
+    task_statistics_view,
+)
 from cvat.apps.engine.task import ensure_task_is_initialized
 from cvat.apps.engine.tus import TusFile
 from cvat.apps.engine.types import ExtendedRequest
@@ -637,6 +643,35 @@ class ProjectViewSet(
         )
 
         return data_getter()
+
+    @extend_schema(
+        summary="Get project statistics",
+        parameters=[
+            OpenApiParameter(
+                "include_ground_truth",
+                description="Include Ground Truth jobs in project statistics",
+                location=OpenApiParameter.QUERY,
+                type=OpenApiTypes.BOOL,
+                required=False,
+                default=False,
+            ),
+            OpenApiParameter(
+                "include_replicas",
+                description="Include consensus replica jobs in project statistics",
+                location=OpenApiParameter.QUERY,
+                type=OpenApiTypes.BOOL,
+                required=False,
+                default=False,
+            ),
+        ],
+        responses={
+            "200": OpenApiResponse(ResourceStatisticsSerializer),
+        },
+    )
+    @action(detail=True, methods=["GET"], url_path="statistics")
+    def statistics(self, request: ExtendedRequest, pk: int):
+        db_project = self.get_object()
+        return project_statistics_view(request, db_project)
 
     @staticmethod
     def _get_rq_response(queue, job_id):
@@ -2070,6 +2105,35 @@ class TaskViewSet(
         return data_getter()
 
     @extend_schema(
+        summary="Get task statistics",
+        parameters=[
+            OpenApiParameter(
+                "include_ground_truth",
+                description="Include Ground Truth jobs in task statistics",
+                location=OpenApiParameter.QUERY,
+                type=OpenApiTypes.BOOL,
+                required=False,
+                default=False,
+            ),
+            OpenApiParameter(
+                "include_replicas",
+                description="Include consensus replica jobs in task statistics",
+                location=OpenApiParameter.QUERY,
+                type=OpenApiTypes.BOOL,
+                required=False,
+                default=False,
+            ),
+        ],
+        responses={
+            "200": OpenApiResponse(ResourceStatisticsSerializer),
+        },
+    )
+    @action(detail=True, methods=["GET"], url_path="statistics")
+    def statistics(self, request: ExtendedRequest, pk: int):
+        db_task = self.get_object()
+        return task_statistics_view(request, db_task)
+
+    @extend_schema(
         methods=["GET"],
         summary="Allows getting current validation configuration",
         responses={
@@ -2877,6 +2941,17 @@ class JobViewSet(
             allow_empty_preview=_wants_empty_preview(request),
         )
         return data_getter()
+
+    @extend_schema(
+        summary="Get job statistics",
+        responses={
+            "200": OpenApiResponse(ResourceStatisticsSerializer),
+        },
+    )
+    @action(detail=True, methods=["GET"], url_path="statistics")
+    def statistics(self, request: ExtendedRequest, pk: int):
+        db_job = self.get_object()
+        return job_statistics_view(request, db_job)
 
     @extend_schema(
         methods=["GET"],
