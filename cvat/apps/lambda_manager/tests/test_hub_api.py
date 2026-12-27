@@ -12,11 +12,14 @@ from typing import Any
 from unittest import mock
 
 import requests
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpRequest
+from django.middleware.csrf import _get_new_csrf_string
 from django.test import override_settings
 from rest_framework import status
+from rest_framework.test import APIClient
 
 from cvat.apps.iam.models import User
 from cvat.apps.lambda_manager.gateways import (
@@ -429,6 +432,45 @@ class HubProxyApiTests(_LambdaTestCaseBase):
             )
             self.assertEqual(r_empty.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(len(session.calls), 0)
+
+    def test_uploads_work_with_browser_session_and_csrf(self):
+        # ForceLogin in other tests skips the CSRF check, which reads the body in a browser session.
+        session = _RecordingHubSession(self._default_responder)
+        client = APIClient(enforce_csrf_checks=True)
+        client.force_login(self.admin, backend="django.contrib.auth.backends.ModelBackend")
+        token = _get_new_csrf_string()
+        client.cookies[settings.CSRF_COOKIE_NAME] = token
+        payload = b"PT_WEIGHT_CHUNK_" * 100
+        upload_url = f"{HUB_ROOT_PATH}/uploads"
+
+        with (
+            override_settings(AI_ENGINE_URL=self.HUB_URL, AI_ENGINE_API_KEY=self.HUB_KEY),
+            mock.patch(
+                "cvat.apps.lambda_manager.gateways._get_thread_session",
+                return_value=session,
+            ),
+        ):
+            raw = {"data": payload, "content_type": "application/octet-stream"}
+            response = client.post(upload_url + "?filename=best.pt", **raw)
+            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(session.calls, [])
+
+            response = client.post(
+                upload_url + "?filename=best.pt", **raw, headers={"X-CSRFToken": token}
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+            self.assertEqual(session.calls[-1]["data"], payload)
+
+            for url in (upload_url, f"{HUB_ROOT_PATH}/models/some_model/predict-file"):
+                with self.subTest(url=url):
+                    response = client.post(
+                        url,
+                        data={"file": SimpleUploadedFile("best.pt", payload)},
+                        format="multipart",
+                        headers={"X-CSRFToken": token},
+                    )
+                    self.assertLess(response.status_code, 300, response.data)
+                    self.assertIn(payload, session.calls[-1]["data"])
 
     def test_path_parameters_and_body_ids_reject_traversal_with_zero_upstream_calls(self):
         session = _RecordingHubSession(self._default_responder)

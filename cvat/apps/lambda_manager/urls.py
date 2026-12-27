@@ -27,7 +27,7 @@ hub_urlpatterns = [
     ),
     path(
         "hub/uploads",
-        views.LambdaHubViewSet.as_view({"post": "upload"}),
+        views.LambdaHubViewSet.as_view({"post": "upload"}, parser_classes=[views.UnreadBodyParser]),
         name="lambda_hub_uploads",
     ),
     path(
@@ -93,7 +93,9 @@ hub_urlpatterns = [
     ),
     path(
         "hub/models/<str:model_name>/predict-file",
-        views.LambdaHubViewSet.as_view({"post": "predict_file"}),
+        views.LambdaHubViewSet.as_view(
+            {"post": "predict_file"}, parser_classes=[views.UnreadBodyParser]
+        ),
         name="lambda_hub_model_predict_file",
     ),
 ]

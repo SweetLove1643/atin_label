@@ -23,7 +23,7 @@ AGY = shutil.which("agy") or str(Path(os.environ["LOCALAPPDATA"]) / "agy" / "bin
 # Quota group prefix -> model. None keeps the user's default: Orchestrator (Neon + Hydrogen).
 MODELS = [("gemini", None), ("3p", "claude-opus-5-5-high")]
 MIN_FRACTION = 0.02
-MAX_WAIT = 6 * 3600
+MAX_WAIT = 12 * 3600
 
 RULES = (
     "Work only inside this repository. Do not commit. Do not touch files outside the task scope. "
