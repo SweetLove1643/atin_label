@@ -8422,6 +8422,8 @@ class TaskChangeCloudStorageTestCase(_CloudStorageTestBase):
             )
 
 
+# Only tasks without static chunks can be moved to a backing cloud storage.
+@override_settings(MEDIA_CACHE_ALLOW_STATIC_CACHE=False)
 class TaskBackingCloudStorageTestCase(_CloudStorageTestBase, ExportApiTestBase):
     _IMAGE_PATHS = ["test_1.jpg", "test_2.jpg", "related_images/test_1_jpg/context_1.jpg"]
     _VIDEO_PATH = "test.mp4"
