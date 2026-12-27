@@ -40,22 +40,39 @@ x-backend-volumes: &backend-volumes
   - ${ATINLABEL_DATA_DIR:?}/keys:/home/django/keys
   - ${ATINLABEL_DATA_DIR:?}/logs:/home/django/logs
 
+x-default-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   cvat_db:
     image: postgres:15-alpine
     restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.0
     environment:
       POSTGRES_USER: ${ATINLABEL_POSTGRES_USER:-atinlabel}
       POSTGRES_DB: ${ATINLABEL_POSTGRES_DB:-cvat}
       POSTGRES_PASSWORD: ${ATINLABEL_POSTGRES_PASSWORD:-}
     volumes:
       - ${ATINLABEL_DATA_DIR:?}/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"${ATINLABEL_POSTGRES_USER:-atinlabel}\" -d \"${ATINLABEL_POSTGRES_DB:-cvat}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
     networks:
       - atinlabel
 
   cvat_redis_inmem:
     image: redis:7.2.11-alpine
     restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.5
     command: [
       "redis-server",
       "--save", "60", "100",
@@ -63,6 +80,12 @@ services:
     ]
     volumes:
       - ${ATINLABEL_DATA_DIR:?}/redis_inmem:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
     networks:
       - atinlabel
 
@@ -70,8 +93,11 @@ services:
     image: apache/kvrocks:2.15.0
     restart: unless-stopped
     init: true
+    mem_limit: 1g
+    cpus: 1.0
     volumes:
       - ${ATINLABEL_DATA_DIR:?}/redis_ondisk:/var/lib/kvrocks
+    logging: *default-logging
     networks:
       - atinlabel
     command: [
@@ -81,6 +107,9 @@ services:
   cvat_opa:
     image: openpolicyagent/opa:1.12.2
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *default-logging
     networks:
       atinlabel:
         aliases:
@@ -107,6 +136,8 @@ services:
         no_proxy:
         socks_proxy:
     restart: unless-stopped
+    mem_limit: 2g
+    cpus: 2.0
     depends_on:
       <<: *backend-deps
       cvat_opa:
@@ -126,12 +157,13 @@ services:
       traefik.enable: "true"
       traefik.http.services.atinlabel-server.loadbalancer.server.port: "8080"
       traefik.http.routers.atinlabel-server.rule: >-
-        Host(`${ATINLABEL_HOST:-localhost}`) &&
+        (Host(`${ATINLABEL_HOST:-localhost}`) || Host(`localhost`) || Host(`127.0.0.1`)) &&
         (PathPrefix(`/api/`) || PathPrefix(`/static/`) || PathPrefix(`/admin`)
         || PathPrefix(`/django-rq`))
       traefik.http.routers.atinlabel-server.entrypoints: atinlabel
       traefik.http.routers.atinlabel-server.service: atinlabel-server
     volumes: *backend-volumes
+    logging: *default-logging
     networks:
       atinlabel:
         aliases:
@@ -140,36 +172,45 @@ services:
   cvat_worker_main:
     image: atinlabel/server:${ATINLABEL_VERSION:-dev}
     restart: unless-stopped
+    mem_limit: 2g
+    cpus: 2.0
     depends_on: *backend-deps
     environment:
       <<: *backend-env
       NUMPROCS: ${ATINLABEL_WORKER_MAIN_NUMPROCS:-2}
     command: run worker import export notifications cleaning --with-scheduler
     volumes: *backend-volumes
+    logging: *default-logging
     networks:
       - atinlabel
 
   cvat_worker_annotation:
     image: atinlabel/server:${ATINLABEL_VERSION:-dev}
     restart: unless-stopped
+    mem_limit: 1536m
+    cpus: 1.0
     depends_on: *backend-deps
     environment:
       <<: *backend-env
       NUMPROCS: 1
     command: run worker annotation
     volumes: *backend-volumes
+    logging: *default-logging
     networks:
       - atinlabel
 
   cvat_worker_chunks:
     image: atinlabel/server:${ATINLABEL_VERSION:-dev}
     restart: unless-stopped
+    mem_limit: 2g
+    cpus: 2.0
     depends_on: *backend-deps
     environment:
       <<: *backend-env
       NUMPROCS: ${ATINLABEL_WORKER_CHUNKS_NUMPROCS:-2}
     command: run worker chunks
     volumes: *backend-volumes
+    logging: *default-logging
     networks:
       - atinlabel
 
@@ -184,21 +225,27 @@ services:
         no_proxy:
         socks_proxy:
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
     depends_on:
       - cvat_server
     labels:
       atinlabel.project: "atinlabel"
       traefik.enable: "true"
       traefik.http.services.atinlabel-ui.loadbalancer.server.port: "8000"
-      traefik.http.routers.atinlabel-ui.rule: Host(`${ATINLABEL_HOST:-localhost}`)
+      traefik.http.routers.atinlabel-ui.rule: >-
+        Host(`${ATINLABEL_HOST:-localhost}`) || Host(`localhost`) || Host(`127.0.0.1`)
       traefik.http.routers.atinlabel-ui.entrypoints: atinlabel
       traefik.http.routers.atinlabel-ui.service: atinlabel-ui
+    logging: *default-logging
     networks:
       - atinlabel
 
   traefik:
     image: traefik:v3.6
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
     ports:
       - "${ATINLABEL_PORT:-8088}:8080"
     environment:
@@ -228,8 +275,8 @@ services:
     logging:
       driver: "json-file"
       options:
-        max-size: 100m
-        max-file: "10"
+        max-size: "50m"
+        max-file: "5"
 
   ai_engine:
     image: atinlabel/ai-engine:${ATINLABEL_VERSION:-dev}
@@ -241,6 +288,8 @@ services:
         ULTRALYTICS_VERSION: ${ULTRALYTICS_VERSION:-}
         INSTALL_ONNX: ${INSTALL_ONNX:-gpu}
     restart: unless-stopped
+    mem_limit: 6g
+    cpus: 2.0
     shm_size: 1g
     expose:
       - "8081"
@@ -273,11 +322,7 @@ services:
             - driver: nvidia
               count: all
               capabilities: [gpu]
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "20m"
-        max-file: "5"
+    logging: *default-logging
     networks:
       atinlabel:
         aliases:
