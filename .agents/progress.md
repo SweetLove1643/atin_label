@@ -9,9 +9,9 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | **Xong** |
-| 2 | Autolabel nhanh, an toàn | Đang làm (3/5 task) |
+| 2 | Autolabel nhanh, an toàn | Đang làm (4/5 task) |
 | 3 | Quản lý model trên web | Đang làm (1/3 task) |
-| 4 | Giao diện, thống kê | Đang làm (0/3 task) |
+| 4 | Giao diện, thống kê | Đang làm (1/3 task) |
 | 5 | Editor, re-autolabel | Chưa |
 | 6 | Chuyển dữ liệu, phát hành | Chưa |
 | 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
@@ -93,3 +93,16 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | Mở trang nào cũng mất hơn 5 giây khi AI engine tắt | App chờ kiểm tra AI engine (4,0 giây) rồi mới tải dữ liệu trang; có từ code gốc | Đưa vào P4-2: tải trang không chờ engine |
 | Lỗi 404 ở mọi trang | Gọi API `user-agreements` không tồn tại ở backend | Bỏ, trong P4-2 |
 | App tải font từ Google | Mặc định của code gốc | Đóng gói font vào app, trong P4-2 |
+- **P4-1 API thống kê: xong (10:12).** Thống kê project, task, job; danh sách có số gộp trong một truy vấn. 12 test đạt trên cả SQLite và PostgreSQL, 164 test API project/task/job đạt.
+- **P2-4 gọi thẳng AI engine, bỏ Nuclio: xong (10:20).** lambda_manager và thống kê 115 test (5 test bỏ qua có sẵn), engine 95 test, type check và lint đạt. Danh sách model nằm ở ổ dữ liệu, không mất khi thay container. **Chưa thử với model thật**, sẽ làm khi đo trên server.
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| SQL riêng cho PostgreSQL chưa từng được test | Bộ test chạy SQLite | Thêm `python dev/test_backend.py --postgres` |
+| Thống kê task 100.000 box mất ~4 giây (mục tiêu 2) | Biểu thức cắt chuỗi toạ độ lặp lại nhiều lần cho mỗi box | Dùng `SPLIT_PART`; còn 1,5–1,9 giây, số đếm không đổi |
+| Engine tắt thì mọi trang báo lỗi (bản của agy) | Lỗi 503 không còn được bỏ qua | Coi như chưa có model; chờ kết nối tối đa 2 giây |
+| RAM trống còn 1,1 GB | Nhiều phiên cùng chạy test | Tối đa 3 container test backend trên cả máy |
+| Hai phiên giành cùng container kiểm tra giao diện | Kiểm tra tên rồi mới tạo | Tạo container chính là giành khoá |
+| Một test engine lỗi 1 lần rồi đạt 7 lần sau | Chưa rõ; không lưu được tên test lần lỗi | **Chưa giải quyết.** Từ nay lưu toàn bộ kết quả để bắt lại |
+
+- 10:05 nhóm Claude/GPT trong agy hết quota **tuần**, reset 02/01–03/01/2027. Từ giờ chỉ còn Gemini.

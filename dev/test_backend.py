@@ -6,6 +6,7 @@
     python dev/test_backend.py --migrations     # manage.py check and makemigrations --check
     python dev/test_backend.py --postgres app.tests   # raw SQL: a throwaway database in the running dev PostgreSQL
 
+At most 3 containers run at once on this computer, others wait for a slot.
 Each container has an in-memory SQLite database and private redis and OPA servers, so targets do
 not affect each other or the dev environment. Needs the atinlabel/server:test image (dev/test.Dockerfile).
 """
@@ -14,6 +15,7 @@ import argparse
 import re
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -22,6 +24,10 @@ RULES = (
     " && opa test --timeout 60s $(ls -d apps/*/rules)"
 )
 MIGRATIONS = "python manage.py check && python manage.py makemigrations --check --dry-run"
+
+
+# Containers of all checkouts together. The name is the lock: creating a second one with it fails.
+SLOTS = 3
 
 
 def docker(tree, args, entrypoint=None, postgres=False):
@@ -35,7 +41,16 @@ def docker(tree, args, entrypoint=None, postgres=False):
         command += ["-e", value]
     if entrypoint:
         command += ["--entrypoint", entrypoint]
-    proc = subprocess.run([*command, "atinlabel/server:test", *args], capture_output=True)
+    while True:
+        for slot in range(SLOTS):
+            named = [*command[:3], "--name", f"atinlabel_test_{slot}", *command[3:]]
+            proc = subprocess.run([*named, "atinlabel/server:test", *args], capture_output=True)
+            if not (proc.returncode == 125 and b"is already in use" in proc.stderr):
+                break
+        else:
+            time.sleep(5)
+            continue
+        break
     return proc.returncode, (proc.stdout + proc.stderr).decode("utf-8", "replace")
 
 
