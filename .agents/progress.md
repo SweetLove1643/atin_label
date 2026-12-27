@@ -116,3 +116,6 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | Tab Chrome sập một lần khi đo | Khả năng cao do máy thiếu RAM; chạy lại 240 lượt nhảy không sập | Theo dõi tiếp |
 
 - 10:37 quota Gemini 5 giờ hết, reset 14:28. P3-2 và P4-2 tự chạy tiếp.
+- **11:20 đo trên GPU server, JPEG so với PNG:** 120 ảnh 1080p cắt từ 2 ảnh mẫu của Ultralytics, model `crowd_detection_model_yolo26_person_detection`, ngưỡng 0,35. JPEG 95 cho 91 khung, PNG 95 khung (lệch 4,2%, giới hạn 1%); IoU trung bình 0,984. **Không đạt, bỏ JPEG.** Suy luận khoảng 25 ms mỗi ảnh.
+- **Đổi sang BMP cho frame video:** không mất dữ liệu (test so từng điểm ảnh với PNG). Mã hoá + giải mã một ảnh 1080p: BMP 12 ms, JPEG 25 ms, PNG 132 ms; mỗi frame khoảng 6 MB trong mạng Docker nội bộ. lambda_manager 112 test, 3D 12 test, dữ liệu task 19 test đều đạt.
+- **Thao tác trên server:** chạy một container tạm `atinlabel_accuracy` (tự xoá, không mạng, 2 CPU, 3 GB RAM, đỉnh VRAM 194 MB), chỉ đọc file model và image `cvat-model-hub:latest` có sẵn. Danh sách container, giờ khởi động và số lần khởi động lại của mọi dịch vụ khác giống hệt trước và sau; VRAM về lại 5.498 MiB.

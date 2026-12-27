@@ -404,7 +404,7 @@ class VideoFrameJpegEncodingTests(_LambdaTestCaseBase):
             owner=self.owner,
         )
 
-    def test_detector_encodes_video_frames_as_jpeg_q95_full_and_roi(self):
+    def test_detector_receives_lossless_bmp_video_frames_full_and_roi(self):
         task = self._create_video_task()
         db_task = Task.objects.select_related("data").get(pk=task["id"])
         self.assertEqual(db_task.data.original_chunk_type, DataChoice.VIDEO)
@@ -452,22 +452,23 @@ class VideoFrameJpegEncodingTests(_LambdaTestCaseBase):
 
         full_bytes = captured_payloads[0]["image"]
         self.assertIsInstance(full_bytes, bytes)
-        self.assertTrue(full_bytes.startswith(b"\xff\xd8\xff"))
-        with Image.open(io.BytesIO(full_bytes)) as jpg_img:
-            self.assertEqual(jpg_img.format, "JPEG")
-            self.assertEqual(jpg_img.size, (192, 144))
-            jpg_rgb = np.asarray(jpg_img.convert("RGB"), dtype=np.float64)
+        self.assertTrue(full_bytes.startswith(b"BM"))
+        with Image.open(io.BytesIO(full_bytes)) as bmp_img:
+            self.assertEqual(bmp_img.format, "BMP")
+            self.assertEqual(bmp_img.size, (192, 144))
+            bmp_rgb = np.asarray(bmp_img.convert("RGB"), dtype=np.float64)
 
-        mse = float(np.mean((png_rgb - jpg_rgb) ** 2))
-        psnr = float("inf") if mse == 0.0 else 10.0 * math.log10((255.0 ** 2) / mse)
-        self.assertGreaterEqual(psnr, 35.0)
+        np.testing.assert_array_equal(png_rgb, bmp_rgb)
 
         roi_bytes = captured_payloads[1]["image"]
         self.assertIsInstance(roi_bytes, bytes)
-        self.assertTrue(roi_bytes.startswith(b"\xff\xd8\xff"))
+        self.assertTrue(roi_bytes.startswith(b"BM"))
         with Image.open(io.BytesIO(roi_bytes)) as roi_img:
-            self.assertEqual(roi_img.format, "JPEG")
+            self.assertEqual(roi_img.format, "BMP")
             self.assertEqual(roi_img.size, (100, 80))
+            np.testing.assert_array_equal(
+                png_rgb[12:92, 10:110], np.asarray(roi_img.convert("RGB"), dtype=np.float64)
+            )
 
     def test_export_api_and_non_detector_lambda_still_receive_png_on_video_task(self):
         task = self._create_video_task()

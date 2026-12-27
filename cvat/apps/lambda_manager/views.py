@@ -79,8 +79,6 @@ from cvat.apps.lambda_manager.utils import ROIHelper
 
 slogger = ServerLogManager(__name__)
 
-DETECTOR_VIDEO_JPEG_QUALITY = 95
-
 
 @dataclass
 class PreparedInvocation:
@@ -713,7 +711,8 @@ class LambdaFunction:
 
         return response
 
-    def _use_jpeg_video_frames(self) -> bool:
+    def _use_bmp_frames(self) -> bool:
+        # JPEG changed the number of detected boxes by 4% on a real model, PNG takes ~100 ms per frame.
         return self is not None and self.kind == FunctionKind.DETECTOR
 
     def _get_roi_bytes(
@@ -724,7 +723,7 @@ class LambdaFunction:
         *,
         frame_provider: TaskFrameProvider | None = None,
     ) -> tuple[bytes, str, dict]:
-        use_jpeg_video = self is not None and self._use_jpeg_video_frames()
+        use_bmp = self is not None and self._use_bmp_frames()
         own_provider = frame_provider is None
         provider = TaskFrameProvider(db_task) if own_provider else frame_provider
         try:
@@ -745,18 +744,14 @@ class LambdaFunction:
                         Image.MIME.get(cropped_image.format.upper())
                         or "application/octet-stream"
                     )
-                elif use_jpeg_video:
+                elif use_bmp:
                     to_save = (
                         cropped_image
                         if cropped_image.mode in ("RGB", "L")
                         else cropped_image.convert("RGB")
                     )
-                    to_save.save(
-                        output,
-                        format="JPEG",
-                        quality=DETECTOR_VIDEO_JPEG_QUALITY,
-                    )
-                    mime = "image/jpeg"
+                    to_save.save(output, format="BMP")
+                    mime = "image/bmp"
                 else:
                     cropped_image.save(output, format="PNG")
                     mime = "image/png"
@@ -782,12 +777,11 @@ class LambdaFunction:
         *,
         frame_provider: TaskFrameProvider | None = None,
     ) -> tuple[bytes, str]:
-        use_jpeg_video = self is not None and self._use_jpeg_video_frames()
-        video_jpeg_quality = DETECTOR_VIDEO_JPEG_QUALITY if use_jpeg_video else None
+        use_bmp = self is not None and self._use_bmp_frames()
         own_provider = frame_provider is None
         provider = TaskFrameProvider(db_task) if own_provider else frame_provider
         try:
-            image = provider.get_frame(frame, video_jpeg_quality=video_jpeg_quality)
+            image = provider.get_frame(frame, video_as_bmp=use_bmp)
             return image.data.getvalue(), image.mime or "application/octet-stream"
         finally:
             if own_provider:
