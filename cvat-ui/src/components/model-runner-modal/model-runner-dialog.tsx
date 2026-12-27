@@ -10,7 +10,7 @@ import Modal from 'antd/lib/modal';
 import notification from 'antd/lib/notification';
 
 import { ThunkDispatch } from 'utils/redux';
-import { modelsActions, startInferenceAsync } from 'actions/models-actions';
+import { getModelsAsync, modelsActions, startInferenceAsync } from 'actions/models-actions';
 import CVATLoadingSpinner from 'components/common/loading-spinner';
 import { CombinedState } from 'reducers';
 import MLModel from 'cvat-core/src/ml-model';
@@ -24,27 +24,37 @@ interface StateToProps {
     task: any;
     detectors: MLModel[];
     reid: MLModel[];
+    modelsInitialized: boolean;
+    modelsFetching: boolean;
 }
 
 interface DispatchToProps {
+    loadModels(): void;
     runInference(task: any, model: MLModel, body: object): void;
     closeDialog(): void;
 }
 
 function mapStateToProps(state: CombinedState): StateToProps {
     const { models } = state;
-    const { detectors, reid } = models;
+    const {
+        detectors, reid, initialized: modelsInitialized, fetching: modelsFetching,
+    } = models;
 
     return {
         visible: models.modelRunnerIsVisible,
         task: models.modelRunnerTask,
         reid,
         detectors,
+        modelsInitialized,
+        modelsFetching,
     };
 }
 
 function mapDispatchToProps(dispatch: ThunkDispatch): DispatchToProps {
     return {
+        loadModels() {
+            dispatch(getModelsAsync());
+        },
         runInference(taskID: number, model: MLModel, body: object) {
             dispatch(startInferenceAsync(taskID, model, body));
         },
@@ -56,11 +66,18 @@ function mapDispatchToProps(dispatch: ThunkDispatch): DispatchToProps {
 
 function ModelRunnerDialog(props: StateToProps & DispatchToProps): JSX.Element {
     const {
-        reid, detectors, task, visible, runInference, closeDialog,
+        reid, detectors, task, visible, modelsInitialized, modelsFetching,
+        loadModels, runInference, closeDialog,
     } = props;
 
     const models = [...reid, ...detectors];
     const [taskInstance, setTaskInstance] = useState<Task | null>(null);
+
+    useEffect(() => {
+        if (visible && !modelsInitialized && !modelsFetching) {
+            loadModels();
+        }
+    }, [visible, modelsInitialized, modelsFetching, loadModels]);
 
     useEffect(() => {
         if (task) {
@@ -71,8 +88,12 @@ function ModelRunnerDialog(props: StateToProps & DispatchToProps): JSX.Element {
             }).catch((error: any) => {
                 notification.error({ message: 'Could not get task details', description: error.toString() });
             });
+        } else {
+            setTaskInstance(null);
         }
     }, [visible, task]);
+
+    const ready = taskInstance && modelsInitialized && !modelsFetching;
 
     return (
         <Modal
@@ -83,7 +104,7 @@ function ModelRunnerDialog(props: StateToProps & DispatchToProps): JSX.Element {
             maskClosable
             title='Automatic annotation'
         >
-            { taskInstance ? (
+            { ready ? (
                 <DetectorRunner
                     withCleanup
                     models={models}

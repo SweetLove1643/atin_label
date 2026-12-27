@@ -25,6 +25,7 @@ import MoveTaskModal from 'components/move-task-modal/move-task-modal';
 import AddReplicasModal from 'components/jobs-page/add-replicas-modal';
 import { CombinedState } from 'reducers';
 import { updateTaskAsync, updateTaskMetadataAsync } from 'actions/tasks-actions';
+import { useBreadcrumbMeta } from 'components/app-shell/breadcrumb-context';
 import TopBarComponent from './top-bar';
 import DetailsComponent from './details';
 import { getCloudStorageById } from './cloud-storage-editor';
@@ -93,6 +94,14 @@ function TaskPageComponent(): JSX.Element {
             history.push('/tasks');
         }
     }, [deletes]);
+
+    useBreadcrumbMeta({
+        project: taskInstance?.projectId ? {
+            id: taskInstance.projectId,
+            name: taskInstance.projectName,
+        } : null,
+        task: taskInstance ? { id: taskInstance.id, name: taskInstance.name } : null,
+    });
 
     const isAudioTask = taskInstance && taskInstance.mediaType === MediaType.AUDIO;
     const labelsEditorProps = useMemo(() => (isAudioTask ? {

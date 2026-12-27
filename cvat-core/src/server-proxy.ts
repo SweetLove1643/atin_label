@@ -13,7 +13,7 @@ import { axiosTusHttpStack } from './axios-tus';
 import {
     SerializedLabel, SerializedAnnotationFormats,
     SerializedProject, SerializedTask, SerializedUser, SerializedOrganization,
-    SerializedAbout, SerializedRemoteFile, SerializedUserAgreement, SerializedFunctionRequest,
+    SerializedAbout, SerializedRemoteFile, SerializedFunctionRequest,
     SerializedRegister, SerializedJob, SerializedGuide, SerializedAsset, SerializedAPISchema,
     SerializedInvitationData, SerializedCloudStorage, SerializedFramesMetaData, SerializedCollection,
     SerializedRequest, SerializedJobValidationLayout, SerializedTaskValidationLayout,
@@ -503,24 +503,6 @@ async function formats(): Promise<SerializedAnnotationFormats> {
     }
 
     return response.data;
-}
-
-async function userAgreements(): Promise<SerializedUserAgreement[]> {
-    const { backendAPI } = config;
-    let response = null;
-    try {
-        response = await Axios.get(`${backendAPI}/user-agreements`, {
-            validateStatus: (status) => status === 200 || status === 404,
-        });
-
-        if (response.status === 200) {
-            return response.data;
-        }
-
-        return [];
-    } catch (errorData) {
-        throw generateError(errorData);
-    }
 }
 
 async function register(
@@ -2338,7 +2320,6 @@ export default Object.freeze({
         healthCheck,
         register,
         request: serverRequest,
-        userAgreements,
         installedApps,
         apiSchema: getApiSchema,
         getAndResetBandwidthInfo,

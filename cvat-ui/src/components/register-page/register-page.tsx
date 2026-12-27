@@ -8,13 +8,11 @@ import { RouteComponentProps } from 'react-router';
 import { withRouter } from 'react-router-dom';
 import { Row, Col } from 'antd/lib/grid';
 
-import { UserAgreement } from 'reducers';
 import SigningLayout, { formSizes } from 'components/signing-common/signing-layout';
 import RegisterForm, { RegisterData } from './register-form';
 
 interface RegisterPageComponentProps {
     fetching: boolean;
-    userAgreements: UserAgreement[];
     onRegister: (
         registerData: RegisterData,
     ) => void;
@@ -24,7 +22,7 @@ interface RegisterPageComponentProps {
 
 function RegisterPageComponent(props: RegisterPageComponentProps & RouteComponentProps): JSX.Element {
     const {
-        fetching, userAgreements, onRegister, predefinedEmail, hideLoginLink,
+        fetching, onRegister, predefinedEmail, hideLoginLink,
     } = props;
 
     return (
@@ -34,7 +32,6 @@ function RegisterPageComponent(props: RegisterPageComponentProps & RouteComponen
                     <Col {...formSizes.form}>
                         <RegisterForm
                             fetching={fetching}
-                            userAgreements={userAgreements}
                             predefinedEmail={predefinedEmail}
                             hideLoginLink={hideLoginLink}
                             onSubmit={(registerData: RegisterData): void => {

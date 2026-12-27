@@ -17,7 +17,6 @@ import annotationReducer from './annotation-reducer';
 import audioReducer from './audio-reducer';
 import settingsReducer from './settings-reducer';
 import shortcutsReducer from './shortcuts-reducer';
-import userAgreementsReducer from './useragreements-reducer';
 import reviewReducer from './review-reducer';
 import exportReducer from './export-reducer';
 import importReducer from './import-reducer';
@@ -44,7 +43,6 @@ export default function createRootReducer(): Reducer {
         audio: audioReducer,
         settings: settingsReducer,
         shortcuts: shortcutsReducer,
-        userAgreements: userAgreementsReducer,
         review: reviewReducer,
         export: exportReducer,
         import: importReducer,

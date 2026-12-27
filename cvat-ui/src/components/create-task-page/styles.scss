@@ -7,10 +7,10 @@
 
 .cvat-create-work-form-wrapper {
     text-align: center;
-    padding-top: 40px;
+    padding-top: $grid-unit-size * 4;
+    padding-bottom: $grid-unit-size * 4;
     overflow-y: auto;
-    height: 90%;
-    position: fixed;
+    height: 100%;
     width: 100%;
 
     > div:first-child {

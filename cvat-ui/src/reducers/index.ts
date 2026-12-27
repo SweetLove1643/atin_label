@@ -469,20 +469,6 @@ export interface ServerAPIState {
     };
 }
 
-export interface UserAgreement {
-    name: string;
-    urlDisplayText: string;
-    url: string;
-    textPrefix: string;
-    required: boolean;
-}
-
-export interface UserAgreementsState {
-    list: UserAgreement[];
-    fetching: boolean;
-    initialized: boolean;
-}
-
 export type RemoteFileType = 'DIR' | 'REG';
 
 export interface ModelAttribute {
@@ -652,9 +638,6 @@ export interface NotificationsState {
         };
         boundaries: {
             resetError: null | ErrorState;
-        };
-        userAgreements: {
-            fetching: null | ErrorState;
         };
         review: {
             finishingIssue: null | ErrorState;
@@ -1148,7 +1131,6 @@ export interface CombinedState {
     tasks: TasksState;
     about: AboutState;
     formats: FormatsState;
-    userAgreements: UserAgreementsState;
     plugins: PluginsState;
     models: ModelsState;
     notifications: NotificationsState;

@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-@use 'sass:color';
 @import 'base';
 
 .cvat-job-stage-label,
@@ -86,42 +85,42 @@
 
 .cvat-job-stage-tag.cvat-job-stage-tag-annotation {
     color: $text-color;
-    background: color.mix($annotation-progress-color, $background-color-1, 18%);
-    border-color: rgba($color: $annotation-progress-color, $alpha: 45%);
+    background: var(--cvat-color-fill-secondary, rgba(0, 0, 0, 6%));
+    border-color: var(--cvat-color-border, #d9d9d9);
 }
 
 .cvat-job-stage-tag.cvat-job-stage-tag-validation {
-    color: $validation-progress-color;
-    background: color.mix($validation-progress-color, $background-color-1, 12%);
-    border-color: rgba($color: $validation-progress-color, $alpha: 35%);
+    color: var(--cvat-color-info, #1677ff);
+    background: var(--cvat-color-info-bg, #e6f4ff);
+    border-color: var(--cvat-color-info-border, #91caff);
 }
 
 .cvat-job-stage-tag.cvat-job-stage-tag-acceptance {
-    color: color.adjust($completed-progress-color, $lightness: -8%);
-    background: color.mix($completed-progress-color, $background-color-1, 12%);
-    border-color: rgba($color: $completed-progress-color, $alpha: 35%);
+    color: var(--cvat-color-success, #52c41a);
+    background: var(--cvat-color-success-bg, #f6ffed);
+    border-color: var(--cvat-color-success-border, #b7eb8f);
 }
 
 .cvat-job-state-tag.cvat-job-state-tag-new {
     color: $text-color-secondary;
-    background: $background-color-2;
+    background: var(--cvat-color-fill-tertiary, #f5f5f5);
     border-color: $border-color-1;
 }
 
 .cvat-job-state-tag.cvat-job-state-tag-in-progress {
-    color: $validation-progress-color;
-    background: color.mix($validation-progress-color, $background-color-1, 12%);
-    border-color: rgba($color: $validation-progress-color, $alpha: 35%);
+    color: var(--cvat-color-info, #1677ff);
+    background: var(--cvat-color-info-bg, #e6f4ff);
+    border-color: var(--cvat-color-info-border, #91caff);
 }
 
 .cvat-job-state-tag.cvat-job-state-tag-completed {
-    color: color.adjust($completed-progress-color, $lightness: -8%);
-    background: color.mix($completed-progress-color, $background-color-1, 12%);
-    border-color: rgba($color: $completed-progress-color, $alpha: 35%);
+    color: var(--cvat-color-success, #52c41a);
+    background: var(--cvat-color-success-bg, #f6ffed);
+    border-color: var(--cvat-color-success-border, #b7eb8f);
 }
 
 .cvat-job-state-tag.cvat-job-state-tag-rejected {
-    color: $danger-icon-color;
-    background: color.mix($danger-icon-color, $background-color-1, 10%);
-    border-color: rgba($color: $danger-icon-color, $alpha: 35%);
+    color: var(--cvat-color-error, #ff4d4f);
+    background: var(--cvat-color-error-bg, #fff2f0);
+    border-color: var(--cvat-color-error-border, #ffccc7);
 }

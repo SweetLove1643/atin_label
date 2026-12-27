@@ -83,10 +83,6 @@ export default function implementAPI(cvat: CVATCore): CVATCore {
         const result = await serverProxy.server.formats();
         return new AnnotationFormats(result);
     });
-    implementationMixin(cvat.server.userAgreements, async () => {
-        const result = await serverProxy.server.userAgreements();
-        return result;
-    });
     implementationMixin(cvat.server.register, async (
         ...args: Parameters<typeof serverProxy.server.register>
     ) => {

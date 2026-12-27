@@ -3,13 +3,14 @@
 // SPDX-License-Identifier: MIT
 
 import './styles.scss';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import React, { useEffect } from 'react';
 import { CombinedState, RequestsQuery } from 'reducers';
 import { useHistory } from 'react-router';
 
 import Spin from 'antd/lib/spin';
 
+import { getRequestsAsync } from 'actions/requests-async-actions';
 import { updateHistoryFromQuery } from 'components/resource-sorting-filtering';
 import { useResourceQuery } from 'utils/hooks';
 import EmptyListComponent from './empty-list';
@@ -17,10 +18,19 @@ import RequestsList from './requests-list';
 
 export default function RequestsPageComponent(): JSX.Element {
     const history = useHistory();
-    const { fetching, query, requests } = useSelector((state: CombinedState) => state.requests);
+    const dispatch = useDispatch();
+    const {
+        initialized, fetching, query, requests,
+    } = useSelector((state: CombinedState) => state.requests);
 
     const count = Object.keys(requests).length;
     const updatedQuery = useResourceQuery<RequestsQuery>(query);
+
+    useEffect(() => {
+        if (!initialized && !fetching) {
+            dispatch(getRequestsAsync());
+        }
+    }, [initialized, fetching, dispatch]);
 
     useEffect(() => {
         history.replace({
@@ -35,7 +45,7 @@ export default function RequestsPageComponent(): JSX.Element {
 
     return (
         <div className='cvat-requests-page'>
-            { fetching ? (
+            { (fetching || !initialized) ? (
                 <div>
                     <Spin size='large' className='cvat-spinner' />
                 </div>

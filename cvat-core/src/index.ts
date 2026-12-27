@@ -75,7 +75,6 @@ export default interface CVATCore {
             type: enums.ShareFileType;
         }[]>;
         formats: () => Promise<AnnotationFormats>;
-        userAgreements: typeof serverProxy.server.userAgreements,
         register: (
             ...args: Parameters<typeof serverProxy.server.register>
         ) => ReturnType<typeof serverProxy.server.register>;
@@ -104,6 +103,7 @@ export default interface CVATCore {
     jobs: {
         get: (filter: {
             page?: number;
+            pageSize?: number;
             filter?: string;
             sort?: string;
             search?: string;

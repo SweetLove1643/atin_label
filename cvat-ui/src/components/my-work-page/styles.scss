@@ -1,0 +1,157 @@
+// Copyright (C) CVAT.ai Corporation
+//
+// SPDX-License-Identifier: MIT
+
+@import 'base';
+
+.cvat-my-work-page {
+    height: 100%;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: $grid-unit-size * 3;
+    box-sizing: border-box;
+}
+
+.cvat-my-work-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 2;
+}
+
+.cvat-my-work-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: $grid-unit-size * 2;
+}
+
+.cvat-my-work-header-text {
+    min-width: 0;
+}
+
+.cvat-my-work-title.ant-typography {
+    margin-bottom: $grid-unit-size * 0.25;
+}
+
+.cvat-my-work-stat-card {
+    border-color: var(--cvat-color-border-secondary, #f0f0f0);
+}
+
+.cvat-my-work-stat-value {
+    margin-top: $grid-unit-size * 0.5;
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--cvat-color-text, rgba(0, 0, 0, 88%));
+    line-height: 1.2;
+}
+
+.cvat-my-work-side-stack {
+    width: 100%;
+}
+
+.cvat-my-work-section-card {
+    border-color: var(--cvat-color-border-secondary, #f0f0f0);
+}
+
+.cvat-my-work-job-list {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size;
+}
+
+.cvat-my-work-job-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $grid-unit-size * 1.5;
+    padding: $grid-unit-size * 1.25 $grid-unit-size * 1.5;
+    border: 1px solid var(--cvat-color-border-secondary, #f0f0f0);
+    border-radius: var(--cvat-border-radius, 8px);
+    background: var(--cvat-color-bg-container, #ffffff);
+    transition: border-color $box-shadow-transition, background-color $box-shadow-transition;
+
+    &:hover {
+        border-color: var(--cvat-color-primary-border, #91caff);
+        background: var(--cvat-color-fill-alter, rgba(0, 0, 0, 2%));
+    }
+}
+
+.cvat-my-work-job-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.cvat-my-work-job-title-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $grid-unit-size;
+}
+
+.cvat-my-work-job-link {
+    color: var(--cvat-color-text, rgba(0, 0, 0, 88%));
+}
+
+.cvat-my-work-frame-tag {
+    margin-inline-end: 0;
+}
+
+.cvat-my-work-job-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $grid-unit-size * 0.75;
+    margin-top: $grid-unit-size * 0.5;
+    font-size: 12px;
+}
+
+.cvat-my-work-meta-link {
+    color: var(--cvat-color-text-secondary, rgba(0, 0, 0, 45%));
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+        color: var(--cvat-color-primary, #1677ff);
+    }
+}
+
+.cvat-my-work-meta-sep {
+    color: var(--cvat-color-text-quaternary, rgba(0, 0, 0, 25%));
+}
+
+.cvat-my-work-job-action {
+    flex-shrink: 0;
+}
+
+.cvat-my-work-autolabel-list {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 1.25;
+}
+
+.cvat-my-work-autolabel-item {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 0.5;
+    padding: $grid-unit-size * 1.25 $grid-unit-size * 1.5;
+    border: 1px solid var(--cvat-color-border-secondary, #f0f0f0);
+    border-radius: var(--cvat-border-radius, 8px);
+    background: var(--cvat-color-bg-container, #ffffff);
+}
+
+.cvat-my-work-autolabel-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $grid-unit-size;
+}
+
+.cvat-my-work-autolabel-model {
+    font-size: 12px;
+}

@@ -22,6 +22,7 @@ import {
 import CVATTooltip from 'components/common/cvat-tooltip';
 import CVATMarkdown from 'components/common/cvat-markdown';
 import { CombinedState } from 'reducers';
+import { getFormatsAsync } from 'actions/formats-actions';
 import { importActions, importDatasetAsync } from 'actions/import-actions';
 import Space from 'antd/lib/space';
 import Switch from 'antd/lib/switch';
@@ -297,6 +298,8 @@ const reducer = (state: State, action: ActionUnion<typeof reducerActions>): Stat
 function ImportDatasetModal(props: StateToProps): JSX.Element {
     const {
         importers,
+        formatsInitialized,
+        formatsFetching,
         instanceT,
         instance,
     } = props;
@@ -360,6 +363,9 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
         if (instance) {
             dispatch(reducerActions.setDefaultStorageLocation(instance.sourceStorage.location));
             dispatch(reducerActions.setDefaultStorageCloudId(instance.sourceStorage.cloudStorageId));
+            if (!formatsInitialized && !formatsFetching) {
+                appDispatch(getFormatsAsync());
+            }
             let type: 'project' | 'task' | 'job' = 'job';
 
             if (isProject()) {
@@ -369,7 +375,9 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
             }
             dispatch(reducerActions.setInstanceType(`${type} #${instance.id}`));
         }
-    }, [instance, resource]);
+    }, [instance, resource, formatsInitialized, formatsFetching, appDispatch]);
+
+    const formatsLoading = !formatsInitialized || formatsFetching;
 
     useEffect(() => {
         dispatch(reducerActions.setHelpMessage(
@@ -577,6 +585,7 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
             open={!!instance}
             onCancel={closeModal}
             onOk={() => form.submit()}
+            okButtonProps={{ disabled: formatsLoading }}
             className='cvat-modal-import-dataset'
             destroyOnClose
         >
@@ -597,7 +606,9 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                     hasFeedback
                 >
                     <Select
-                        placeholder={`Select ${resource} format`}
+                        loading={formatsLoading}
+                        disabled={formatsLoading}
+                        placeholder={formatsLoading ? 'Loading formats...' : `Select ${resource} format`}
                         className='cvat-modal-import-select'
                         virtual={false}
                         onChange={(format: string) => {
@@ -608,7 +619,7 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                             dispatch(reducerActions.setSelectedFormat(format));
                         }}
                     >
-                        {importers
+                        {[...importers]
                             .sort((a: any, b: any) => a.name.localeCompare(b.name))
                             .filter(
                                 (importer: any): boolean => (
@@ -724,6 +735,8 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
 
 interface StateToProps {
     importers: Loader[];
+    formatsInitialized: boolean;
+    formatsFetching: boolean;
     instanceT: 'project' | 'task' | 'job' | null;
     instance: Project | Task | Job | null;
 }
@@ -733,6 +746,8 @@ function mapStateToProps(state: CombinedState): StateToProps {
 
     return {
         importers: state.formats.annotationFormats?.loaders ?? [],
+        formatsInitialized: state.formats.initialized,
+        formatsFetching: state.formats.fetching,
         instanceT: instanceType,
         instance: !instanceType ? null : (
             state.import[`${instanceType}s` as 'projects' | 'tasks' | 'jobs']

@@ -170,14 +170,14 @@ export const logoutAsync = (): ThunkAction => async (dispatch) => {
 export const authenticatedAsync = (): ThunkAction => async (dispatch) => {
     try {
         dispatch(authActions.authenticatedRequest());
-        const result = await cvat.server.authenticated();
-        if (result) {
-            const userInstance = (await cvat.users.get({ self: true }))[0];
-            dispatch(authActions.authenticatedSuccess(userInstance));
-        } else {
+        const [userInstance] = await cvat.users.get({ self: true });
+        dispatch(authActions.authenticatedSuccess(userInstance ?? null));
+    } catch (error: unknown) {
+        if ((error as { code?: number })?.code === 401) {
             dispatch(authActions.authenticatedSuccess(null));
+            return;
         }
-    } catch (error) {
+
         dispatch(authActions.authenticatedFailed(error));
     }
 };
