@@ -16,6 +16,88 @@ router.routes[2].mapping.update({"post": "call"})
 router.register("functions", views.FunctionViewSet, basename="lambda_function")
 router.register("requests", views.RequestViewSet, basename="lambda_request")
 
+presets_router = routers.DefaultRouter(trailing_slash=False)
+presets_router.register("presets", views.AutolabelPresetViewSet, basename="lambda_preset")
+
+hub_urlpatterns = [
+    path(
+        "hub/system",
+        views.LambdaHubViewSet.as_view({"get": "system_info"}),
+        name="lambda_hub_system",
+    ),
+    path(
+        "hub/uploads",
+        views.LambdaHubViewSet.as_view({"post": "upload"}),
+        name="lambda_hub_uploads",
+    ),
+    path(
+        "hub/uploads/<str:upload_id>",
+        views.LambdaHubViewSet.as_view({"delete": "delete_upload"}),
+        name="lambda_hub_upload_detail",
+    ),
+    path(
+        "hub/uploads/<str:upload_id>/inspect",
+        views.LambdaHubViewSet.as_view({"post": "inspect_upload"}),
+        name="lambda_hub_upload_inspect",
+    ),
+    path(
+        "hub/models",
+        views.LambdaHubViewSet.as_view({"get": "list_models", "post": "register_model"}),
+        name="lambda_hub_models",
+    ),
+    path(
+        "hub/models/reload",
+        views.LambdaHubViewSet.as_view({"post": "reload_models"}),
+        name="lambda_hub_models_reload",
+    ),
+    path(
+        "hub/models/<str:model_name>",
+        views.LambdaHubViewSet.as_view(
+            {
+                "get": "retrieve_model",
+                "patch": "update_model",
+                "delete": "delete_model",
+            }
+        ),
+        name="lambda_hub_model_detail",
+    ),
+    path(
+        "hub/models/<str:model_name>/load",
+        views.LambdaHubViewSet.as_view({"post": "load_model"}),
+        name="lambda_hub_model_load",
+    ),
+    path(
+        "hub/models/<str:model_name>/unload",
+        views.LambdaHubViewSet.as_view({"post": "unload_model"}),
+        name="lambda_hub_model_unload",
+    ),
+    path(
+        "hub/models/<str:model_name>/versions",
+        views.LambdaHubViewSet.as_view({"get": "list_versions"}),
+        name="lambda_hub_model_versions",
+    ),
+    path(
+        "hub/models/<str:model_name>/weights",
+        views.LambdaHubViewSet.as_view({"post": "replace_weights"}),
+        name="lambda_hub_model_weights",
+    ),
+    path(
+        "hub/models/<str:model_name>/rollback",
+        views.LambdaHubViewSet.as_view({"post": "rollback_model"}),
+        name="lambda_hub_model_rollback",
+    ),
+    path(
+        "hub/models/<str:model_name>/predict",
+        views.LambdaHubViewSet.as_view({"post": "predict"}),
+        name="lambda_hub_model_predict",
+    ),
+    path(
+        "hub/models/<str:model_name>/predict-file",
+        views.LambdaHubViewSet.as_view({"post": "predict_file"}),
+        name="lambda_hub_model_predict_file",
+    ),
+]
+
 # GET  /api/lambda/functions - get list of functions
 # GET  /api/lambda/functions/<int:fid> - get information about the function
 # POST /api/lambda/requests - call a function
@@ -24,4 +106,8 @@ router.register("requests", views.RequestViewSet, basename="lambda_request")
 # GET  /api/lambda/requests - get list of requests
 # GET  /api/lambda/requests/<int:rid> - get status of the request
 # DEL  /api/lambda/requests/<int:rid> - cancel a request (don't delete)
-urlpatterns = [path("api/lambda/", include(router.urls))]
+urlpatterns = [
+    path("api/lambda/", include(router.urls)),
+    path("api/lambda/", include(presets_router.urls)),
+    path("api/lambda/", include(hub_urlpatterns)),
+]
