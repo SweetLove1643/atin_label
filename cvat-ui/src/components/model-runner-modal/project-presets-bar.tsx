@@ -78,7 +78,7 @@ export default function ProjectPresetsBar(props: Readonly<ProjectPresetsBarProps
     }), shallowEqual);
 
     const [projectMeta, setProjectMeta] = useState<Project | null>(
-        () => cachedProjects.find((p) => p.id === projectId) || null,
+        () => (cachedProjects || []).find((p) => p.id === projectId) || null,
     );
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -112,7 +112,7 @@ export default function ProjectPresetsBar(props: Readonly<ProjectPresetsBarProps
     const canManagePresets = isAdmin || isOrgMaintainer || isProjectStaff;
 
     useEffect(() => {
-        const fromCache = cachedProjects.find((p) => p.id === projectId) || null;
+        const fromCache = (cachedProjects || []).find((p) => p.id === projectId) || null;
         if (fromCache) {
             setProjectMeta(fromCache);
             return;
@@ -120,7 +120,11 @@ export default function ProjectPresetsBar(props: Readonly<ProjectPresetsBarProps
         if (isAdmin) {
             return;
         }
-        core.projects.get({ id: projectId }).then(([proj]: Project[]) => {
+        core.projects.get({
+            page: 1,
+            pageSize: 1,
+            filter: JSON.stringify({ and: [{ '==': [{ var: 'id' }, projectId] }] }),
+        }).then(([proj]: Project[]) => {
             if (isMounted() && proj) {
                 setProjectMeta(proj);
             }
@@ -162,7 +166,8 @@ export default function ProjectPresetsBar(props: Readonly<ProjectPresetsBarProps
         const matchingModel = models.find((m) => String(m.id) === preset.function_id);
         if (!matchingModel) {
             setMissingModelWarning(
-                `Preset "${preset.name}" references model "${preset.function_id}", which is currently unavailable or disabled.`,
+                `Preset "${preset.name}" references model "${preset.function_id}", ` +
+                'which is currently unavailable or disabled.',
             );
             return;
         }

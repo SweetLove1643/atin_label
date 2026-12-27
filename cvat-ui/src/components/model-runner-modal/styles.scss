@@ -155,7 +155,7 @@
     padding: $grid-unit-size * 1.25;
     border: 1px solid $border-color-1;
     border-radius: $border-radius-base;
-    background: var(--cvat-color-fill-alter, $background-color-2);
+    background: var(--cvat-color-fill-alter);
 }
 
 .cvat-project-presets-header {
@@ -177,7 +177,7 @@
     gap: $grid-unit-size;
     padding: $grid-unit-size;
     border: 1px solid $border-color-1;
-    border-radius: var(--cvat-border-radius-sm, 6px);
+    border-radius: var(--cvat-border-radius-sm);
     background: $background-color-1;
 }
 

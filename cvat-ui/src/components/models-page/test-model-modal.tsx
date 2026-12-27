@@ -19,6 +19,7 @@ import Space from 'antd/lib/space';
 import Spin from 'antd/lib/spin';
 import Table from 'antd/lib/table';
 import Tag from 'antd/lib/tag';
+import antdTheme from 'antd/lib/theme';
 import Typography from 'antd/lib/typography';
 import Upload from 'antd/lib/upload';
 import {
@@ -38,7 +39,11 @@ import {
     Task,
 } from 'cvat-core-wrapper';
 import { useIsMounted } from 'utils/hooks';
-import { getDetectionColor, getHubModelDisplayName } from './hub-utils';
+import {
+    getDetectionColorIndex,
+    getDetectionTagColor,
+    getHubModelDisplayName,
+} from './hub-utils';
 
 const core = getCore();
 const { Text } = Typography;
@@ -58,6 +63,17 @@ interface DetectionRow extends HubDetection {
 export default function TestModelModal(props: Readonly<TestModelModalProps>): JSX.Element {
     const { model, open, onClose } = props;
     const isMounted = useIsMounted();
+    const { token } = antdTheme.useToken();
+    const svgPalette = useMemo(() => [
+        token.blue6,
+        token.green6,
+        token.orange6,
+        token.magenta6,
+        token.cyan6,
+        token.purple6,
+        token.gold6,
+        token.red6,
+    ], [token]);
 
     const [sourceMode, setSourceMode] = useState<'upload' | 'task'>('upload');
     const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -481,16 +497,25 @@ export default function TestModelModal(props: Readonly<TestModelModalProps>): JS
                                             preserveAspectRatio='none'
                                         >
                                             {filteredDetections.map((det) => {
-                                                const color = getDetectionColor(det.class_id, det.class_name);
+                                                const colorIdx = getDetectionColorIndex(
+                                                    det.class_id,
+                                                    det.class_name,
+                                                );
+                                                const color = svgPalette[colorIdx];
                                                 const isHighlighted = hoveredRow === det.key;
                                                 const polygons = det.polygons || (det.polygon ? [det.polygon] : []);
                                                 const {
                                                     x1, y1, x2, y2,
                                                 } = det.bbox;
-                                                const labelText = `${det.class_name} ${(det.confidence * 100).toFixed(0)}%`;
+                                                const confPct = (det.confidence * 100).toFixed(0);
+                                                const labelText = `${det.class_name} ${confPct}%`;
                                                 const labelWidth = labelText.length * labelFontSize * 0.6 + 8;
                                                 const labelHeight = labelFontSize + 6;
                                                 const labelY = Math.max(0, y1 - labelHeight);
+                                                const polyStroke = isHighlighted ?
+                                                    strokeWidth * 1.8 : strokeWidth;
+                                                const rectStroke = isHighlighted ?
+                                                    strokeWidth * 2 : strokeWidth;
 
                                                 return (
                                                     <g key={det.key}>
@@ -501,7 +526,7 @@ export default function TestModelModal(props: Readonly<TestModelModalProps>): JS
                                                                 fill={color}
                                                                 fillOpacity={isHighlighted ? 0.35 : 0.18}
                                                                 stroke={color}
-                                                                strokeWidth={isHighlighted ? strokeWidth * 1.8 : strokeWidth}
+                                                                strokeWidth={polyStroke}
                                                             />
                                                         ))}
                                                         <rect
@@ -512,7 +537,7 @@ export default function TestModelModal(props: Readonly<TestModelModalProps>): JS
                                                             fill={polygons.length ? 'none' : color}
                                                             fillOpacity={isHighlighted ? 0.2 : 0.06}
                                                             stroke={color}
-                                                            strokeWidth={isHighlighted ? strokeWidth * 2 : strokeWidth}
+                                                            strokeWidth={rectStroke}
                                                             strokeDasharray={polygons.length ? '6 4' : undefined}
                                                         />
                                                         <rect
@@ -526,7 +551,7 @@ export default function TestModelModal(props: Readonly<TestModelModalProps>): JS
                                                         <text
                                                             x={x1 + 4}
                                                             y={labelY + labelFontSize}
-                                                            fill='#ffffff'
+                                                            fill={token.colorTextLightSolid}
                                                             fontSize={labelFontSize}
                                                             fontWeight='bold'
                                                         >
@@ -597,7 +622,7 @@ export default function TestModelModal(props: Readonly<TestModelModalProps>): JS
                                         dataIndex: 'class_name',
                                         key: 'class_name',
                                         render: (clsName: string, record: DetectionRow) => (
-                                            <Tag color={getDetectionColor(record.class_id, clsName)}>
+                                            <Tag color={getDetectionTagColor(record.class_id, clsName)}>
                                                 {clsName}
                                             </Tag>
                                         ),
@@ -613,11 +638,16 @@ export default function TestModelModal(props: Readonly<TestModelModalProps>): JS
                                     {
                                         title: 'BBox',
                                         key: 'bbox',
-                                        render: (_: unknown, record: DetectionRow) => (
-                                            <Text type='secondary'>
-                                                {`${Math.round(record.bbox.x1)},${Math.round(record.bbox.y1)}–${Math.round(record.bbox.x2)},${Math.round(record.bbox.y2)}`}
-                                            </Text>
-                                        ),
+                                        render: (_: unknown, record: DetectionRow) => {
+                                            const {
+                                                x1, y1, x2, y2,
+                                            } = record.bbox;
+                                            const coords = [
+                                                `${Math.round(x1)},${Math.round(y1)}`,
+                                                `${Math.round(x2)},${Math.round(y2)}`,
+                                            ].join('–');
+                                            return <Text type='secondary'>{coords}</Text>;
+                                        },
                                     },
                                 ]}
                             />

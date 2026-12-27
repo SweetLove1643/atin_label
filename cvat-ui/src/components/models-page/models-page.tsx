@@ -41,6 +41,7 @@ import {
     HubModelStatusFilter,
     isAdminUser,
 } from './hub-utils';
+import { filterModels } from './model-list';
 import ReplaceWeightsModal from './replace-weights-modal';
 import TestModelModal from './test-model-modal';
 import TopBar from './top-bar';
@@ -129,10 +130,18 @@ function ModelsPageComponent(): JSX.Element {
     // Preserve built-in/plugin models (e.g. SAM) if any are not already managed by Model Hub.
     const extraPluginModels = useMemo(() => {
         const combined = [...interactors, ...detectors, ...trackers, ...reid];
-        return combined.filter((m) => (
+        const externalOnly = combined.filter((m) => (
             m.provider !== ModelProviders.CVAT && !hubModelByName.has(String(m.id))
         ));
-    }, [interactors, detectors, trackers, reid, hubModelByName]);
+        return filterModels(externalOnly, {
+            page: 1,
+            pageSize: Math.max(1, externalOnly.length),
+            id: null,
+            search: search || null,
+            filter: null,
+            sort: null,
+        });
+    }, [interactors, detectors, trackers, reid, hubModelByName, search]);
 
     const handleToggleLoad = useCallback(async (model: HubModelRecord) => {
         const result = await dispatch(
@@ -397,5 +406,7 @@ function ModelsPageComponent(): JSX.Element {
         </div>
     );
 }
+
+export { config as legacyModelsFilterConfig } from './models-filter-configuration';
 
 export default React.memo(ModelsPageComponent);

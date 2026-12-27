@@ -365,7 +365,7 @@ export default function ReplaceWeightsModal(
                 skip_inspect: Boolean(inspectError && !inspectResult),
             });
 
-            if (res.confirmationRequired) {
+            if (res.confirmationRequired && res.labelDiff) {
                 setServerDiff(res.labelDiff);
                 return;
             }
@@ -380,7 +380,8 @@ export default function ReplaceWeightsModal(
                 dispatch(refreshHubStateAsync(true)),
                 fetchVersions(model.name),
             ]);
-            message.success(`Updated "${model.name}" to v${res.model.version}`);
+            const nextVersion = res.model?.version ?? (model.version + 1);
+            message.success(`Updated "${model.name}" to v${nextVersion}`);
             setActiveTab('versions');
         } catch (err) {
             setReplaceError(err instanceof Error ? err.message : String(err));
@@ -400,7 +401,7 @@ export default function ReplaceWeightsModal(
                 ...(version !== undefined ? { version } : {}),
                 confirm_label_change: confirm,
             });
-            if (res.confirmationRequired) {
+            if (res.confirmationRequired && res.labelDiff) {
                 setPendingRollback({ version, diff: res.labelDiff });
                 return;
             }
@@ -409,7 +410,8 @@ export default function ReplaceWeightsModal(
                 dispatch(refreshHubStateAsync(true)),
                 fetchVersions(model.name),
             ]);
-            message.success(`Rolled back "${model.name}" to v${res.model.version}`);
+            const restoredVersion = res.model?.version ?? version ?? currentVersion;
+            message.success(`Rolled back "${model.name}" to v${restoredVersion}`);
         } catch (err) {
             setRollbackError(err instanceof Error ? err.message : String(err));
         } finally {
@@ -418,6 +420,13 @@ export default function ReplaceWeightsModal(
     };
 
     const hasPreviousVersion = versions.some((item) => item.version !== currentVersion);
+
+    let uploadProgressStatus: 'exception' | 'active' | 'success' = 'success';
+    if (uploadError) {
+        uploadProgressStatus = 'exception';
+    } else if (uploading) {
+        uploadProgressStatus = 'active';
+    }
 
     return (
         <Modal
@@ -477,7 +486,8 @@ export default function ReplaceWeightsModal(
                                             <Text strong>{selectedFile.name}</Text>
                                             <Space>
                                                 <Text type='secondary'>
-                                                    {`${formatBytes(uploadedBytes)} / ${formatBytes(selectedFile.size)}`}
+                                                    {`${formatBytes(uploadedBytes)} / ` +
+                                                        `${formatBytes(selectedFile.size)}`}
                                                 </Text>
                                                 {uploading && (
                                                     <Button
@@ -491,7 +501,7 @@ export default function ReplaceWeightsModal(
                                         </div>
                                         <Progress
                                             percent={uploadPercent}
-                                            status={uploadError ? 'exception' : (uploading ? 'active' : 'success')}
+                                            status={uploadProgressStatus}
                                         />
                                     </div>
                                 )}
@@ -584,14 +594,18 @@ export default function ReplaceWeightsModal(
                                                 description={(
                                                     <Space direction='vertical' size='small'>
                                                         <Text>
-                                                            Existing task and project preset label mappings may become misaligned.
+                                                            Existing task and project preset
+                                                            {' '}
+                                                            label mappings may become misaligned.
                                                         </Text>
                                                         {renderLabelDiffSummary(activeDiff)}
                                                         <Checkbox
                                                             checked={confirmLabelChange}
                                                             onChange={(e) => setConfirmLabelChange(e.target.checked)}
                                                         >
-                                                            I understand label mappings may drift and confirm replacing weights
+                                                            I understand label mappings may drift
+                                                            {' '}
+                                                            and confirm replacing weights
                                                         </Checkbox>
                                                     </Space>
                                                 )}
@@ -664,7 +678,9 @@ export default function ReplaceWeightsModal(
                                         description={(
                                             <Space direction='vertical' size='small'>
                                                 <Text>
-                                                    Rolling back will change labels, which can affect existing label mappings.
+                                                    Rolling back will change labels, which can
+                                                    {' '}
+                                                    affect existing label mappings.
                                                 </Text>
                                                 {renderLabelDiffSummary(pendingRollback.diff)}
                                                 <Space>
@@ -761,7 +777,10 @@ export default function ReplaceWeightsModal(
                                                     <Button
                                                         size='small'
                                                         icon={<RollbackOutlined />}
-                                                        disabled={row.version === currentVersion || rollingBackVersion !== null}
+                                                        disabled={
+                                                            row.version === currentVersion ||
+                                                            rollingBackVersion !== null
+                                                        }
                                                         loading={rollingBackVersion === row.version}
                                                         onClick={() => executeRollback(row.version, false)}
                                                     >

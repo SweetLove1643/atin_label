@@ -2050,7 +2050,7 @@ function extractHubError(errorData: any): ServerError {
 
     const detail = errorData?.response?.data?.detail;
     if (detail !== undefined && detail !== null) {
-        const status = errorData.response.status;
+        const { status } = errorData.response;
         const statusText = errorData.response.statusText || errorData.code || '';
 
         if (Array.isArray(detail)) {

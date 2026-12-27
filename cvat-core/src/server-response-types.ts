@@ -718,15 +718,11 @@ export type HubModelMutationResponse = HubModelRecord & {
     rolled_back_to?: number;
 };
 
-export type HubModelMutationResult =
-    | {
-        confirmationRequired: false;
-        model: HubModelMutationResponse;
-    }
-    | {
-        confirmationRequired: true;
-        labelDiff: HubLabelChangeConfirmationDetail;
-    };
+export interface HubModelMutationResult {
+    confirmationRequired: boolean;
+    model?: HubModelMutationResponse;
+    labelDiff?: HubLabelChangeConfirmationDetail;
+}
 
 export interface HubDetectionBBox {
     x1: number;

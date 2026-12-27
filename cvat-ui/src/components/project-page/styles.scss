@@ -128,8 +128,8 @@
     gap: $grid-unit-size;
     padding: $grid-unit-size $grid-unit-size * 1.5;
     border: 1px solid $border-color-1;
-    border-radius: var(--cvat-border-radius-sm, 6px);
-    background: var(--cvat-color-fill-alter, $background-color-2);
+    border-radius: var(--cvat-border-radius-sm);
+    background: var(--cvat-color-fill-alter);
 }
 
 .cvat-project-autolabel-preset-info {

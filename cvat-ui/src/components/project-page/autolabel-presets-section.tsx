@@ -209,9 +209,12 @@ export default function AutolabelPresetsSection(
                                         {preset.cleanup && <Tag>Cleanup</Tag>}
                                     </Space>
                                     <Text type='secondary'>
-                                        {preset.updated_by?.username ?
-                                            `Updated by ${preset.updated_by.username} · ${dayjs(preset.updated_date).fromNow()}` :
-                                            `Updated ${dayjs(preset.updated_date).fromNow()}`}
+                                        {preset.updated_by?.username ? (
+                                            `Updated by ${preset.updated_by.username} · ` +
+                                            `${dayjs(preset.updated_date).fromNow()}`
+                                        ) : (
+                                            `Updated ${dayjs(preset.updated_date).fromNow()}`
+                                        )}
                                     </Text>
                                 </div>
 

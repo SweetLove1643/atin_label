@@ -344,8 +344,8 @@
     gap: $grid-unit-size;
     margin-top: $grid-unit-size * 1.5;
     padding: $grid-unit-size;
-    border-radius: var(--cvat-border-radius-sm, 6px);
-    background: var(--cvat-color-fill-alter, $background-color-2);
+    border-radius: var(--cvat-border-radius-sm);
+    background: var(--cvat-color-fill-alter);
 }
 
 .cvat-hub-model-card-metric {
@@ -394,7 +394,7 @@
     padding: $grid-unit-size * 1.5;
     border: 1px solid $border-color-1;
     border-radius: $border-radius-base;
-    background: var(--cvat-color-fill-alter, $background-color-2);
+    background: var(--cvat-color-fill-alter);
 }
 
 .cvat-hub-upload-progress-header {
@@ -505,7 +505,7 @@
     padding: $grid-unit-size * 1.5;
     border: 1px solid $border-color-1;
     border-radius: $border-radius-base;
-    background: var(--cvat-color-fill-alter, $background-color-2);
+    background: var(--cvat-color-fill-alter);
 }
 
 .cvat-hub-test-threshold-bar {
@@ -533,7 +533,7 @@
     padding: $grid-unit-size;
     border: 1px solid $border-color-1;
     border-radius: $border-radius-base;
-    background: var(--cvat-color-fill-tertiary, $background-color-2);
+    background: var(--cvat-color-fill-tertiary);
     overflow: auto;
 }
 
@@ -565,7 +565,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--cvat-color-bg-mask, rgba(0, 0, 0, 45%));
+    background: var(--cvat-color-bg-mask);
 }
 
 .cvat-hub-test-results-pane {

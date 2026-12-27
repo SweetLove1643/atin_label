@@ -361,22 +361,21 @@ export function getHubSystemAsync(): ThunkAction<Promise<void>> {
 }
 
 export function refreshHubStateAsync(includeFunctions = true): ThunkAction<Promise<void>> {
-    return async (dispatch): Promise<void> => {
-        const tasks: Promise<void>[] = [
+    return async (dispatch, getState): Promise<void> => {
+        await Promise.allSettled([
             dispatch(getHubModelsAsync()),
             dispatch(getHubSystemAsync()),
-        ];
-        if (includeFunctions) {
-            tasks.push(dispatch(getModelsAsync()));
+        ]);
+        if (includeFunctions && getState().models.hub.available) {
+            await dispatch(getModelsAsync());
         }
-        await Promise.allSettled(tasks);
     };
 }
 
 export function loadHubModelAsync(
     modelName: string,
-): ThunkAction<Promise<{ ok: true } | { ok: false; error: string }>> {
-    return async (dispatch): Promise<{ ok: true } | { ok: false; error: string }> => {
+): ThunkAction<Promise<{ ok: boolean; error?: string }>> {
+    return async (dispatch): Promise<{ ok: boolean; error?: string }> => {
         dispatch(modelsActions.hubModelActionStart(modelName, 'load'));
         try {
             await core.lambda.hub.loadModel(modelName);
@@ -393,8 +392,8 @@ export function loadHubModelAsync(
 
 export function unloadHubModelAsync(
     modelName: string,
-): ThunkAction<Promise<{ ok: true } | { ok: false; error: string }>> {
-    return async (dispatch): Promise<{ ok: true } | { ok: false; error: string }> => {
+): ThunkAction<Promise<{ ok: boolean; error?: string }>> {
+    return async (dispatch): Promise<{ ok: boolean; error?: string }> => {
         dispatch(modelsActions.hubModelActionStart(modelName, 'unload'));
         try {
             await core.lambda.hub.unloadModel(modelName);
@@ -412,8 +411,8 @@ export function unloadHubModelAsync(
 export function toggleHubModelEnabledAsync(
     modelName: string,
     enabled: boolean,
-): ThunkAction<Promise<{ ok: true } | { ok: false; error: string }>> {
-    return async (dispatch): Promise<{ ok: true } | { ok: false; error: string }> => {
+): ThunkAction<Promise<{ ok: boolean; error?: string }>> {
+    return async (dispatch): Promise<{ ok: boolean; error?: string }> => {
         dispatch(modelsActions.hubModelActionStart(modelName, 'toggle'));
         try {
             await core.lambda.hub.updateModel(modelName, { enabled });

@@ -305,6 +305,7 @@ export default function (
                 hub: {
                     ...state.hub,
                     available: action.payload.available ? state.hub.available : false,
+                    systemInfo: action.payload.available ? state.hub.systemInfo : null,
                     systemFetching: false,
                     systemError: action.payload.error,
                 },

@@ -72,6 +72,11 @@ function HubStatusBar(props: Readonly<HubStatusBarProps>): JSX.Element {
         Math.min(100, Math.round((gpu.vram_used_mb / gpu.vram_total_mb) * 100)) :
         0;
 
+    const diskInfoText = systemInfo?.disk ? (
+        `Disk free: ${formatBytes(systemInfo.disk.free_bytes)} · ` +
+        `Weights: ${formatBytes(systemInfo.disk.models_bytes)}`
+    ) : null;
+
     const gpuTooltip = gpu?.available ? (
         <div>
             {gpu.devices.map((dev) => (
@@ -79,20 +84,12 @@ function HubStatusBar(props: Readonly<HubStatusBarProps>): JSX.Element {
                     {`GPU ${dev.index} (${dev.name}): ${formatMb(dev.vram_used_mb)} / ${formatMb(dev.vram_total_mb)}`}
                 </div>
             ))}
-            {systemInfo?.disk && (
-                <div>
-                    {`Disk free: ${formatBytes(systemInfo.disk.free_bytes)} · Weights: ${formatBytes(systemInfo.disk.models_bytes)}`}
-                </div>
-            )}
+            {diskInfoText && <div>{diskInfoText}</div>}
         </div>
     ) : (
         <div>
             <div>Running in CPU mode (no CUDA GPU reported)</div>
-            {systemInfo?.disk && (
-                <div>
-                    {`Disk free: ${formatBytes(systemInfo.disk.free_bytes)} · Weights: ${formatBytes(systemInfo.disk.models_bytes)}`}
-                </div>
-            )}
+            {diskInfoText && <div>{diskInfoText}</div>}
         </div>
     );
 
@@ -105,7 +102,7 @@ function HubStatusBar(props: Readonly<HubStatusBarProps>): JSX.Element {
             <Space size='middle' wrap align='center'>
                 {statusTag}
 
-                {systemInfo && (
+                {hubAvailable && systemInfo && (
                     <CVATTooltip title={gpuTooltip}>
                         <div className='cvat-models-hub-vram-metric'>
                             <ThunderboltOutlined />
@@ -129,7 +126,7 @@ function HubStatusBar(props: Readonly<HubStatusBarProps>): JSX.Element {
                     </CVATTooltip>
                 )}
 
-                {systemInfo && (
+                {hubAvailable && systemInfo && (
                     <CVATTooltip title={loadedModelsTooltip}>
                         <Tag icon={<HddOutlined />}>
                             {`${systemInfo.models.loaded_count} / ${systemInfo.models.max_cached_models} loaded`}

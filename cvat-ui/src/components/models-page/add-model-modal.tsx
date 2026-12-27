@@ -369,6 +369,13 @@ export default function AddModelModal(props: Readonly<AddModelModalProps>): JSX.
 
     const inspectLabels = Object.entries(inspectResult?.labels || {});
 
+    let uploadProgressStatus: 'exception' | 'active' | 'success' = 'success';
+    if (uploadError) {
+        uploadProgressStatus = 'exception';
+    } else if (uploading) {
+        uploadProgressStatus = 'active';
+    }
+
     return (
         <Modal
             open={open}
@@ -437,7 +444,7 @@ export default function AddModelModal(props: Readonly<AddModelModalProps>): JSX.
                             </div>
                             <Progress
                                 percent={uploadPercent}
-                                status={uploadError ? 'exception' : (uploading ? 'active' : 'success')}
+                                status={uploadProgressStatus}
                             />
                         </div>
                     )}

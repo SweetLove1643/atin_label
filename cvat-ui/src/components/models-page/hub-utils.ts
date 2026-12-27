@@ -359,20 +359,25 @@ export function filterAndSortHubModels(
     return sorted;
 }
 
-export function getDetectionColor(classId: number, className: string): string {
-    const palette = [
-        '#1677ff',
-        '#52c41a',
-        '#fa8c16',
-        '#eb2f96',
-        '#13c2c2',
-        '#722ed1',
-        '#d48806',
-        '#f5222d',
-    ];
+export const DETECTION_TAG_COLORS = [
+    'blue',
+    'green',
+    'orange',
+    'magenta',
+    'cyan',
+    'purple',
+    'gold',
+    'red',
+] as const;
+
+export function getDetectionColorIndex(classId: number, className: string): number {
     let hash = Math.abs(classId);
     for (let i = 0; i < className.length; i += 1) {
         hash = (hash * 31 + className.charCodeAt(i)) % 100000;
     }
-    return palette[hash % palette.length];
+    return hash % DETECTION_TAG_COLORS.length;
+}
+
+export function getDetectionTagColor(classId: number, className: string): string {
+    return DETECTION_TAG_COLORS[getDetectionColorIndex(classId, className)];
 }
