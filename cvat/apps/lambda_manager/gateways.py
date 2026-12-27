@@ -41,15 +41,141 @@ class AIEngineAuthError(requests.RequestException):
     """Raised when the AI engine rejects authentication (HTTP 401/403)."""
 
 
-def sanitize_error_message(message: str, api_key: str) -> str:
-    """Redact AI engine API key (raw or URL-encoded) from strings."""
-    if not message or not api_key:
+def sanitize_error_message(message: str, api_key: str, base_url: str = "") -> str:
+    """Redact AI engine API key and base URL (raw or URL-encoded) from strings."""
+    if not message:
         return message
-    sanitized = message.replace(api_key, "[REDACTED]")
-    quoted_key = urllib.parse.quote(api_key, safe="")
-    if quoted_key:
-        sanitized = sanitized.replace(quoted_key, "[REDACTED]")
+    sanitized = message
+    if api_key:
+        sanitized = sanitized.replace(api_key, "[REDACTED]")
+        quoted_key = urllib.parse.quote(api_key, safe="")
+        if quoted_key:
+            sanitized = sanitized.replace(quoted_key, "[REDACTED]")
+    if base_url:
+        cleaned_url = str(base_url).strip().rstrip("/")
+        if cleaned_url:
+            sanitized = sanitized.replace(cleaned_url, "[REDACTED]")
+            quoted_url = urllib.parse.quote(cleaned_url, safe="")
+            if quoted_url:
+                sanitized = sanitized.replace(quoted_url, "[REDACTED]")
+            parsed = urllib.parse.urlsplit(cleaned_url)
+            if parsed.netloc:
+                sanitized = sanitized.replace(parsed.netloc, "[REDACTED]")
+                quoted_netloc = urllib.parse.quote(parsed.netloc, safe="")
+                if quoted_netloc:
+                    sanitized = sanitized.replace(quoted_netloc, "[REDACTED]")
     return sanitized
+
+
+def sanitize_payload(value: Any, api_key: str, base_url: str = "") -> Any:
+    """Recursively redact AI engine API key and base URL inside JSON payloads."""
+    if isinstance(value, str):
+        return sanitize_error_message(value, api_key, base_url)
+    if isinstance(value, list):
+        return [sanitize_payload(item, api_key, base_url) for item in value]
+    if isinstance(value, dict):
+        return {
+            (sanitize_error_message(k, api_key, base_url) if isinstance(k, str) else k): sanitize_payload(
+                v, api_key, base_url
+            )
+            for k, v in value.items()
+        }
+    return value
+
+
+DEFAULT_UPLOAD_STREAM_CHUNK_SIZE = 1024 * 1024  # 1 MiB
+
+
+class _RequestChunkStream:
+    """Iterates a Django request body in bounded chunks without buffering it in RAM."""
+
+    def __init__(
+        self,
+        django_request: Any,
+        *,
+        chunk_size: int = DEFAULT_UPLOAD_STREAM_CHUNK_SIZE,
+        first_chunk: bytes = b"",
+    ) -> None:
+        self._request = django_request
+        self._chunk_size = chunk_size
+        self._first_chunk = first_chunk
+
+    def __iter__(self):
+        if self._first_chunk:
+            first = self._first_chunk
+            self._first_chunk = b""
+            yield first
+        while True:
+            chunk = self._request.read(self._chunk_size)
+            if not chunk:
+                break
+            yield chunk
+
+
+class _SizedRequestChunkStream:
+    """Chunked stream with known Content-Length so requests avoids Transfer-Encoding: chunked."""
+
+    def __init__(
+        self,
+        django_request: Any,
+        content_length: int,
+        *,
+        chunk_size: int = DEFAULT_UPLOAD_STREAM_CHUNK_SIZE,
+    ) -> None:
+        self._request = django_request
+        self._length = content_length
+        self.len = content_length
+        self._chunk_size = chunk_size
+
+    def __len__(self) -> int:
+        return self._length
+
+    def __iter__(self):
+        remaining = self._length
+        while remaining > 0:
+            chunk = self._request.read(min(self._chunk_size, remaining))
+            if not chunk:
+                raise ValidationError(
+                    "Upload stream ended before Content-Length bytes were received",
+                    code=status.HTTP_400_BAD_REQUEST,
+                )
+            remaining -= len(chunk)
+            yield chunk
+
+
+def make_request_stream(
+    django_request: Any,
+    *,
+    chunk_size: int = DEFAULT_UPLOAD_STREAM_CHUNK_SIZE,
+) -> _RequestChunkStream | _SizedRequestChunkStream | bytes:
+    """Build a streaming body object from a Django HttpRequest without reading request.body."""
+    raw_length = django_request.META.get("CONTENT_LENGTH")
+    if raw_length in (None, ""):
+        first_chunk = django_request.read(chunk_size)
+        if not first_chunk:
+            return b""
+        return _RequestChunkStream(
+            django_request, chunk_size=chunk_size, first_chunk=first_chunk
+        )
+
+    try:
+        content_length = int(raw_length)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(
+            f"Invalid Content-Length header: {raw_length!r}",
+            code=status.HTTP_400_BAD_REQUEST,
+        ) from exc
+
+    if content_length < 0:
+        raise ValidationError(
+            "Content-Length must be non-negative",
+            code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if content_length == 0:
+        return b""
+
+    return _SizedRequestChunkStream(django_request, content_length, chunk_size=chunk_size)
 
 
 def _extract_error_detail(response: requests.Response) -> str:
@@ -126,6 +252,8 @@ class AIEngineGateway:
         connect_timeout: float | None = None,
         read_timeout: float | None = None,
         list_timeout: float | None = None,
+        upload_timeout: float | None = None,
+        management_timeout: float | None = None,
         session: requests.Session | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/") if base_url is not None else None
@@ -133,6 +261,8 @@ class AIEngineGateway:
         self._connect_timeout = connect_timeout
         self._read_timeout = read_timeout
         self._list_timeout = list_timeout
+        self._upload_timeout = upload_timeout
+        self._management_timeout = management_timeout
         self._session = session
 
     @property
@@ -168,6 +298,24 @@ class AIEngineGateway:
         return float(raw)
 
     @property
+    def upload_timeout(self) -> float:
+        raw = (
+            self._upload_timeout
+            if self._upload_timeout is not None
+            else getattr(settings, "AI_ENGINE_UPLOAD_TIMEOUT", 600.0)
+        )
+        return float(raw)
+
+    @property
+    def management_timeout(self) -> float:
+        raw = (
+            self._management_timeout
+            if self._management_timeout is not None
+            else getattr(settings, "AI_ENGINE_MANAGEMENT_TIMEOUT", 180.0)
+        )
+        return float(raw)
+
+    @property
     def _metadata_timeout(self) -> tuple[float, float]:
         # Every page asks for the model list, so an unreachable engine must be noticed quickly.
         return min(self.connect_timeout, 2.0), self.list_timeout
@@ -186,6 +334,8 @@ class AIEngineGateway:
             "_connect_timeout": self._connect_timeout,
             "_read_timeout": self._read_timeout,
             "_list_timeout": self._list_timeout,
+            "_upload_timeout": self._upload_timeout,
+            "_management_timeout": self._management_timeout,
         }
 
     def __setstate__(self, state: dict[str, Any]) -> None:
@@ -194,6 +344,8 @@ class AIEngineGateway:
         self._connect_timeout = state.get("_connect_timeout")
         self._read_timeout = state.get("_read_timeout")
         self._list_timeout = state.get("_list_timeout")
+        self._upload_timeout = state.get("_upload_timeout")
+        self._management_timeout = state.get("_management_timeout")
         self._session = None
 
     def _get_session(self) -> requests.Session:
@@ -202,50 +354,58 @@ class AIEngineGateway:
     def _headers(self, api_key: str) -> dict[str, str]:
         return {"X-API-Key": api_key} if api_key else {}
 
-    def _request(
+    def _send_request(
         self,
         method: str,
         path: str,
         *,
         timeout: tuple[float, float],
         params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
         files: dict[str, Any] | None = None,
+        data: Any = None,
         json_body: Any = None,
-    ) -> Any:
+    ) -> tuple[requests.Response, str, str]:
         base_url = self.base_url
         if not base_url:
             raise requests.ConnectionError("AI_ENGINE_URL is not configured")
 
         api_key = self._get_api_key()
         url = f"{base_url}{path}"
+        req_headers = dict(headers or {})
+        req_headers.update(self._headers(api_key))
+
+        request_kwargs: dict[str, Any] = {
+            "headers": req_headers,
+            "params": params,
+            "files": files,
+            "json": json_body,
+            "timeout": timeout,
+        }
+        if data is not None:
+            request_kwargs["data"] = data
 
         try:
             response = self._get_session().request(
                 method,
                 url,
-                headers=self._headers(api_key),
-                params=params,
-                files=files,
-                json=json_body,
-                timeout=timeout,
+                **request_kwargs,
             )
         except requests.Timeout:
             raise requests.Timeout(
                 sanitize_error_message(
-                    f"AI engine request timed out after {timeout[1]:g}s", api_key
+                    f"AI engine request timed out after {timeout[1]:g}s", api_key, base_url
                 )
             ) from None
         except requests.ConnectionError:
-            raise requests.ConnectionError(
-                sanitize_error_message(f"AI engine is unavailable at {base_url}", api_key)
-            ) from None
+            raise requests.ConnectionError("AI engine is unavailable") from None
         except requests.exceptions.ChunkedEncodingError as exc:
             raise requests.exceptions.ChunkedEncodingError(
-                sanitize_error_message(f"AI engine response interrupted: {exc}", api_key)
+                sanitize_error_message(f"AI engine response interrupted: {exc}", api_key, base_url)
             ) from None
         except requests.RequestException as exc:
             raise requests.RequestException(
-                sanitize_error_message(f"AI engine request failed: {exc}", api_key)
+                sanitize_error_message(f"AI engine request failed: {exc}", api_key, base_url)
             ) from None
 
         if response.status_code in (401, 403):
@@ -260,8 +420,29 @@ class AIEngineGateway:
                 response=response,
             )
 
+        return response, api_key, base_url
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        timeout: tuple[float, float],
+        params: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
+        json_body: Any = None,
+    ) -> Any:
+        response, api_key, base_url = self._send_request(
+            method,
+            path,
+            timeout=timeout,
+            params=params,
+            files=files,
+            json_body=json_body,
+        )
+
         if response.status_code >= 400:
-            detail = sanitize_error_message(_extract_error_detail(response), api_key)
+            detail = sanitize_error_message(_extract_error_detail(response), api_key, base_url)
             msg = f"AI engine returned HTTP {response.status_code}"
             if detail:
                 msg = f"{msg}: {detail}"
@@ -271,6 +452,43 @@ class AIEngineGateway:
             return response.json()
         except ValueError:
             raise requests.RequestException("AI engine returned invalid JSON response") from None
+
+    def hub_request(
+        self,
+        method: str,
+        path: str,
+        *,
+        timeout: tuple[float, float],
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        data: Any = None,
+        json_body: Any = None,
+    ) -> tuple[int, Any]:
+        """Proxy a management or inference request to Model Hub and preserve structured status/body."""
+        response, api_key, base_url = self._send_request(
+            method,
+            path,
+            timeout=timeout,
+            params=params,
+            headers=headers,
+            data=data,
+            json_body=json_body,
+        )
+
+        if response.status_code == 204:
+            return response.status_code, None
+
+        try:
+            payload = response.json()
+        except ValueError:
+            if response.status_code < 400:
+                raise requests.RequestException("AI engine returned invalid JSON response") from None
+            detail = sanitize_error_message(_extract_error_detail(response), api_key, base_url)
+            return response.status_code, {
+                "detail": detail or f"AI engine returned HTTP {response.status_code}"
+            }
+
+        return response.status_code, sanitize_payload(payload, api_key, base_url)
 
     def list(self):
         data = self._request(

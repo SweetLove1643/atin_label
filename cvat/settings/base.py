@@ -289,6 +289,7 @@ LOGIN_REDIRECT_URL = "/"
 OBJECTS_NOT_RELATED_WITH_ORG = [
     "user",
     "lambda_function",
+    "lambda_hub",
     "lambda_request",
     "server",
     "request",
@@ -389,10 +390,14 @@ AI_ENGINE_READ_TIMEOUT = float(
     os.getenv("AI_ENGINE_READ_TIMEOUT", os.getenv("AI_ENGINE_TIMEOUT", "120"))
 )
 AI_ENGINE_LIST_TIMEOUT = float(os.getenv("AI_ENGINE_LIST_TIMEOUT", "10"))
+AI_ENGINE_UPLOAD_TIMEOUT = float(os.getenv("AI_ENGINE_UPLOAD_TIMEOUT", "600"))
+AI_ENGINE_MANAGEMENT_TIMEOUT = float(os.getenv("AI_ENGINE_MANAGEMENT_TIMEOUT", "180"))
 
 assert AI_ENGINE_CONNECT_TIMEOUT > 0
 assert AI_ENGINE_READ_TIMEOUT > 0
 assert AI_ENGINE_LIST_TIMEOUT > 0
+assert AI_ENGINE_UPLOAD_TIMEOUT > 0
+assert AI_ENGINE_MANAGEMENT_TIMEOUT > 0
 
 AUTOLABEL_CONCURRENCY = int(os.getenv("CVAT_AUTOLABEL_CONCURRENCY", 3))
 assert AUTOLABEL_CONCURRENCY >= 1

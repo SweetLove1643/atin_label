@@ -1,0 +1,21 @@
+Scope,Resource,Context,Ownership,Limit,Method,URL,Privilege,Membership
+list,N/A,Sandbox,N/A,,GET,/lambda/presets,None,N/A
+list,N/A,Organization,N/A,,GET,/lambda/presets,None,Worker
+view,AutolabelPreset,Sandbox,"Project:owner, Project:assignee",,GET,/lambda/presets/{id},None,N/A
+view,AutolabelPreset,Sandbox,Job:staff,,GET,/lambda/presets/{id},Worker,N/A
+view,AutolabelPreset,Organization,N/A,,GET,/lambda/presets/{id},User,Maintainer
+view,AutolabelPreset,Organization,"Project:owner, Project:assignee",,GET,/lambda/presets/{id},None,Worker
+view,AutolabelPreset,Organization,Job:staff,,GET,/lambda/presets/{id},Worker,Worker
+view,AutolabelPreset,N/A,N/A,,GET,/lambda/presets/{id},Admin,N/A
+create,AutolabelPreset,Sandbox,"Project:owner, Project:assignee",,POST,/lambda/presets,Worker,N/A
+create,AutolabelPreset,Organization,N/A,,POST,/lambda/presets,User,Maintainer
+create,AutolabelPreset,Organization,"Project:owner, Project:assignee",,POST,/lambda/presets,Worker,Worker
+create,AutolabelPreset,N/A,N/A,,POST,/lambda/presets,Admin,N/A
+update,AutolabelPreset,Sandbox,"Project:owner, Project:assignee",,PATCH,/lambda/presets/{id},Worker,N/A
+update,AutolabelPreset,Organization,N/A,,PATCH,/lambda/presets/{id},User,Maintainer
+update,AutolabelPreset,Organization,"Project:owner, Project:assignee",,PATCH,/lambda/presets/{id},Worker,Worker
+update,AutolabelPreset,N/A,N/A,,PATCH,/lambda/presets/{id},Admin,N/A
+delete,AutolabelPreset,Sandbox,"Project:owner, Project:assignee",,DELETE,/lambda/presets/{id},Worker,N/A
+delete,AutolabelPreset,Organization,N/A,,DELETE,/lambda/presets/{id},User,Maintainer
+delete,AutolabelPreset,Organization,"Project:owner, Project:assignee",,DELETE,/lambda/presets/{id},Worker,Worker
+delete,AutolabelPreset,N/A,N/A,,DELETE,/lambda/presets/{id},Admin,N/A

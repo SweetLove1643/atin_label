@@ -2,8 +2,18 @@
 #
 # SPDX-License-Identifier: MIT
 
+import math
+from typing import Any
+
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
 from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
+
+from cvat.apps.engine.models import Project
+from cvat.apps.engine.serializers import BasicUserSerializer
+from cvat.apps.lambda_manager import models
+from cvat.apps.lambda_manager.validation import validate_safe_model_name
 
 
 class SublabelMappingEntrySerializer(serializers.Serializer):
@@ -97,3 +107,158 @@ class FunctionCallSerializer(serializers.Serializer):
     started = serializers.DateTimeField(allow_null=True)
     ended = serializers.DateTimeField(allow_null=True)
     exc_info = serializers.CharField(required=False, allow_null=True)
+
+
+class AutolabelPresetReadSerializer(serializers.ModelSerializer):
+    created_by = BasicUserSerializer(required=False, allow_null=True, read_only=True)
+    updated_by = BasicUserSerializer(required=False, allow_null=True, read_only=True)
+
+    class Meta:
+        model = models.AutolabelPreset
+        fields = (
+            "id",
+            "project_id",
+            "name",
+            "function_id",
+            "threshold",
+            "mapping",
+            "conv_mask_to_poly",
+            "cleanup",
+            "is_default",
+            "created_by",
+            "updated_by",
+            "created_date",
+            "updated_date",
+        )
+        read_only_fields = fields
+
+
+class AutolabelPresetWriteSerializer(serializers.ModelSerializer):
+    project_id = serializers.IntegerField(required=True)
+    name = serializers.CharField(max_length=256, required=False, default="Default")
+    function_id = serializers.CharField(max_length=128)
+    threshold = serializers.FloatField(required=False, allow_null=True, default=None)
+    mapping = serializers.DictField(
+        child=LabelMappingEntrySerializer(),
+        required=False,
+        default=dict,
+    )
+    conv_mask_to_poly = serializers.BooleanField(required=False, default=False)
+    cleanup = serializers.BooleanField(required=False, default=False)
+    is_default = serializers.BooleanField(required=False, default=False)
+
+    class Meta:
+        model = models.AutolabelPreset
+        fields = (
+            "project_id",
+            "name",
+            "function_id",
+            "threshold",
+            "mapping",
+            "conv_mask_to_poly",
+            "cleanup",
+            "is_default",
+        )
+
+    # pylint: disable=no-self-use
+    def validate_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Preset name must not be blank.")
+        return cleaned
+
+    # pylint: disable=no-self-use
+    def validate_function_id(self, value: str) -> str:
+        try:
+            return validate_safe_model_name(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.message) from exc
+
+    # pylint: disable=no-self-use
+    def validate_threshold(self, value: float | None) -> float | None:
+        if value is not None and (not math.isfinite(value) or not (0.0 <= value <= 1.0)):
+            raise serializers.ValidationError("threshold must be between 0.0 and 1.0.")
+        return value
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if self.instance is not None:
+            if "project_id" in attrs and attrs["project_id"] != self.instance.project_id:
+                raise serializers.ValidationError(
+                    {"project_id": "Changing preset project_id is not allowed."}
+                )
+            target_project_id = self.instance.project_id
+            target_name = attrs.get("name", self.instance.name)
+            dup_qs = models.AutolabelPreset.objects.filter(
+                project_id=target_project_id, name=target_name
+            ).exclude(pk=self.instance.pk)
+        else:
+            target_project_id = attrs["project_id"]
+            if not Project.objects.filter(pk=target_project_id).exists():
+                raise serializers.ValidationError(
+                    {"project_id": f"The specified project #{target_project_id} does not exist."}
+                )
+            target_name = attrs.get("name", "Default")
+            dup_qs = models.AutolabelPreset.objects.filter(
+                project_id=target_project_id, name=target_name
+            )
+
+        if dup_qs.exists():
+            raise serializers.ValidationError(
+                {"name": f"A preset named '{target_name}' already exists for this project."}
+            )
+        return attrs
+
+    def _current_user(self):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and getattr(user, "is_authenticated", False):
+            return user
+        return None
+
+    def to_representation(self, instance: models.AutolabelPreset) -> dict[str, Any]:
+        return AutolabelPresetReadSerializer(context=self.context).to_representation(instance)
+
+    @transaction.atomic
+    def create(self, validated_data: dict[str, Any]) -> models.AutolabelPreset:
+        project_id = validated_data.pop("project_id")
+        if validated_data.get("is_default"):
+            models.AutolabelPreset.objects.filter(
+                project_id=project_id, is_default=True
+            ).update(is_default=False)
+
+        user = self._current_user()
+        try:
+            return models.AutolabelPreset.objects.create(
+                project_id=project_id,
+                created_by=user,
+                updated_by=user,
+                **validated_data,
+            )
+        except IntegrityError as exc:
+            raise serializers.ValidationError(
+                "Could not save preset due to a conflicting preset name or default setting."
+            ) from exc
+
+    @transaction.atomic
+    def update(
+        self, instance: models.AutolabelPreset, validated_data: dict[str, Any]
+    ) -> models.AutolabelPreset:
+        validated_data.pop("project_id", None)
+        if validated_data.get("is_default") is True:
+            models.AutolabelPreset.objects.filter(
+                project_id=instance.project_id, is_default=True
+            ).exclude(pk=instance.pk).update(is_default=False)
+
+        for attr, val in validated_data.items():
+            setattr(instance, attr, val)
+        user = self._current_user()
+        if user is not None:
+            instance.updated_by = user
+
+        try:
+            instance.save()
+        except IntegrityError as exc:
+            raise serializers.ValidationError(
+                "Could not update preset due to a conflicting preset name or default setting."
+            ) from exc
+        return instance
