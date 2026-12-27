@@ -970,7 +970,7 @@ class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
             processed_frames_seen.append(prepared.data["frame"])
             return orig_postprocess(prepared, response)
 
-        def record_progress(progress, failed_frames=None):
+        def record_progress(progress, failed_frames=None, **kwargs):
             recorded_progress.append(int(progress * 100))
             return True
 
@@ -1025,9 +1025,9 @@ class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
         recorded_progress = []
         orig_update_progress = LambdaJob._update_progress
 
-        def spy_update_progress(progress, failed_frames=None):
+        def spy_update_progress(progress, failed_frames=None, **kwargs):
             recorded_progress.append(int(progress * 100))
-            return orig_update_progress(progress, failed_frames)
+            return orig_update_progress(progress, failed_frames, **kwargs)
 
         with mock.patch.object(LambdaJob, "_update_progress", side_effect=spy_update_progress):
             req = self._run_request(

@@ -5040,7 +5040,6 @@ class TaskDataAPITestCase(ApiTestBase):
                 self.ChunkType.IMAGESET,
                 self.ChunkType.VIDEO,
                 image_sizes,
-                StorageMethodChoice.CACHE,
             )
 
     def _test_api_v2_tasks_id_data_create_can_use_chunked_cached_local_video(self, user):
@@ -5189,6 +5188,11 @@ class TaskDataAPITestCase(ApiTestBase):
                         self.ChunkType.IMAGESET,
                         self.ChunkType.IMAGESET,
                         image_sizes,
+                        expected_storage_method=(
+                            StorageMethodChoice.CACHE
+                            if use_cache or not settings.MEDIA_CACHE_ALLOW_STATIC_CACHE
+                            else StorageMethodChoice.FILE_SYSTEM
+                        ),
                         expected_uploaded_data_location=(
                             StorageChoice.LOCAL if copy_data else StorageChoice.SHARE
                         ),
@@ -8418,6 +8422,8 @@ class TaskChangeCloudStorageTestCase(_CloudStorageTestBase):
             )
 
 
+# Only tasks without static chunks can be moved to a backing cloud storage.
+@override_settings(MEDIA_CACHE_ALLOW_STATIC_CACHE=False)
 class TaskBackingCloudStorageTestCase(_CloudStorageTestBase, ExportApiTestBase):
     _IMAGE_PATHS = ["test_1.jpg", "test_2.jpg", "related_images/test_1_jpg/context_1.jpg"]
     _VIDEO_PATH = "test.mp4"

@@ -8,7 +8,7 @@ import {
     ActiveInference, ModelsQuery,
 } from 'reducers';
 import {
-    getCore, MLModel, RQStatus,
+    getCore, LambdaRequestProgress, MLModel, RQStatus,
 } from 'cvat-core-wrapper';
 import resolveModelPreviewFallback from 'utils/model-preview';
 
@@ -121,9 +121,21 @@ function listen(
     dispatch: (action: ModelsActions) => void,
 ): void {
     const {
-        id, function: func, status, progress, exc_info: error,
+        id,
+        function: func,
+        status,
+        progress,
+        exc_info: error,
+        processed_frames: processedFrames,
+        total_frames: totalFrames,
+        failed_frames: failedFrames,
+        failed_frames_count: failedFramesCount,
+        speed,
     } = functionRequest;
     const { task: taskID, id: functionID } = func;
+    const initialFailedCount = typeof failedFramesCount === 'number' ?
+        failedFramesCount :
+        (failedFrames?.length ?? 0);
 
     dispatch(
         modelsActions.getInferenceStatusSuccess(taskID, {
@@ -132,39 +144,55 @@ function listen(
             functionID,
             error,
             id,
+            processedFrames: processedFrames ?? 0,
+            totalFrames: totalFrames ?? null,
+            failedFramesCount: initialFailedCount,
+            speed: speed ?? null,
         }),
     );
 
     core.lambda
-        .listen(id, (_status: RQStatus, _progress: number, message?: string) => {
-            if (_status === RQStatus.FAILED || _status === RQStatus.UNKNOWN) {
+        .listen(
+            id,
+            (_status: RQStatus, _progress: number, message?: string, details?: LambdaRequestProgress) => {
+                const progressDetails = {
+                    processedFrames: details?.processedFrames ?? 0,
+                    totalFrames: details?.totalFrames ?? null,
+                    failedFramesCount: details?.failedFramesCount ?? 0,
+                    speed: details?.speed ?? null,
+                };
+
+                if (_status === RQStatus.FAILED || _status === RQStatus.UNKNOWN) {
+                    dispatch(
+                        modelsActions.getInferenceStatusFailed(
+                            taskID,
+                            {
+                                status: _status,
+                                progress: _progress,
+                                functionID,
+                                error: message as string,
+                                id,
+                                ...progressDetails,
+                            },
+                            new Error(`Inference status for the task ${taskID} is ${_status}. ${message}`),
+                        ),
+                    );
+
+                    return;
+                }
+
                 dispatch(
-                    modelsActions.getInferenceStatusFailed(
-                        taskID,
-                        {
-                            status: _status,
-                            progress: _progress,
-                            functionID,
-                            error: message as string,
-                            id,
-                        },
-                        new Error(`Inference status for the task ${taskID} is ${_status}. ${message}`),
-                    ),
+                    modelsActions.getInferenceStatusSuccess(taskID, {
+                        status: _status,
+                        progress: _progress,
+                        functionID,
+                        error: message as string,
+                        id,
+                        ...progressDetails,
+                    }),
                 );
-
-                return;
-            }
-
-            dispatch(
-                modelsActions.getInferenceStatusSuccess(taskID, {
-                    status: _status,
-                    progress: _progress,
-                    functionID,
-                    error: message as string,
-                    id,
-                }),
-            );
-        })
+            },
+        )
         .catch((e: unknown) => {
             const msg = e instanceof Error ? e.message : String(e);
             dispatch(

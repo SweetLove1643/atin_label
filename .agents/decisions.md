@@ -21,7 +21,8 @@ Do Claude ghi. "Bạn" = chủ sản phẩm quyết. "Claude" = Claude tự quy�
 | 15 | 2026-12-27 | Gemini là nhóm chính; nhóm Claude trong agy chỉ dùng khi Gemini hết | Claude | Nhóm Claude cạn rất nhanh: hai task đã tốn 50% quota tuần. Vẫn dùng hết cả hai nhóm như quyết định 5 |
 | 16 | 2026-12-27 | Gỡ hẳn module `growth` và xin phép nhận email quảng bá | Claude | Chỉ phục vụ lời nhắc "Star CVAT trên GitHub" |
 | 17 | 2026-12-27 | Test bị bỏ qua xem như chưa chạy; phải chạy trong container có đủ thư viện | Claude | Một lỗi làm engine không khởi động được đã lọt vì test bị bỏ qua |
-| 18 | 2026-12-27 | Frame video gửi model dạng JPEG 95 thay PNG | Claude | Nhanh hơn nhiều; quay lại PNG nếu đo trên GPU server lệch quá 1% |
+| 18 | 2026-12-27 | Frame video gửi model dạng JPEG 95 thay PNG | Claude | Nhanh hơn nhiều; quay lại PNG nếu đo trên GPU server lệch quá 1%. **Đã thay bằng quyết định 22** |
 | 19 | 2026-12-27 | Plugin SAM kiểu cũ ngừng hoạt động cho tới SAM 2 ở phase 7 | Claude | File `decoder.onnx` không có trong mã nguồn gốc |
 | 20 | 2026-12-27 | Giới hạn khi đọc file model tính theo RAM thật, không theo bộ nhớ ảo | Claude | PyTorch CUDA cần 13 GB ảo nhưng chỉ 0,44 GB RAM |
 | 21 | 2026-12-27 | AI engine tắt thì app coi như chưa có model, không báo lỗi ở mọi trang | Claude | Gán nhãn tay không phụ thuộc AI; trạng thái engine sẽ hiện ở trang Models |
+| 22 | 2026-12-27 | Frame video gửi model dạng BMP, thay cho JPEG 95 (quyết định 18) | Claude | JPEG làm lệch 4,2% số khung trên model thật; BMP không mất dữ liệu mà còn nhanh hơn. Đánh đổi: 6 MB mỗi frame, phù hợp khi app và AI engine ở cùng máy |

@@ -318,7 +318,11 @@ function prepareData(details) {
 class WorkerWrappedAxios {
     constructor() {
         const worker = new Worker(new URL('./download.worker', import.meta.url));
-        const requests = {};
+        const requests: Record<number, {
+            resolve: (value: unknown) => void;
+            reject: (reason?: unknown) => void;
+            cleanup: () => void;
+        }> = {};
         let requestId = 0;
 
         function getAxiosErrorCode(status: number): string {
@@ -335,38 +339,38 @@ class WorkerWrappedAxios {
 
         worker.onmessage = (e) => {
             if (e.data.id in requests) {
-                try {
-                    if (e.data.isSuccess) {
-                        requests[e.data.id].resolve({
-                            data: e.data.responseData,
-                            headers: e.data.headers,
-                            telemetry: e.data.telemetry,
-                        });
-                    } else {
-                        let response: AxiosResponse | undefined;
-                        let code: AxiosError['code'];
-                        if (typeof e.data.code === 'number') {
-                            code = getAxiosErrorCode(e.data.code);
+                const request = requests[e.data.id];
+                delete requests[e.data.id];
+                request.cleanup();
 
-                            if (e.data.code > 0) {
-                                response = {
-                                    data: e.data.message,
-                                    status: e.data.code,
-                                    statusText: code,
+                if (e.data.isSuccess) {
+                    request.resolve({
+                        data: e.data.responseData,
+                        headers: e.data.headers,
+                        telemetry: e.data.telemetry,
+                    });
+                } else {
+                    let response: AxiosResponse | undefined;
+                    let code: AxiosError['code'];
+                    if (typeof e.data.code === 'number') {
+                        code = getAxiosErrorCode(e.data.code);
+
+                        if (e.data.code > 0) {
+                            response = {
+                                data: e.data.message,
+                                status: e.data.code,
+                                statusText: code,
+                                headers: new AxiosHeaders(),
+                                config: {
                                     headers: new AxiosHeaders(),
-                                    config: {
-                                        headers: new AxiosHeaders(),
-                                    },
-                                };
-                            }
+                                },
+                            };
                         }
-
-                        requests[e.data.id].reject(
-                            new AxiosError(e.data.message, code, undefined, undefined, response),
-                        );
                     }
-                } finally {
-                    delete requests[e.data.id];
+
+                    request.reject(
+                        new AxiosError(e.data.message, code, undefined, undefined, response),
+                    );
                 }
             }
         };
@@ -379,10 +383,26 @@ class WorkerWrappedAxios {
             return requestId++;
         }
 
-        async function get(url: string, requestConfig) {
+        async function get(url: string, requestConfig, signal?: AbortSignal) {
+            if (signal?.aborted) {
+                throw new AxiosError('Request aborted', AxiosError.ERR_CANCELED);
+            }
+
             return new Promise((resolve, reject) => {
                 const newRequestId = getRequestId();
-                requests[newRequestId] = { resolve, reject };
+                const onAbort = (): void => {
+                    if (newRequestId in requests) {
+                        delete requests[newRequestId];
+                        worker.postMessage({ type: 'abort', id: newRequestId });
+                        reject(new AxiosError('Request aborted', AxiosError.ERR_CANCELED));
+                    }
+                };
+                const cleanup = (): void => {
+                    signal?.removeEventListener('abort', onAbort);
+                };
+
+                requests[newRequestId] = { resolve, reject, cleanup };
+                signal?.addEventListener('abort', onAbort, { once: true });
                 worker.postMessage({
                     url,
                     config: requestConfig,
@@ -1726,7 +1746,12 @@ async function getImageContext(jid: number, frame: number): Promise<ArrayBuffer>
     }
 }
 
-async function getData(jid: number, chunk: number, quality: ChunkQuality): Promise<ArrayBuffer> {
+async function getData(
+    jid: number,
+    chunk: number,
+    quality: ChunkQuality,
+    signal?: AbortSignal,
+): Promise<ArrayBuffer> {
     const { backendAPI } = config;
     const pageWasVisible = isPageVisible();
     const pageVisibilityVersionAtStart = pageVisibilityCounter;
@@ -1740,7 +1765,7 @@ async function getData(jid: number, chunk: number, quality: ChunkQuality): Promi
                 index: chunk,
             },
             responseType: 'arraybuffer',
-        });
+        }, signal);
 
         const pageWasVisibleThroughoutDownload = pageWasVisible &&
             isPageVisible() && pageVisibilityCounter === pageVisibilityVersionAtStart;
@@ -1753,6 +1778,11 @@ async function getData(jid: number, chunk: number, quality: ChunkQuality): Promi
 
         return response.data;
     } catch (errorData) {
+        if (signal?.aborted || (errorData instanceof AxiosError && errorData.code === AxiosError.ERR_CANCELED)) {
+            const abortError = new Error('Chunk request aborted');
+            abortError.name = 'AbortError';
+            throw abortError;
+        }
         throw generateError(errorData);
     }
 }
@@ -1995,11 +2025,17 @@ async function getLambdaRequests(): Promise<SerializedFunctionRequest[]> {
     }
 }
 
-async function getLambdaRequestStatus(requestID) {
+async function getLambdaRequestStatus(
+    requestID: string,
+    options?: { signal?: AbortSignal; timeout?: number },
+): Promise<SerializedFunctionRequest> {
     const { backendAPI } = config;
 
     try {
-        const response = await Axios.get(`${backendAPI}/lambda/requests/${requestID}`);
+        const response = await Axios.get(`${backendAPI}/lambda/requests/${requestID}`, {
+            timeout: options?.timeout ?? 10000,
+            signal: options?.signal,
+        });
         return response.data;
     } catch (errorData) {
         throw generateError(errorData);

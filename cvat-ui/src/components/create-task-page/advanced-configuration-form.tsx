@@ -88,7 +88,7 @@ export const AUDIO_ADVANCED_CONFIGURATION_SECTIONS = [
 const initialValues: AdvancedConfiguration = {
     imageQuality: 70,
     useZipChunks: true,
-    useCache: true,
+    useCache: false,
     copyData: false,
     sortingMethod: SortingMethod.LEXICOGRAPHICAL,
     useProjectSourceStorage: true,
@@ -430,7 +430,7 @@ class AdvancedConfigurationForm extends React.PureComponent<Props> {
                     valuePropName='checked'
                     className='cvat-settings-switch'
                 >
-                    <Switch defaultChecked />
+                    <Switch />
                 </Form.Item>
                 <Text className='cvat-text-color'>Use cache</Text>
                 <Tooltip title='Using cache to store data.'>

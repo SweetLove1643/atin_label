@@ -32,14 +32,265 @@ export interface TrackerResults {
     shapes: MinimalShape[];
 }
 
-class LambdaManager {
-    private listening: Record<number, {
-        onUpdate: ((status: RQStatus, progress: number, message?: string) => void)[];
-        timeout: number | null;
-    }>;
+export const POLL_INTERVAL_STARTED_MS = 2000;
+export const POLL_INTERVAL_QUEUED_MS = 5000;
+export const POLL_INTERVAL_HIDDEN_MS = 15000;
+export const STATUS_REQUEST_TIMEOUT_MS = 10000;
+export const ERROR_BACKOFF_BASE_MS = 5000;
+export const ERROR_BACKOFF_MAX_MS = 30000;
+export const MAX_CONSECUTIVE_ERRORS = 5;
+
+export interface LambdaRequestProgress {
+    processedFrames: number;
+    totalFrames: number | null;
+    failedFrames: number[];
+    failedFramesCount: number;
+    speed: number | null;
+}
+
+export type LambdaStatusCallback = (
+    status: RQStatus,
+    progress: number,
+    message?: string,
+    details?: LambdaRequestProgress,
+) => void;
+
+interface ListeningEntry {
+    onUpdate: LambdaStatusCallback[];
+    timeout: ReturnType<typeof globalThis.setTimeout> | null;
+    inFlight: boolean;
+    abortController: AbortController | null;
+    lastStatus: RQStatus;
+    lastProgress: number;
+    lastDetails: LambdaRequestProgress;
+    lastPollAt: number;
+    consecutiveErrors: number;
+}
+
+function isPageHidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
+function getPollDelay(status: RQStatus, consecutiveErrors: number): number {
+    if (consecutiveErrors > 0) {
+        const backoff = Math.min(
+            ERROR_BACKOFF_BASE_MS * (2 ** (consecutiveErrors - 1)),
+            ERROR_BACKOFF_MAX_MS,
+        );
+        return isPageHidden() ? Math.max(backoff, POLL_INTERVAL_HIDDEN_MS) : backoff;
+    }
+
+    if (isPageHidden()) {
+        return POLL_INTERVAL_HIDDEN_MS;
+    }
+
+    return status === RQStatus.QUEUED ? POLL_INTERVAL_QUEUED_MS : POLL_INTERVAL_STARTED_MS;
+}
+
+function isTransientPollError(error: unknown): boolean {
+    const code = (error as { code?: unknown } | null | undefined)?.code;
+    if (typeof code !== 'number') {
+        return true;
+    }
+
+    return code === 0 || code === 408 || code === 429 || code >= 500;
+}
+
+function extractProgressDetails(response: SerializedFunctionRequest): LambdaRequestProgress {
+    const failedFrames = Array.isArray(response.failed_frames) ?
+        response.failed_frames.filter((frame) => typeof frame === 'number') :
+        [];
+    const failedFramesCount = (
+        typeof response.failed_frames_count === 'number' &&
+        Number.isFinite(response.failed_frames_count)
+    ) ?
+        response.failed_frames_count :
+        failedFrames.length;
+    const processedFrames = (
+        typeof response.processed_frames === 'number' &&
+        Number.isFinite(response.processed_frames)
+    ) ?
+        response.processed_frames :
+        0;
+    const totalFrames = (
+        typeof response.total_frames === 'number' &&
+        Number.isFinite(response.total_frames)
+    ) ?
+        response.total_frames :
+        null;
+    const speed = (
+        typeof response.speed === 'number' &&
+        Number.isFinite(response.speed)
+    ) ?
+        response.speed :
+        null;
+
+    return {
+        processedFrames,
+        totalFrames,
+        failedFrames,
+        failedFramesCount,
+        speed,
+    };
+}
+
+export class LambdaManager {
+    private listening: Record<string, ListeningEntry>;
+    private visibilityListenerAttached = false;
 
     constructor() {
         this.listening = {};
+    }
+
+    private handleVisibilityChange = (): void => {
+        const now = Date.now();
+        for (const [requestID, entry] of Object.entries(this.listening)) {
+            if (entry.inFlight || entry.consecutiveErrors > 0 || entry.lastPollAt === 0) {
+                continue;
+            }
+
+            const targetDelay = getPollDelay(entry.lastStatus, 0);
+            const elapsed = Math.max(0, now - entry.lastPollAt);
+            const remaining = Math.max(0, targetDelay - elapsed);
+            this.schedulePoll(requestID, remaining);
+        }
+    };
+
+    private ensureVisibilityListener(): void {
+        if (this.visibilityListenerAttached || typeof document === 'undefined') {
+            return;
+        }
+
+        document.addEventListener('visibilitychange', this.handleVisibilityChange);
+        this.visibilityListenerAttached = true;
+    }
+
+    private detachVisibilityListenerIfIdle(): void {
+        if (
+            !this.visibilityListenerAttached ||
+            typeof document === 'undefined' ||
+            Object.keys(this.listening).length > 0
+        ) {
+            return;
+        }
+
+        document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+        this.visibilityListenerAttached = false;
+    }
+
+    private schedulePoll(requestID: string, delay: number): void {
+        const entry = this.listening[requestID];
+        if (!entry || entry.inFlight) {
+            return;
+        }
+
+        if (entry.timeout !== null) {
+            globalThis.clearTimeout(entry.timeout);
+            entry.timeout = null;
+        }
+
+        entry.timeout = globalThis.setTimeout(() => {
+            this.poll(requestID);
+        }, Math.max(0, delay));
+    }
+
+    private stopListening(requestID: string): void {
+        const entry = this.listening[requestID];
+        if (!entry) {
+            return;
+        }
+
+        if (entry.timeout !== null) {
+            globalThis.clearTimeout(entry.timeout);
+            entry.timeout = null;
+        }
+
+        delete this.listening[requestID];
+        entry.abortController?.abort();
+        entry.abortController = null;
+        this.detachVisibilityListenerIfIdle();
+    }
+
+    private poll(requestID: string): void {
+        const entry = this.listening[requestID];
+        if (!entry || entry.inFlight) {
+            return;
+        }
+
+        if (entry.timeout !== null) {
+            globalThis.clearTimeout(entry.timeout);
+            entry.timeout = null;
+        }
+
+        entry.inFlight = true;
+        const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        entry.abortController = abortController;
+
+        serverProxy.lambda.status(requestID, {
+            timeout: STATUS_REQUEST_TIMEOUT_MS,
+            signal: abortController?.signal,
+        }).then((response) => {
+            if (this.listening[requestID] !== entry) {
+                return;
+            }
+
+            entry.inFlight = false;
+            entry.abortController = null;
+            entry.lastPollAt = Date.now();
+            entry.consecutiveErrors = 0;
+
+            const { status } = response;
+            const details = extractProgressDetails(response);
+            entry.lastDetails = details;
+
+            if ([RQStatus.QUEUED, RQStatus.STARTED].includes(status)) {
+                const progress = response.progress ?? 0;
+                entry.lastStatus = status;
+                entry.lastProgress = progress;
+
+                const callbacks = [...entry.onUpdate];
+                callbacks.forEach((update) => update(status, progress, undefined, details));
+                if (this.listening[requestID] === entry) {
+                    this.schedulePoll(requestID, getPollDelay(status, 0));
+                }
+            } else {
+                const progress = status === RQStatus.FINISHED ?
+                    (response.progress ?? 100) :
+                    (response.progress ?? 0);
+                const message = status === RQStatus.FINISHED ? undefined : (response.exc_info ?? '');
+                const callbacks = [...entry.onUpdate];
+                this.stopListening(requestID);
+                callbacks.forEach((update) => update(status, progress, message, details));
+            }
+        }).catch((error) => {
+            if (this.listening[requestID] !== entry) {
+                return;
+            }
+
+            entry.inFlight = false;
+            entry.abortController = null;
+            entry.lastPollAt = Date.now();
+
+            if (
+                isTransientPollError(error) &&
+                entry.consecutiveErrors + 1 < MAX_CONSECUTIVE_ERRORS
+            ) {
+                entry.consecutiveErrors += 1;
+                const delay = getPollDelay(entry.lastStatus, entry.consecutiveErrors);
+                this.schedulePoll(requestID, delay);
+                return;
+            }
+
+            const { lastProgress, lastDetails } = entry;
+            const callbacks = [...entry.onUpdate];
+            this.stopListening(requestID);
+            callbacks.forEach((update) => update(
+                RQStatus.UNKNOWN,
+                lastProgress,
+                `Could not get a status of the request ${requestID}. ${error.toString()}`,
+                lastDetails,
+            ));
+        });
     }
 
     async list(): Promise<{ models: MLModel[], count: number }> {
@@ -127,71 +378,46 @@ class LambdaManager {
             .filter((request) => [RQStatus.QUEUED, RQStatus.STARTED].includes(request.status));
     }
 
-    async cancel(requestID): Promise<void> {
+    async cancel(requestID: string): Promise<void> {
         if (typeof requestID !== 'string') {
             throw new ArgumentError(`Request id argument is required to be a string. But got ${requestID}`);
         }
 
         await serverProxy.lambda.cancel(requestID);
-        if (this.listening[requestID]) {
-            clearTimeout(this.listening[requestID].timeout);
-            delete this.listening[requestID];
-        }
+        this.stopListening(requestID);
     }
 
     async listen(
         requestID: string,
-        callback: (status: RQStatus, progress: number, message?: string) => void,
+        callback: LambdaStatusCallback,
     ): Promise<void> {
         if (requestID in this.listening) {
-            this.listening[requestID].onUpdate.push(callback);
+            if (!this.listening[requestID].onUpdate.includes(callback)) {
+                this.listening[requestID].onUpdate.push(callback);
+            }
             // already listening, avoid sending extra requests
             return;
         }
 
-        const timeoutCallback = (): void => {
-            serverProxy.lambda.status(requestID).then((response) => {
-                const { status } = response;
-                if (requestID in this.listening) {
-                    // check it was not cancelled
-                    const { onUpdate } = this.listening[requestID];
-                    if ([RQStatus.QUEUED, RQStatus.STARTED].includes(status)) {
-                        onUpdate.forEach((update) => update(status, response.progress || 0));
-                        this.listening[requestID].timeout = window
-                            .setTimeout(timeoutCallback, status === RQStatus.QUEUED ? 30000 : 10000);
-                    } else {
-                        delete this.listening[requestID];
-                        if (status === RQStatus.FINISHED) {
-                            onUpdate
-                                .forEach((update) => update(status, response.progress ?? 100));
-                        } else {
-                            onUpdate
-                                .forEach((update) => update(status, response.progress ?? 0, response.exc_info ?? ''));
-                        }
-                    }
-                }
-            }).catch((error) => {
-                if (requestID in this.listening) {
-                    // check it was not cancelled
-                    const { onUpdate } = this.listening[requestID];
-                    onUpdate
-                        .forEach((update) => update(
-                            RQStatus.UNKNOWN,
-                            0,
-                            `Could not get a status of the request ${requestID}. ${error.toString()}`,
-                        ));
-                }
-            }).finally(() => {
-                if (requestID in this.listening) {
-                    this.listening[requestID].timeout = null;
-                }
-            });
-        };
-
         this.listening[requestID] = {
             onUpdate: [callback],
-            timeout: window.setTimeout(timeoutCallback),
+            timeout: null,
+            inFlight: false,
+            abortController: null,
+            lastStatus: RQStatus.QUEUED,
+            lastProgress: 0,
+            lastDetails: {
+                processedFrames: 0,
+                totalFrames: null,
+                failedFrames: [],
+                failedFramesCount: 0,
+                speed: null,
+            },
+            lastPollAt: 0,
+            consecutiveErrors: 0,
         };
+        this.ensureVisibilityListener();
+        this.schedulePoll(requestID, 0);
     }
 }
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Type check, lint and build the UI in a container. Usage: bash dev/test_ui.sh [--no-build|--lint-only]
+# Set UI_DIST_DIR to an existing folder to keep the build (for browser tests without building the image).
 # Uses up to 4 GB of RAM, so runs from different checkouts wait for each other.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -7,7 +8,7 @@ root="$(pwd -W 2>/dev/null || pwd)"
 # Creating the container takes the name, so only one checkout runs at a time and the others wait here.
 until MSYS_NO_PATHCONV=1 docker create -i --rm --name atinlabel_ui_test -m 4g -e NO_BUILD="${1:-}" -e DISABLE_HUSKY=1 \
     -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-    -v "$root:/src:ro" -v atinlabel_dev_node_modules:/w/node_modules node:lts-slim bash -s >/dev/null 2>/tmp/ui_create.$$; do
+    ${UI_DIST_DIR:+-v "$UI_DIST_DIR:/out"} -v "$root:/src:ro" -v atinlabel_dev_node_modules:/w/node_modules node:lts-slim bash -s >/dev/null 2>/tmp/ui_create.$$; do
     grep -q "already in use" /tmp/ui_create.$$ || { cat /tmp/ui_create.$$; exit 1; }
     sleep 5
 done
@@ -36,6 +37,7 @@ report "lint" $lint /tmp/lint.log
 if [ "$NO_BUILD" != "--no-build" ]; then
     if yarn run build:cvat-ui >/tmp/build.log 2>&1; then
         echo "ok   build ($(du -sm cvat-ui/dist | cut -f1) MB)"
+        if [ -d /out ]; then cp -r cvat-ui/dist/. /out/; fi
     else
         echo "FAIL build"; tail -40 /tmp/build.log; status=1
     fi

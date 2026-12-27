@@ -508,6 +508,10 @@ export interface ActiveInference {
     error: string;
     id: string;
     functionID: string | number;
+    processedFrames?: number;
+    totalFrames?: number | null;
+    failedFramesCount?: number;
+    speed?: number | null;
 }
 
 export interface ModelsState {
