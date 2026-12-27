@@ -8,9 +8,9 @@ from __future__ import annotations
 import base64
 import io
 import json
-import re
 import textwrap
 import time
+import urllib.parse
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
@@ -35,13 +35,15 @@ from drf_spectacular.utils import (
     inline_serializer,
 )
 from PIL import Image
-from rest_framework import serializers, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
 import cvat.apps.dataset_manager as dm
 from cvat.apps.dataset_manager.task import PatchAction
 from cvat.apps.engine.log import ServerLogManager
 from cvat.apps.engine.media_io.frame_provider import FrameOutputType, TaskFrameProvider
+from cvat.apps.engine.mixins import PartialUpdateModelMixin
 from cvat.apps.engine.models import (
     Job,
     Label,
@@ -63,19 +65,33 @@ from cvat.apps.lambda_manager.gateways import (
     AIEngineAuthError,
     AIEngineGateway,
     InvalidFunctionMetadataError,
+    make_request_stream,
     sanitize_error_message,
 )
-from cvat.apps.lambda_manager.models import FunctionKind
-from cvat.apps.lambda_manager.permissions import LambdaPermission, LambdaRequestPermission
+from cvat.apps.lambda_manager.models import AutolabelPreset, FunctionKind
+from cvat.apps.lambda_manager.permissions import (
+    LambdaHubPermission,
+    LambdaPermission,
+    LambdaPresetPermission,
+    LambdaRequestPermission,
+)
 from cvat.apps.lambda_manager.request_queue import build_request_id, check_and_clear_conflicts
 from cvat.apps.lambda_manager.rq import LambdaRQMeta
 from cvat.apps.lambda_manager.serializers import (
+    AutolabelPresetReadSerializer,
+    AutolabelPresetWriteSerializer,
     FunctionCallRequestSerializer,
     FunctionCallSerializer,
 )
 from cvat.apps.lambda_manager.signals import internal_ai_agent_function_call_signal
 from cvat.apps.lambda_manager.snapshots import create_snapshot
 from cvat.apps.lambda_manager.utils import ROIHelper
+from cvat.apps.lambda_manager.validation import (
+    validate_safe_model_name,
+    validate_sha256_hex,
+    validate_upload_filename,
+    validate_upload_id,
+)
 
 slogger = ServerLogManager(__name__)
 
@@ -1423,23 +1439,24 @@ def return_response(success_code=status.HTTP_200_OK):
             data = None
             status_code = success_code
             api_key = getattr(settings, "AI_ENGINE_API_KEY", "")
+            base_url = getattr(settings, "AI_ENGINE_URL", "")
             try:
                 data = func(*args, **kwargs)
             except AIEngineAuthError as err:
                 status_code = status.HTTP_502_BAD_GATEWAY
-                data = sanitize_error_message(str(err), api_key)
+                data = sanitize_error_message(str(err), api_key, base_url)
             except requests.ConnectionError as err:
                 status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-                data = sanitize_error_message(str(err), api_key)
+                data = sanitize_error_message(str(err), api_key, base_url)
             except requests.HTTPError as err:
                 status_code = err.response.status_code
-                data = sanitize_error_message(str(err), api_key)
+                data = sanitize_error_message(str(err), api_key, base_url)
             except requests.Timeout as err:
                 status_code = status.HTTP_504_GATEWAY_TIMEOUT
-                data = sanitize_error_message(str(err), api_key)
+                data = sanitize_error_message(str(err), api_key, base_url)
             except requests.RequestException as err:
                 status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
-                data = sanitize_error_message(str(err), api_key)
+                data = sanitize_error_message(str(err), api_key, base_url)
             except ValidationError as err:
                 status_code = err.code or status.HTTP_400_BAD_REQUEST
                 data = err.message
@@ -1484,8 +1501,9 @@ class FunctionViewSet(viewsets.ViewSet):
     @return_response()
     def retrieve(self, request, func_id):
         self.check_object_permissions(request, func_id)
+        safe_id = validate_safe_model_name(func_id)
         gateway = AIEngineGateway()
-        return gateway.get(func_id).to_dict()
+        return gateway.get(safe_id).to_dict()
 
     @extend_schema(
         description=textwrap.dedent("""\
@@ -1509,6 +1527,7 @@ class FunctionViewSet(viewsets.ViewSet):
     @return_response()
     def call(self, request, func_id):
         self.check_object_permissions(request, func_id)
+        safe_id = validate_safe_model_name(func_id)
         try:
             job_id = request.data.get("job")
             job = None
@@ -1521,7 +1540,7 @@ class FunctionViewSet(viewsets.ViewSet):
             db_task = Task.objects.get(pk=task_id)
         except (KeyError, ObjectDoesNotExist) as err:
             raise ValidationError(
-                "`{}` lambda function was run ".format(func_id)
+                "`{}` lambda function was run ".format(safe_id)
                 + "with wrong arguments ({})".format(str(err)),
                 code=status.HTTP_400_BAD_REQUEST,
             )
@@ -1530,7 +1549,7 @@ class FunctionViewSet(viewsets.ViewSet):
             raise serializers.ValidationError("Auto-annotation is not available in audio tasks")
 
         gateway = AIEngineGateway()
-        lambda_func = gateway.get(func_id)
+        lambda_func = gateway.get(safe_id)
 
         converter = None
 
@@ -1547,7 +1566,7 @@ class FunctionViewSet(viewsets.ViewSet):
         )
 
         handle_function_call(
-            func_id,
+            safe_id,
             db_task,
             category="interactive",
             parameters={
@@ -1648,8 +1667,7 @@ class RequestViewSet(viewsets.ViewSet):
                 code=status.HTTP_400_BAD_REQUEST,
             )
 
-        if not re.fullmatch(FunctionViewSet.lookup_value_regex, function):
-            raise serializers.ValidationError("Function ID is invalid")
+        function = validate_safe_model_name(function)
 
         db_task = Task.objects.get(pk=task)
 
@@ -1707,3 +1725,519 @@ class RequestViewSet(viewsets.ViewSet):
         rq_job = queue.fetch_job(pk)
         self.check_object_permissions(request, rq_job)
         rq_job.delete()
+
+
+@extend_schema(tags=["lambda"])
+class LambdaHubViewSet(viewsets.ViewSet):
+    basename = "lambda_hub"
+    detail = False
+    iam_supports_organization_params = False
+    iam_permission_class = LambdaHubPermission
+    serializer_class = None
+
+    @staticmethod
+    def _handle_hub_call(fn: Callable[[], tuple[int, Any]]) -> Response:
+        api_key = getattr(settings, "AI_ENGINE_API_KEY", "")
+        base_url = getattr(settings, "AI_ENGINE_URL", "")
+        try:
+            status_code, data = fn()
+            return Response(data=data, status=status_code)
+        except ValidationError as err:
+            msg = sanitize_error_message(str(err.message), api_key, base_url)
+            return Response(
+                data={"detail": msg},
+                status=err.code or status.HTTP_400_BAD_REQUEST,
+            )
+        except AIEngineAuthError as err:
+            return Response(
+                data={"detail": sanitize_error_message(str(err), api_key, base_url)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except requests.ConnectionError as err:
+            return Response(
+                data={"detail": sanitize_error_message(str(err), api_key, base_url)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except requests.Timeout as err:
+            return Response(
+                data={"detail": sanitize_error_message(str(err), api_key, base_url)},
+                status=status.HTTP_504_GATEWAY_TIMEOUT,
+            )
+        except requests.RequestException as err:
+            return Response(
+                data={"detail": sanitize_error_message(str(err), api_key, base_url)},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+    @staticmethod
+    def _json_dict_body(request: ExtendedRequest, *, required: bool = False) -> dict[str, Any]:
+        data = request.data
+        if data is None or data == {}:
+            if required:
+                raise ValidationError(
+                    "Request body must be a non-empty JSON object",
+                    code=status.HTTP_400_BAD_REQUEST,
+                )
+            return {}
+        if not isinstance(data, dict):
+            raise ValidationError(
+                "Request body must be a JSON object",
+                code=status.HTTP_400_BAD_REQUEST,
+            )
+        return dict(data)
+
+    @extend_schema(
+        operation_id="lambda_hub_system_info",
+        summary="Return Model Hub GPU, VRAM, loaded model, and disk info",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def system_info(self, request: ExtendedRequest) -> Response:
+        def _call():
+            gateway = AIEngineGateway()
+            return gateway.hub_request("GET", "/v1/system", timeout=gateway._metadata_timeout)
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_upload_weights",
+        summary="Stream model weights upload to Model Hub staging",
+        responses={"201": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def upload(self, request: ExtendedRequest) -> Response:
+        def _call():
+            params: dict[str, Any] = {}
+            headers: dict[str, str] = {}
+
+            content_type = request._request.META.get("CONTENT_TYPE")
+            if content_type:
+                headers["Content-Type"] = content_type
+            is_multipart = "multipart/form-data" in (content_type or "").lower()
+
+            raw_filename = request.query_params.get("filename")
+            raw_x_filename = request.headers.get("X-Filename")
+            if raw_filename is not None:
+                params["filename"] = validate_upload_filename(raw_filename)
+            if raw_x_filename is not None:
+                headers["X-Filename"] = validate_upload_filename(raw_x_filename)
+            if not is_multipart and raw_filename is None and raw_x_filename is None:
+                raise ValidationError(
+                    "Missing filename query parameter or X-Filename header",
+                    code=status.HTTP_400_BAD_REQUEST,
+                )
+
+            expected_sha256 = request.query_params.get("expected_sha256")
+            if expected_sha256 is not None:
+                params["expected_sha256"] = validate_sha256_hex(expected_sha256)
+
+            stream = make_request_stream(request._request)
+            if stream == b"":
+                raise ValidationError(
+                    "Uploaded weight file is empty (0 bytes)",
+                    code=status.HTTP_400_BAD_REQUEST,
+                )
+
+            gateway = AIEngineGateway()
+            return gateway.hub_request(
+                "POST",
+                "/v1/uploads",
+                timeout=(gateway.connect_timeout, gateway.upload_timeout),
+                params=params or None,
+                headers=headers or None,
+                data=stream,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_delete_upload",
+        summary="Delete a staged weight upload in Model Hub",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def delete_upload(self, request: ExtendedRequest, upload_id: str) -> Response:
+        def _call():
+            valid_id = validate_upload_id(upload_id)
+            gateway = AIEngineGateway()
+            quoted_id = urllib.parse.quote(valid_id, safe="")
+            return gateway.hub_request(
+                "DELETE",
+                f"/v1/uploads/{quoted_id}",
+                timeout=(gateway.connect_timeout, gateway.read_timeout),
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_inspect_upload",
+        summary="Inspect staged model weights in Model Hub",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def inspect_upload(self, request: ExtendedRequest, upload_id: str) -> Response:
+        def _call():
+            valid_id = validate_upload_id(upload_id)
+            body = self._json_dict_body(request, required=False)
+            gateway = AIEngineGateway()
+            quoted_id = urllib.parse.quote(valid_id, safe="")
+            return gateway.hub_request(
+                "POST",
+                f"/v1/uploads/{quoted_id}/inspect",
+                timeout=(gateway.connect_timeout, gateway.management_timeout),
+                json_body=body or None,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_list_models",
+        summary="List all registered models in Model Hub",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def list_models(self, request: ExtendedRequest) -> Response:
+        def _call():
+            gateway = AIEngineGateway()
+            return gateway.hub_request("GET", "/v1/models", timeout=gateway._metadata_timeout)
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_register_model",
+        summary="Register a staged model in Model Hub",
+        responses={"201": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def register_model(self, request: ExtendedRequest) -> Response:
+        def _call():
+            body = self._json_dict_body(request, required=True)
+            if "upload_id" in body and body["upload_id"] is not None:
+                body["upload_id"] = validate_upload_id(body["upload_id"])
+            if "name" in body and body["name"] is not None:
+                body["name"] = validate_safe_model_name(body["name"])
+            gateway = AIEngineGateway()
+            return gateway.hub_request(
+                "POST",
+                "/v1/models",
+                timeout=(gateway.connect_timeout, gateway.management_timeout),
+                json_body=body,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_reload_models",
+        summary="Reload Model Hub registry and model cache",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def reload_models(self, request: ExtendedRequest) -> Response:
+        def _call():
+            body = self._json_dict_body(request, required=False)
+            if "model" in body and body["model"] is not None:
+                body["model"] = validate_safe_model_name(body["model"])
+            gateway = AIEngineGateway()
+            return gateway.hub_request(
+                "POST",
+                "/v1/models/reload",
+                timeout=(gateway.connect_timeout, gateway.read_timeout),
+                json_body=body or None,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_retrieve_model",
+        summary="Retrieve detailed Model Hub model metadata",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def retrieve_model(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "GET",
+                f"/v1/models/{quoted_name}",
+                timeout=gateway._metadata_timeout,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_update_model",
+        summary="Update Model Hub model metadata and defaults",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def update_model(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            body = self._json_dict_body(request, required=True)
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "PATCH",
+                f"/v1/models/{quoted_name}",
+                timeout=(gateway.connect_timeout, gateway.read_timeout),
+                json_body=body,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_delete_model",
+        summary="Unregister a model in Model Hub and optionally trash weights",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def delete_model(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            params: dict[str, Any] = {}
+            raw_delete_weights = request.query_params.get("delete_weights")
+            if raw_delete_weights is not None:
+                normalized = raw_delete_weights.strip().lower()
+                if normalized not in {"true", "false", "1", "0"}:
+                    raise ValidationError(
+                        "delete_weights must be a boolean",
+                        code=status.HTTP_400_BAD_REQUEST,
+                    )
+                params["delete_weights"] = "true" if normalized in {"true", "1"} else "false"
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "DELETE",
+                f"/v1/models/{quoted_name}",
+                timeout=(gateway.connect_timeout, gateway.read_timeout),
+                params=params or None,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_load_model",
+        summary="Load a model into VRAM on Model Hub",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def load_model(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "POST",
+                f"/v1/models/{quoted_name}/load",
+                timeout=(gateway.connect_timeout, gateway.management_timeout),
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_unload_model",
+        summary="Unload a model from VRAM on Model Hub",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def unload_model(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "POST",
+                f"/v1/models/{quoted_name}/unload",
+                timeout=(gateway.connect_timeout, gateway.read_timeout),
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_list_versions",
+        summary="List retained versions for a model in Model Hub",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def list_versions(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "GET",
+                f"/v1/models/{quoted_name}/versions",
+                timeout=gateway._metadata_timeout,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_replace_weights",
+        summary="Replace weights of an existing model in Model Hub",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def replace_weights(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            body = self._json_dict_body(request, required=True)
+            if "upload_id" in body and body["upload_id"] is not None:
+                body["upload_id"] = validate_upload_id(body["upload_id"])
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "POST",
+                f"/v1/models/{quoted_name}/weights",
+                timeout=(gateway.connect_timeout, gateway.management_timeout),
+                json_body=body,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_rollback_model",
+        summary="Roll back a Model Hub model to a previous version",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def rollback_model(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            body = self._json_dict_body(request, required=False)
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "POST",
+                f"/v1/models/{quoted_name}/rollback",
+                timeout=(gateway.connect_timeout, gateway.management_timeout),
+                json_body=body or None,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_predict",
+        summary="Run base64 image test prediction on Model Hub",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def predict(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            body = self._json_dict_body(request, required=True)
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "POST",
+                f"/v1/models/{quoted_name}/predict",
+                timeout=(gateway.connect_timeout, gateway.read_timeout),
+                json_body=body,
+            )
+
+        return self._handle_hub_call(_call)
+
+    @extend_schema(
+        operation_id="lambda_hub_predict_file",
+        summary="Stream image file test prediction to Model Hub",
+        responses={"200": OpenApiResponse(response=OpenApiTypes.OBJECT)},
+    )
+    def predict_file(self, request: ExtendedRequest, model_name: str) -> Response:
+        def _call():
+            safe_name = validate_safe_model_name(model_name)
+            headers: dict[str, str] = {}
+            content_type = request._request.META.get("CONTENT_TYPE")
+            if content_type:
+                headers["Content-Type"] = content_type
+
+            allowed_params = (
+                "conf",
+                "iou",
+                "imgsz",
+                "device",
+                "format",
+                "output_type",
+                "polygon_epsilon",
+            )
+            params = {
+                key: request.query_params[key]
+                for key in allowed_params
+                if key in request.query_params
+            }
+
+            stream = make_request_stream(request._request)
+            if stream == b"":
+                raise ValidationError(
+                    "Request body must not be empty",
+                    code=status.HTTP_400_BAD_REQUEST,
+                )
+
+            gateway = AIEngineGateway()
+            quoted_name = urllib.parse.quote(safe_name, safe="")
+            return gateway.hub_request(
+                "POST",
+                f"/v1/models/{quoted_name}/predict-file",
+                timeout=(gateway.connect_timeout, gateway.read_timeout),
+                params=params or None,
+                headers=headers or None,
+                data=stream,
+            )
+
+        return self._handle_hub_call(_call)
+
+
+@extend_schema(tags=["lambda"])
+@extend_schema_view(
+    retrieve=extend_schema(
+        operation_id="lambda_retrieve_preset",
+        summary="Method returns details of an autolabel preset",
+        responses={"200": AutolabelPresetReadSerializer},
+    ),
+    list=extend_schema(
+        operation_id="lambda_list_presets",
+        summary="Method returns a paginated list of autolabel presets",
+        parameters=ORGANIZATION_OPEN_API_PARAMETERS,
+        responses={"200": AutolabelPresetReadSerializer(many=True)},
+    ),
+    create=extend_schema(
+        operation_id="lambda_create_preset",
+        summary="Method creates a project autolabel preset",
+        parameters=ORGANIZATION_OPEN_API_PARAMETERS,
+        request=AutolabelPresetWriteSerializer,
+        responses={"201": AutolabelPresetReadSerializer},
+    ),
+    partial_update=extend_schema(
+        operation_id="lambda_partial_update_preset",
+        summary="Method updates a project autolabel preset",
+        request=AutolabelPresetWriteSerializer(partial=True),
+        responses={"200": AutolabelPresetReadSerializer},
+    ),
+    destroy=extend_schema(
+        operation_id="lambda_delete_preset",
+        summary="Method deletes a project autolabel preset",
+        responses={"204": OpenApiResponse(description="The preset has been deleted")},
+    ),
+)
+class AutolabelPresetViewSet(
+    viewsets.GenericViewSet,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.DestroyModelMixin,
+    PartialUpdateModelMixin,
+):
+    queryset = AutolabelPreset.objects.select_related(
+        "project",
+        "project__owner",
+        "project__assignee",
+        "project__organization",
+        "created_by",
+        "updated_by",
+    )
+
+    search_fields = ("name", "function_id")
+    simple_filters = (*search_fields, "project_id", "is_default")
+    filter_fields = (*simple_filters, "id", "created_date", "updated_date")
+    ordering_fields = list(filter_fields)
+    ordering = ("-is_default", "id")
+
+    iam_supports_organization_params = True
+    iam_permission_class = LambdaPresetPermission
+
+    def get_serializer_class(self):
+        if self.request.method in SAFE_METHODS:
+            return AutolabelPresetReadSerializer
+        return AutolabelPresetWriteSerializer
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action == "list":
+            perm = LambdaPresetPermission.create_scope_list(self.request)
+            queryset = perm.filter(queryset)
+        return queryset

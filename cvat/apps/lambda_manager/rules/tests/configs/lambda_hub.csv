@@ -1,0 +1,5 @@
+Scope,Resource,Context,Ownership,Limit,Method,URL,Privilege,Membership
+list,N/A,N/A,N/A,,GET,/lambda/hub/models,None,N/A
+view,N/A,N/A,N/A,,GET,"/lambda/hub/system, /lambda/hub/models/{model_name}, /lambda/hub/models/{model_name}/versions",None,N/A
+call:online,N/A,N/A,N/A,,POST,"/lambda/hub/models/{model_name}/predict, /lambda/hub/models/{model_name}/predict-file",Worker,N/A
+manage,N/A,N/A,N/A,,POST,"/lambda/hub/uploads, /lambda/hub/models",Admin,N/A
