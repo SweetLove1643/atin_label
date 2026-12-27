@@ -32,3 +32,5 @@ Do Claude ghi. "Bạn" = chủ sản phẩm quyết. "Claude" = Claude tự quy�
 | 26 | 2026-12-27 | Cài bản đang có lên server trước khi xong hết phase | Claude | Phát hiện sớm lỗi chỉ có trên server thật và đo được GPU; các bản sau cập nhật đè bằng `deploy.sh` |
 | 27 | 2026-12-27 | Tag (nhãn cho cả ảnh) không lưu điểm tin cậy | Claude | Cần thêm cột database, trong khi plan chọn không đổi |
 | 28 | 2026-12-27 | Server có dữ liệu thật của team: chỉ thử trên task QC, không tắt engine để thử, kiểm tra không ai đang làm trước khi cập nhật | Claude | Tránh làm gián đoạn hoặc mất việc của team |
+| 29 | 2026-12-27 | Biểu đồ thống kê vẽ bằng SVG tự viết | Claude | `chart.js` không còn trong mã nguồn; vài biểu đồ đơn giản không đáng thêm thư viện |
+| 30 | 2026-12-27 | Công cụ chuyển dữ liệu dừng và hỏi khi không chắc lượt import trước đã xong chưa | Claude | Thà dừng còn hơn tạo bản trùng |

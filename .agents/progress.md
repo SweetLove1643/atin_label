@@ -13,7 +13,7 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | 3 | Quản lý model trên web | **Xong** |
 | 4 | Giao diện, thống kê | Đang làm (2/3 task) |
 | 5 | Editor, re-autolabel | Đang làm (2/5 task) |
-| 6 | Chuyển dữ liệu, phát hành | Đang làm: đã cài lên server; còn chuyển dữ liệu từ CVAT |
+| 6 | Chuyển dữ liệu, phát hành | Chức năng xong; còn nghiệm thu cuối |
 | 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
 
 ## 2026-12-27: Phase 0
@@ -143,3 +143,11 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
   - **P5-3 điểm tin cậy và hoàn tác (xong):** 128 test đạt; trên PostgreSQL 7/8, test còn lại hỏng do cách Django bọc test trong giao dịch, đã kiểm chứng phần đó bằng backup thật trên server. Hoàn tác trả lại đúng nhãn cũ.
   - Cập nhật server bằng `deploy.sh`: dưới 5 phút, có backup trước, dịch vụ khác không đổi.
   - **Team đã bắt đầu dùng app** (project `atin_project`, task `tsh_crowd_detection`). Dữ liệu còn nguyên sau khi cập nhật.
+- **22:40–23:15 P6-1 chuyển dữ liệu từ CVAT (xong):**
+  - Dựng một CVAT gốc riêng trên máy dev làm nguồn, chuyển sang server: 1 project (ảnh, video, box, polygon, mask, skeleton, tag, thuộc tính, track, job nhân bản kiểu cũ) và 1 task lẻ. Khớp 100%, so cả toạ độ. Chuyển ngược về CVAT gốc cũng giống hệt.
+  - Đọc code thấy 4 lỗi, đã sửa và có test: quá thời gian chờ hoặc mất mạng khi đối chiếu làm lần sau import trùng; dùng nhầm file trạng thái của server khác; dùng nhầm file backup còn sót.
+  - Trang Import: 3 file cùng lúc, file hỏng báo lỗi sau 60 giây (server tự thử lại), các file khác vẫn chạy.
+- **23:15 Nghiệm thu:** K2 đạt (COCO, YOLO, CVAT XML; mỗi định dạng chỉ giữ loại đối tượng nó hỗ trợ). K6, K9 đạt. K8 đạt: 3 phiên ghi cùng lúc không lẫn nhãn. K10: tên cookie khác nhau; chưa đăng nhập cả hai app trong cùng trình duyệt. Preset theo dự án đạt.
+- **Tốc độ tải ảnh:** server trả gói đầu sau 0,11–0,15 s; máy dev qua WiFi chỉ đạt khoảng 20 Mbit/s nên gói 5 MB mất khoảng 2 s.
+- **22:46 Hết quota 5 giờ** (cấp lại 02:58). P5-4, P7-2, P4-3 đang dở. P4-3 không còn `chart.js` nên vẽ biểu đồ bằng SVG.
+- **Cần chỉnh:** nút "+" ở trang project bị bóp hẹp khi cửa sổ rộng 1440.
