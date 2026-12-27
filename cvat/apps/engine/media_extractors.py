@@ -1085,7 +1085,7 @@ class ZipChunkWriter(IChunkWriter):
         images: Iterator[tuple[Image.Image | io.IOBase | str, str]],
         chunk_path: str | io.IOBase,
     ) -> None:
-        with zipfile.ZipFile(chunk_path, "x") as zip_chunk:
+        with zipfile.ZipFile(chunk_path, "x", strict_timestamps=False) as zip_chunk:
             for idx, (image, path) in enumerate(images):
                 ext = os.path.splitext(path)[1].replace(".", "")
 

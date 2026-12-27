@@ -95,6 +95,7 @@ export class FrameDecoder {
     private mutex: Mutex;
     private dimension: DimensionType;
     private cachedChunksLimit: number;
+    private protectedChunkIndex: number | null;
     // used for video chunks to get correct side after decoding
     private renderWidth: number;
     private renderHeight: number;
@@ -114,6 +115,7 @@ export class FrameDecoder {
         this.videoWorker = null;
 
         this.cachedChunksLimit = Math.max(1, cachedBlockCount);
+        this.protectedChunkIndex = null;
         this.dimension = dimension;
 
         this.renderWidth = 1920;
@@ -126,6 +128,18 @@ export class FrameDecoder {
         this.chunkIsBeingDecoded = null;
     }
 
+    setProtectedChunk(chunkIndex: number | null): void {
+        this.protectedChunkIndex = chunkIndex;
+    }
+
+    private touchChunk(chunkIndex: number): void {
+        const existingIndex = this.orderedStack.indexOf(chunkIndex);
+        if (existingIndex !== -1) {
+            this.orderedStack.splice(existingIndex, 1);
+        }
+        this.orderedStack.unshift(chunkIndex);
+    }
+
     isChunkCached(chunkIndex: number): boolean {
         return chunkIndex in this.decodedChunks;
     }
@@ -134,24 +148,35 @@ export class FrameDecoder {
         return Object.keys(this.decodedChunks).length < this.cachedChunksLimit;
     }
 
-    cleanup(extra = 1): void {
+    cleanup(extra = 1, protectedChunk: number | null = this.protectedChunkIndex): void {
         // argument allows us to specify how many chunks we want to write after clear
-        const chunks = Object.keys(this.decodedChunks).map((chunk: string) => +chunk);
-        let { length } = chunks;
-        while (length > this.cachedChunksLimit - Math.min(extra, this.cachedChunksLimit)) {
-            const lastChunk = this.orderedStack.pop();
-            if (typeof lastChunk === 'undefined') {
+        const targetSize = this.cachedChunksLimit - Math.min(extra, this.cachedChunksLimit);
+        const clearAll = targetSize <= 0;
+        let { length } = Object.keys(this.decodedChunks);
+        while (length > targetSize) {
+            let evictedChunk: number | undefined;
+            for (let i = this.orderedStack.length - 1; i >= 0; i--) {
+                const candidate = this.orderedStack[i];
+                if (!(candidate in this.decodedChunks)) {
+                    this.orderedStack.splice(i, 1);
+                } else if (clearAll || candidate !== protectedChunk) {
+                    evictedChunk = candidate;
+                    this.orderedStack.splice(i, 1);
+                    break;
+                }
+            }
+            if (typeof evictedChunk === 'undefined') {
                 return;
             }
 
-            for (const frame of Object.keys(this.decodedChunks[lastChunk])) {
-                const data = this.decodedChunks[lastChunk][frame];
+            for (const frame of Object.keys(this.decodedChunks[evictedChunk])) {
+                const data = this.decodedChunks[evictedChunk][frame];
                 if (data instanceof ImageBitmap) {
                     data.close();
                 }
             }
 
-            delete this.decodedChunks[lastChunk];
+            delete this.decodedChunks[evictedChunk];
             length--;
         }
     }
@@ -186,16 +211,16 @@ export class FrameDecoder {
 
         if (this.requestedChunkToDecode !== null) {
             // a chunk was already requested to be decoded, but decoding didn't start yet
-            if (chunkIndex === this.requestedChunkToDecode.chunkIndex) {
-                // it was the same chunk
-                this.requestedChunkToDecode.onReject(new RequestOutdatedError());
-
-                this.requestedChunkToDecode.onDecode = onDecode;
-                this.requestedChunkToDecode.onReject = onReject;
-            } else if (this.requestedChunkToDecode.onReject) {
-                // it was other chunk
-                this.requestedChunkToDecode.onReject(new RequestOutdatedError());
-            }
+            this.requestedChunkToDecode.onReject(new RequestOutdatedError());
+            this.requestedChunkToDecode = {
+                chunkFrameNumbers,
+                chunkIndex,
+                block,
+                onDecode,
+                onDecodeAll,
+                onReject,
+            };
+            this.startDecode();
         } else if (this.chunkIsBeingDecoded === null ||
             chunkIndex !== this.chunkIsBeingDecoded.chunkIndex
         ) {
@@ -208,6 +233,7 @@ export class FrameDecoder {
                 onDecodeAll,
                 onReject,
             };
+            this.startDecode();
         } else {
             // the same chunk is being decoded right now
             // reject previous decoding request
@@ -215,9 +241,8 @@ export class FrameDecoder {
 
             this.chunkIsBeingDecoded.onReject = onReject;
             this.chunkIsBeingDecoded.onDecode = onDecode;
+            this.chunkIsBeingDecoded.onDecodeAll = onDecodeAll;
         }
-
-        this.startDecode();
     }
 
     setRenderSize(width: number, height: number): void {
@@ -228,6 +253,7 @@ export class FrameDecoder {
     frame(frameNumber: number): ImageBitmap | Blob | null {
         const chunkIndex = this.getChunkIndex(frameNumber);
         if (chunkIndex in this.decodedChunks) {
+            this.touchChunk(chunkIndex);
             return this.decodedChunks[chunkIndex][frameNumber];
         }
 
@@ -265,7 +291,11 @@ export class FrameDecoder {
     }
 
     async startDecode(): Promise<void> {
-        const blockToDecode = { ...this.requestedChunkToDecode };
+        const blockToDecode = this.requestedChunkToDecode;
+        if (!blockToDecode) {
+            return;
+        }
+
         const releaseMutex = await this.mutex.acquire();
         const release = (): void => {
             if (this.videoWorker) {
@@ -276,23 +306,30 @@ export class FrameDecoder {
             releaseMutex();
         };
         try {
-            const { chunkFrameNumbers, chunkIndex, block } = this.requestedChunkToDecode;
-            if (chunkIndex !== blockToDecode.chunkIndex) {
-                // request is not relevant, another block was already requested
-                // it happens when A is being decoded, B comes and wait for mutex, C comes and wait for mutex
-                // B is not necessary anymore, because C already was requested
-                blockToDecode.onReject(new RequestOutdatedError());
-                throw new RequestOutdatedError();
+            if (this.requestedChunkToDecode !== blockToDecode) {
+                // request was superseded while waiting for the mutex (already rejected when replaced)
+                release();
+                return;
             }
 
+            const { chunkFrameNumbers, chunkIndex, block } = blockToDecode;
             const getFrameNumber = (chunkFrameIndex: number): number => (
                 chunkFrameNumbers[chunkFrameIndex]
             );
 
-            this.orderedStack = [chunkIndex, ...this.orderedStack];
-            this.cleanup();
+            if (chunkIndex in this.decodedChunks) {
+                for (const frame of Object.keys(this.decodedChunks[chunkIndex])) {
+                    const data = this.decodedChunks[chunkIndex][frame];
+                    if (data instanceof ImageBitmap) {
+                        data.close();
+                    }
+                }
+                delete this.decodedChunks[chunkIndex];
+            }
+
+            this.cleanup(1, this.protectedChunkIndex);
             const decodedFrames: Record<number, ImageBitmap | Blob> = {};
-            this.chunkIsBeingDecoded = this.requestedChunkToDecode;
+            this.chunkIsBeingDecoded = blockToDecode;
             this.requestedChunkToDecode = null;
 
             if (this.blockType === BlockType.MP4VIDEO) {
@@ -300,14 +337,14 @@ export class FrameDecoder {
                     new URL('./3rdparty/Decoder.worker', import.meta.url),
                 );
                 let index = 0;
+                let decodedCount = 0;
 
                 this.videoWorker.onmessage = (e) => {
                     if (e.data.consoleLog) {
                         // ignore initialization message
                         return;
                     }
-                    const keptIndex = index;
-                    const frameNumber = getFrameNumber(keptIndex);
+                    const frameNumber = getFrameNumber(index);
 
                     // do not use e.data.height and e.data.width because they might be not correct
                     // instead, try to understand real height and width of decoded image via scale factor
@@ -322,14 +359,23 @@ export class FrameDecoder {
                         width,
                         height,
                     )).then((bitmap) => {
+                        if (this.chunkIsBeingDecoded !== blockToDecode) {
+                            bitmap.close();
+                            return;
+                        }
+
                         decodedFrames[frameNumber] = bitmap;
                         this.chunkIsBeingDecoded.onDecode(frameNumber, decodedFrames[frameNumber]);
 
-                        if (keptIndex === chunkFrameNumbers.length - 1) {
+                        // bitmaps may become ready in a different order, so count them
+                        decodedCount++;
+                        if (decodedCount === chunkFrameNumbers.length) {
                             this.decodedChunks[chunkIndex] = decodedFrames;
-                            this.chunkIsBeingDecoded.onDecodeAll();
+                            this.touchChunk(chunkIndex);
+                            const finishedBlock = this.chunkIsBeingDecoded;
                             this.chunkIsBeingDecoded = null;
                             release();
+                            finishedBlock.onDecodeAll();
                         }
                     });
 
@@ -337,9 +383,14 @@ export class FrameDecoder {
                 };
 
                 this.videoWorker.onerror = (event: ErrorEvent) => {
-                    release();
-                    this.chunkIsBeingDecoded.onReject(event.error);
+                    const failedBlock = this.chunkIsBeingDecoded;
                     this.chunkIsBeingDecoded = null;
+                    release();
+                    failedBlock?.onReject(
+                        event.error instanceof Error ?
+                            event.error :
+                            new Error(`${event.error || event.message || 'Video decode error'}`),
+                    );
                 };
 
                 this.videoWorker.postMessage({
@@ -373,6 +424,13 @@ export class FrameDecoder {
                 let decodedCount = 0;
 
                 this.zipWorker.onmessage = async (event) => {
+                    if (this.chunkIsBeingDecoded !== blockToDecode) {
+                        if (event.data.data instanceof ImageBitmap) {
+                            event.data.data.close();
+                        }
+                        return;
+                    }
+
                     if (event.data.error) {
                         this.zipWorker.onerror(new ErrorEvent('error', {
                             error: event.data.error,
@@ -386,18 +444,25 @@ export class FrameDecoder {
 
                     if (decodedCount === chunkFrameNumbers.length - 1) {
                         this.decodedChunks[chunkIndex] = decodedFrames;
-                        this.chunkIsBeingDecoded.onDecodeAll();
+                        this.touchChunk(chunkIndex);
+                        const finishedBlock = this.chunkIsBeingDecoded;
                         this.chunkIsBeingDecoded = null;
                         release();
+                        finishedBlock.onDecodeAll();
                     }
 
                     decodedCount++;
                 };
 
                 this.zipWorker.onerror = (event: ErrorEvent) => {
-                    release();
-                    this.chunkIsBeingDecoded.onReject(event.error);
+                    const failedBlock = this.chunkIsBeingDecoded;
                     this.chunkIsBeingDecoded = null;
+                    release();
+                    failedBlock?.onReject(
+                        event.error instanceof Error ?
+                            event.error :
+                            new Error(`${event.error || event.message || 'Archive decode error'}`),
+                    );
                 };
 
                 this.zipWorker.postMessage({
@@ -408,13 +473,28 @@ export class FrameDecoder {
                     dimension2D: DimensionType.DIMENSION_2D,
                 });
             }
-        } catch (_error) {
+        } catch (error) {
+            const failedBlock = this.chunkIsBeingDecoded ?? blockToDecode;
             this.chunkIsBeingDecoded = null;
+            if (this.requestedChunkToDecode === blockToDecode) {
+                this.requestedChunkToDecode = null;
+            }
             release();
+            failedBlock?.onReject(error instanceof Error ? error : new Error(`${error}`));
         }
     }
 
     public close(): void {
+        if (this.requestedChunkToDecode) {
+            this.requestedChunkToDecode.onReject(new RequestOutdatedError());
+            this.requestedChunkToDecode = null;
+        }
+
+        if (this.chunkIsBeingDecoded) {
+            this.chunkIsBeingDecoded.onReject(new RequestOutdatedError());
+            this.chunkIsBeingDecoded = null;
+        }
+
         if (this.zipWorker) {
             this.zipWorker.terminate();
             this.zipWorker = null;

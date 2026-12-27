@@ -11,7 +11,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 logger = log.getLogger("cvat")
 
-MEDIA_CACHE_ALLOW_STATIC_CACHE = to_bool(os.getenv("CVAT_ALLOW_STATIC_CACHE", False))
+MEDIA_CACHE_ALLOW_STATIC_CACHE = to_bool(os.getenv("CVAT_ALLOW_STATIC_CACHE", True))
 """
 Allow or disallow static media cache for new tasks.
 If disabled, CVAT will not allow task creation with static media cache.

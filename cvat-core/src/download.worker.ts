@@ -40,9 +40,30 @@ interface DownloadTelemetry {
     retries: number;
 }
 
-function sleep(timeout: number): Promise<void> {
-    return new Promise((resolve) => {
-        setTimeout(resolve, timeout);
+function sleep(timeout: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) {
+        const abortError = new Error('The operation was aborted.');
+        abortError.name = 'AbortError';
+        return Promise.reject(abortError);
+    }
+
+    return new Promise((resolve, reject) => {
+        let timerId: ReturnType<typeof setTimeout> | null = null;
+        const onAbort = (): void => {
+            if (timerId !== null) {
+                clearTimeout(timerId);
+            }
+            const abortError = new Error('The operation was aborted.');
+            abortError.name = 'AbortError';
+            reject(abortError);
+        };
+
+        timerId = setTimeout(() => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, timeout);
+
+        signal?.addEventListener('abort', onAbort, { once: true });
     });
 }
 
@@ -151,6 +172,7 @@ async function readResponse(
     response: Response,
     chunks: Uint8Array[],
     receivedBytes: number,
+    signal?: AbortSignal,
 ): Promise<{ receivedBytes: number; downloadTimeMs: number }> {
     // fetch() has already resolved, so this timer excludes server-side chunk preparation.
     const downloadStartedAt = performance.now();
@@ -162,6 +184,9 @@ async function readResponse(
         try {
             result = await reader.read();
         } catch (error) {
+            if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+                throw error;
+            }
             throw new DownloadReadError(
                 error instanceof Error ? error.message : `${error}`,
                 nextReceivedBytes,
@@ -201,7 +226,7 @@ async function readResponse(
  *                         |
  *                         `-- 200 OK --> Range was ignored; discard partial bytes and download from byte 0
  */
-async function fetchData(url: string, requestConfig): Promise<{
+async function fetchData(url: string, requestConfig, signal?: AbortSignal): Promise<{
     data: ArrayBuffer;
     headers: Record<string, string>;
     telemetry?: DownloadTelemetry;
@@ -216,6 +241,12 @@ async function fetchData(url: string, requestConfig): Promise<{
 
     let retry = 0;
     while (retry <= MAX_RETRIES) {
+        if (signal?.aborted) {
+            const abortError = new Error('The operation was aborted.');
+            abortError.name = 'AbortError';
+            throw abortError;
+        }
+
         const rangeRequested = receivedBytes > 0;
         let response: Response | null = null;
 
@@ -226,10 +257,15 @@ async function fetchData(url: string, requestConfig): Promise<{
                 headers.set('Range', `bytes=${receivedBytes}-`);
             }
 
-            response = await fetch(requestUrl, { method: 'GET', credentials: 'include', headers });
+            response = await fetch(requestUrl, {
+                method: 'GET',
+                credentials: 'include',
+                headers,
+                signal,
+            });
             if (!response.ok) {
                 if (retry < MAX_RETRIES && shouldRetry(response)) {
-                    await sleep(getRetryDelay(response, retry));
+                    await sleep(getRetryDelay(response, retry), signal);
                     retry++;
                     continue;
                 }
@@ -253,7 +289,7 @@ async function fetchData(url: string, requestConfig): Promise<{
 
                 if (chunkIdentity && !isSameChunk(chunkIdentity, responseChunkIdentity)) {
                     await response.body?.cancel();
-                    return fetchData(url, requestConfig);
+                    return fetchData(url, requestConfig, signal);
                 }
             } else if (response.status === 200) {
                 // A proxy ignored or removed Range. This is a complete representation starting at byte 0,
@@ -268,7 +304,7 @@ async function fetchData(url: string, requestConfig): Promise<{
             chunkIdentity = responseChunkIdentity;
             expectedSize = responseChunkSize ?? expectedSize;
 
-            const readResult = await readResponse(response, chunks, receivedBytes);
+            const readResult = await readResponse(response, chunks, receivedBytes, signal);
             const receivedBytesBefore = receivedBytes;
             receivedBytes = readResult.receivedBytes;
             bodyDownloadTimeMs += readResult.downloadTimeMs;
@@ -279,7 +315,7 @@ async function fetchData(url: string, requestConfig): Promise<{
 
             if (expectedSize !== null && receivedBytes < expectedSize) {
                 if (retry < MAX_RETRIES) {
-                    await sleep(getRetryDelay(response, retry));
+                    await sleep(getRetryDelay(response, retry), signal);
 
                     if (response.status !== 206 || receivedBytesBefore === receivedBytes) {
                         // do not increase retry count
@@ -310,6 +346,10 @@ async function fetchData(url: string, requestConfig): Promise<{
                 };
             }
         } catch (error) {
+            if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+                throw error;
+            }
+
             if (error instanceof DownloadReadError) {
                 receivedBytes = error.receivedBytes;
                 // The partial bytes remain available for resuming, so include the time spent downloading them.
@@ -317,7 +357,7 @@ async function fetchData(url: string, requestConfig): Promise<{
             }
 
             if (retry < MAX_RETRIES && (error instanceof DownloadReadError || shouldRetry(response))) {
-                await sleep(getRetryDelay(response, retry));
+                await sleep(getRetryDelay(response, retry), signal);
                 retry++;
                 continue;
             }
@@ -329,9 +369,27 @@ async function fetchData(url: string, requestConfig): Promise<{
     throw new Error('Maximum download retries exceeded');
 }
 
+const activeControllers = new Map<number, AbortController>();
+
 onmessage = (e) => {
-    fetchData(e.data.url, e.data.config)
+    if (e.data.type === 'abort') {
+        const controller = activeControllers.get(e.data.id);
+        if (controller) {
+            activeControllers.delete(e.data.id);
+            controller.abort();
+        }
+        return;
+    }
+
+    const controller = new AbortController();
+    activeControllers.set(e.data.id, controller);
+
+    fetchData(e.data.url, e.data.config, controller.signal)
         .then((response) => {
+            if (controller.signal.aborted) {
+                return;
+            }
+
             postMessage({
                 responseData: response.data,
                 headers: response.headers,
@@ -341,6 +399,10 @@ onmessage = (e) => {
             });
         })
         .catch((error) => {
+            if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+                return;
+            }
+
             const message = {
                 id: e.data.id,
                 message: error.message,
@@ -349,5 +411,8 @@ onmessage = (e) => {
             };
 
             postMessage(message);
+        })
+        .finally(() => {
+            activeControllers.delete(e.data.id);
         });
 };
