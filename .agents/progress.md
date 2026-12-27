@@ -9,11 +9,11 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | **Xong** |
-| 2 | Autolabel nhanh, an toàn | Code xong (5/5), còn đo trên GPU |
+| 2 | Autolabel nhanh, an toàn | Code xong (5/5), đã chạy đúng trên GPU server |
 | 3 | Quản lý model trên web | Đang làm (2/3 task) |
 | 4 | Giao diện, thống kê | Đang làm (2/3 task) |
 | 5 | Editor, re-autolabel | Đang làm (1/5 task) |
-| 6 | Chuyển dữ liệu, phát hành | Chưa |
+| 6 | Chuyển dữ liệu, phát hành | Đang làm: đã cài lên server; còn chuyển dữ liệu từ CVAT |
 | 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
 
 ## 2026-12-27: Phase 0
@@ -128,3 +128,12 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
   - Lượt mở editor quá 20 s: không phải lỗi app. Mở 48 lần không treo, chậm theo RAM trống của máy (2–7 s khi còn trên 2,9 GB, 5–15 s khi còn khoảng 1,5 GB).
 - **15:20–15:40 P3-2 API quản lý model và preset (xong):** 119 test đạt, preset và hub chạy cả trên PostgreSQL. Thử với engine thật (không GPU) thấy lỗi mọi upload từ trình duyệt bị từ chối 415; đã sửa và thêm test đăng nhập kiểu trình duyệt. Upload 200 MB: server chỉ thêm khoảng 70 MB RAM. Chưa thử đăng ký và chạy một model thật.
 - **15:21–15:30 P6-2 script triển khai (xong, chưa chạy trên server):** đọc toàn bộ script. Sửa: khôi phục database khi rollback bị hỏng nếu bản mới có thêm bảng (đã chứng minh và thử lại trên PostgreSQL thật), chọn nhầm backup khi lùi nhiều bản, đường dẫn dữ liệu trong hướng dẫn nằm ngoài thư mục được phép.
+- **15:45–17:40 Cài lên server, cổng 8088 (chạy được):**
+  - Lần đầu thất bại: `redis_ondisk` khởi động lại liên tục, vì thư mục gắn vào che mất file cấu hình trong image và thiếu quyền ghi. Đã có `deploy/kvrocks.conf` riêng; `deploy.sh` nay nêu tên dịch vụ lỗi kèm log.
+  - Trước khi cài đã bỏ nhãn Traefik (Traefik của CVAT cũ đọc được nhãn của mọi container) và giới hạn tài nguyên khi build.
+  - Các container khác trên server: danh sách, image và ID giống hệt trước khi cài.
+  - Model thật trên GPU: tải lên, kiểm tra, đăng ký, autolabel đều được. 40 ảnh trong 3,3 s; 400 ảnh trong 30,3 s. Toạ độ box trùng khớp với chạy trực tiếp bằng Ultralytics.
+  - K3 đạt (engine tắt: báo 503, đủ 5/5 nhãn). K4 đạt phần báo lỗi và giữ nhãn đã lưu; phần hoàn tác chờ P5-3. K9 đạt với thao tác ghi (403); lượt đọc gặp lúc engine đang bật lại, cần thử lại.
+  - Để lại trên app mới: tài khoản `atinlabel_qc` (admin) và `atinlabel_qc_user`, 2 task và 1 model tên QC. Sẽ dọn khi nghiệm thu xong.
+- **16:04 Hết quota tuần Gemini** (cấp lại 21:55). P5-3 và P3-3 dừng giữa chừng, code còn nguyên trong worktree. Cùng lúc Claude Code dừng các lệnh nền vì máy thiếu RAM.
+- **17:40–17:55 Trong lúc chờ quota:** đọc hết code dở của P5-3 (thiết kế đạt, 120 test cũ đạt, còn thiếu test mới) và chạy lint cho P3-3 (17 lỗi). Đã ghi hướng dẫn vào `dev/agy/state/feedback.md` trong từng worktree. Tới 21:58 chạy lại cả hai với `--feedback dev/agy/state/feedback.md`.

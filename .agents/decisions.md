@@ -26,3 +26,7 @@ Do Claude ghi. "Bạn" = chủ sản phẩm quyết. "Claude" = Claude tự quy�
 | 20 | 2026-12-27 | Giới hạn khi đọc file model tính theo RAM thật, không theo bộ nhớ ảo | Claude | PyTorch CUDA cần 13 GB ảo nhưng chỉ 0,44 GB RAM |
 | 21 | 2026-12-27 | AI engine tắt thì app coi như chưa có model, không báo lỗi ở mọi trang | Claude | Gán nhãn tay không phụ thuộc AI; trạng thái engine sẽ hiện ở trang Models |
 | 22 | 2026-12-27 | Frame video gửi model dạng BMP, thay cho JPEG 95 (quyết định 18) | Claude | JPEG làm lệch 4,2% số khung trên model thật; BMP không mất dữ liệu mà còn nhanh hơn. Đánh đổi: 6 MB mỗi frame, phù hợp khi app và AI engine ở cùng máy |
+| 23 | 2026-12-27 | Đường dẫn của app khai báo bằng file, không dùng nhãn container | Claude | Traefik của CVAT cũ đọc nhãn mọi container trên server; dùng file thì nó không thấy app mới, và app mới không cần quyền đọc Docker |
+| 24 | 2026-12-27 | Build trên server trong container riêng, giới hạn 8 CPU và 8 GB RAM | Claude | Server đang chạy dịch vụ AI khác; `nice` không giới hạn được việc build |
+| 25 | 2026-12-27 | Dữ liệu app nằm ở `/mnt/atin/atinlabel/data` | Claude | Chỉ ghi trong thư mục bạn cho phép |
+| 26 | 2026-12-27 | Cài bản đang có lên server trước khi xong hết phase | Claude | Phát hiện sớm lỗi chỉ có trên server thật và đo được GPU; các bản sau cập nhật đè bằng `deploy.sh` |

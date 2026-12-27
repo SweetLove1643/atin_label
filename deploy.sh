@@ -11,6 +11,9 @@ COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.yml"
 ENV_FILE="${SCRIPT_DIR}/.env"
 MIN_FREE_KB=31457280 # 30 GiB in 1024-byte blocks
 HEALTH_TIMEOUT_SECONDS="${ATINLABEL_HEALTH_TIMEOUT:-240}"
+BUILDER_NAME="atinlabel_builder"
+BUILD_CPUS="${ATINLABEL_BUILD_CPUS:-8}"
+BUILD_MEMORY="${ATINLABEL_BUILD_MEMORY:-8g}"
 
 MODE="deploy"
 CHECK_ONLY=0
@@ -300,21 +303,18 @@ compose() {
         "$@"
 }
 
-compose_build_service() {
-    local svc="$1"
-    local -a cmd=(
-        docker compose
-        --project-name "atinlabel"
-        --project-directory "${SCRIPT_DIR}"
-        -f "${COMPOSE_FILE}"
-        --env-file "${ENV_FILE}"
-        build "${svc}"
-    )
-    if command -v nice >/dev/null 2>&1; then
-        nice -n 10 "${cmd[@]}"
-    else
-        "${cmd[@]}"
+# Builds run inside the Docker daemon, where "nice" has no effect. A builder container of our own has
+# CPU and memory limits, so a build cannot slow down the other services on this machine.
+ensure_builder() {
+    if ! docker buildx inspect "${BUILDER_NAME}" >/dev/null 2>&1; then
+        docker buildx create --name "${BUILDER_NAME}" --driver docker-container \
+            --driver-opt "memory=${BUILD_MEMORY},cpu-period=100000,cpu-quota=$((BUILD_CPUS * 100000))" >/dev/null
+        log_ok "Created build container '${BUILDER_NAME}' (${BUILD_CPUS} CPUs, ${BUILD_MEMORY} RAM)"
     fi
+}
+
+compose_build_service() {
+    BUILDX_BUILDER="${BUILDER_NAME}" compose build "$1"
 }
 
 compose_check_no_env() {
@@ -986,16 +986,20 @@ check_ai_engine_health() {
     compose exec -T ai_engine python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=5).read()" >/dev/null 2>&1
 }
 
+FAILED_SERVICE=""
+
 check_all_services_running() {
     local svc=""
     local cid=""
     local running=""
     for svc in "${EXPECTED_SERVICES[@]}"; do
+        FAILED_SERVICE="${svc}"
         cid="$(compose ps -q "${svc}" 2>/dev/null || true)"
         [[ -n "${cid}" ]] || return 1
-        running="$(docker inspect --format '{{.State.Running}}' "${cid}" 2>/dev/null || true)"
-        [[ "${running}" == "true" ]] || return 1
+        running="$(docker inspect --format '{{.State.Running}} {{.State.Restarting}}' "${cid}" 2>/dev/null || true)"
+        [[ "${running}" == "true false" ]] || return 1
     done
+    FAILED_SERVICE=""
     return 0
 }
 
@@ -1028,6 +1032,10 @@ wait_for_healthy() {
         sleep 5
     done
 
+    if [[ -n "${FAILED_SERVICE}" ]]; then
+        log_err "Service '${FAILED_SERVICE}' is not running or keeps restarting. Its last log lines:"
+        compose logs --tail=10 --no-log-prefix "${FAILED_SERVICE}" >&2 || true
+    fi
     log_err "Health check timed out after ${HEALTH_TIMEOUT_SECONDS}s (services=${services_ok}, db=${db_ok}, server=${server_ok}, ui=${ui_ok}, ai_engine=${ai_ok})"
     log_err "Check status with: docker compose -p atinlabel ps"
     log_err "Check logs with  : docker compose -p atinlabel logs --tail=50"
@@ -1246,7 +1254,7 @@ cmd_deploy() {
         printf 'Data directory    : %s\n' "${CFG_DATA_DIR}"
         printf 'Env file (.env)   : %s\n' "$( (( ENV_EXISTS )) && printf 'exists (mode %s)' "${ENV_MODE}" || printf 'would be created with mode 600 and random secrets' )"
         printf 'Release tag       : %s\n' "${planned_version}"
-        printf 'Build images      : %s\n' "$( (( NO_BUILD )) && printf 'skipped (--no-build)' || printf 'cvat_server, cvat_ui, ai_engine sequentially (COMPOSE_PARALLEL_LIMIT=1)' )"
+        printf 'Build images      : %s\n' "$( (( NO_BUILD )) && printf 'skipped (--no-build)' || printf 'cvat_server, cvat_ui, ai_engine sequentially, limited build container' )"
         printf 'Pre-deploy backup : %s\n' "$( (( existing_db )) && printf 'yes (via ./backup.sh)' || printf 'not needed (fresh DB)' )"
         printf 'Start services    : docker compose up -d --no-build (11 services)\n'
         printf 'No files, images, or containers were modified.\n'
@@ -1325,11 +1333,13 @@ cmd_deploy() {
     if (( ! NO_BUILD )); then
         export COMPOSE_PARALLEL_LIMIT=1
         export COMPOSE_BAKE=false
+        ensure_builder
         local svc=""
         for svc in cvat_server cvat_ui ai_engine; do
             log_info "Building '${svc}' (tag: ${new_version}, COMPOSE_PARALLEL_LIMIT=1)..."
             ATINLABEL_VERSION="${new_version}" compose_build_service "${svc}"
         done
+        docker buildx stop "${BUILDER_NAME}" || log_warn "Could not stop the build container"
         verify_local_images_exist "${new_version}"
         log_ok "Built and verified images for version '${new_version}'"
     fi
