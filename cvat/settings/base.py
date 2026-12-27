@@ -242,7 +242,7 @@ MIDDLEWARE = [
     # FIXME
     # 'corsheaders.middleware.CorsPostCsrfMiddleware',
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.middleware.gzip.GZipMiddleware",
+    "cvat.apps.engine.middleware.SelectiveGZipMiddleware",
     "cvat.apps.engine.middleware.RequestTrackingMiddleware",
     "cvat.apps.engine.middleware.LastActivityMiddleware",
     "crum.CurrentRequestUserMiddleware",
