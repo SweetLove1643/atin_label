@@ -482,13 +482,15 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             location,
             isPasswordResetEnabled,
             isRegistrationEnabled,
+            serverAPISchemaInitialized,
         } = this.props;
 
         const { healthIinitialized, backendIsHealthy, healthCheckError } = this.state;
 
         const notRegisteredUserInitialized = (userInitialized && (user == null || !user.isVerified));
+        // The schema tells which sign-in routes exist: without it a password reset link would redirect to login.
         const readyForRender = backendIsHealthy && (
-            notRegisteredUserInitialized || (userInitialized && organizationInitialized)
+            (notRegisteredUserInitialized && serverAPISchemaInitialized) || (userInitialized && organizationInitialized)
         );
 
         const routesToRender = pluginComponents.router
