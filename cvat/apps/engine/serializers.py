@@ -50,6 +50,12 @@ from cvat.apps.engine.log import ServerLogManager
 from cvat.apps.engine.media_io.frame_provider import TaskFrameProvider
 from cvat.apps.engine.permissions import ProjectPermission, TaskPermission
 from cvat.apps.engine.rq import RunningBackgroundProcessesError, update_org_related_data_in_rq_jobs
+from cvat.apps.engine.statistics import (
+    EMPTY_SUMMARY,
+    ResourceStatisticsSummarySerializer,
+    get_projects_statistics_summary,
+    get_tasks_statistics_summary,
+)
 from cvat.apps.engine.task import create_replica_jobs, ensure_task_is_initialized
 from cvat.apps.engine.task_validation import HoneypotFrameSelector
 from cvat.apps.engine.types import ExtendedRequest
@@ -3103,6 +3109,7 @@ class TaskReadListSerializer(serializers.ListSerializer):
                 .with_job_summary()
                 .values("id", *job_summary_fields)
             }
+            task_summaries = get_tasks_statistics_summary(list(page_task_ids))
 
             # Prefetch visible related objects
             # This avoids N+1 queries when serializing
@@ -3131,6 +3138,7 @@ class TaskReadListSerializer(serializers.ListSerializer):
                 task_job_summary = job_counts.get(task.id)
                 for k in job_summary_fields:
                     setattr(task, k, task_job_summary[k])
+                task._statistics_summary = task_summaries.get(task.id, dict(EMPTY_SUMMARY))
 
                 if task.source_storage_id in storages:
                     task.source_storage = storages[task.source_storage_id]
@@ -3200,6 +3208,7 @@ class TaskReadSerializer(serializers.ModelSerializer):
         allow_null=True,
         help_text="Describes how the task validation is performed. Configured at task creation",
     )
+    summary = serializers.SerializerMethodField()
 
     class Meta:
         model = models.Task
@@ -3238,6 +3247,7 @@ class TaskReadSerializer(serializers.ModelSerializer):
             "labels",
             "assignee_updated_date",
             "validation_mode",
+            "summary",
         )
         read_only_fields = fields
         extra_kwargs = {
@@ -3264,6 +3274,15 @@ class TaskReadSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_project_name(self, instance: models.Task) -> str | None:
         return instance.project.name if self._can_see_project(instance) else None
+
+    @extend_schema_field(ResourceStatisticsSummarySerializer)
+    def get_summary(self, instance: models.Task) -> dict[str, int]:
+        summary = getattr(instance, "_statistics_summary", None)
+        if summary is None:
+            summary = get_tasks_statistics_summary([instance.id]).get(
+                instance.id, dict(EMPTY_SUMMARY)
+            )
+        return summary
 
     def to_representation(self, instance):
         representation = super().to_representation(instance)
@@ -3650,6 +3669,18 @@ class TaskWriteSerializer(WriteOnceMixin, serializers.ModelSerializer, OrgTransf
         return attrs
 
 
+class ProjectReadListSerializer(serializers.ListSerializer):
+    def to_representation(self, data):
+        if isinstance(data, list) and data:
+            page: list[models.Project] = data
+            page_project_ids = [p.id for p in page]
+            project_summaries = get_projects_statistics_summary(page_project_ids)
+            for project in page:
+                project._statistics_summary = project_summaries.get(project.id, dict(EMPTY_SUMMARY))
+
+        return super().to_representation(data)
+
+
 @extend_schema_serializer(deprecate_fields=["organization"])
 class ProjectReadSerializer(serializers.ModelSerializer):
     owner = BasicUserSerializer(allow_null=True, required=False, read_only=True)
@@ -3668,6 +3699,7 @@ class ProjectReadSerializer(serializers.ModelSerializer):
     source_storage = StorageSerializer(required=False, allow_null=True, read_only=True)
     tasks = TasksSummarySerializer(models.Task, url_filter_key="project_id")
     labels = LabelsSummarySerializer(source="*")
+    summary = serializers.SerializerMethodField()
 
     class Meta:
         model = models.Project
@@ -3691,9 +3723,20 @@ class ProjectReadSerializer(serializers.ModelSerializer):
             "tasks",
             "labels",
             "assignee_updated_date",
+            "summary",
         )
         read_only_fields = fields
         extra_kwargs = {"organization": {"allow_null": True}}
+        list_serializer_class = ProjectReadListSerializer
+
+    @extend_schema_field(ResourceStatisticsSummarySerializer)
+    def get_summary(self, instance: models.Project) -> dict[str, int]:
+        summary = getattr(instance, "_statistics_summary", None)
+        if summary is None:
+            summary = get_projects_statistics_summary([instance.id]).get(
+                instance.id, dict(EMPTY_SUMMARY)
+            )
+        return summary
 
     def to_representation(self, instance):
         response = super().to_representation(instance)

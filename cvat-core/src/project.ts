@@ -12,6 +12,7 @@ import { Label } from './labels';
 import User from './user';
 import { FieldUpdateTrigger } from './common';
 import AnnotationGuide from './guide';
+import type { ResourceStatistics, ResourceStatisticsOptions, ResourceStatisticsSummary } from './statistics';
 
 export default class Project {
     public readonly id: number;
@@ -30,6 +31,7 @@ export default class Project {
     public readonly subsets: string[];
     public readonly dimension: DimensionType;
     public readonly labels: Label[];
+    public readonly summary: ResourceStatisticsSummary;
     public annotations: {
         exportDataset: (
             format: string,
@@ -67,6 +69,7 @@ export default class Project {
             source_storage: undefined,
             target_storage: undefined,
             labels: undefined,
+            summary: undefined,
         };
 
         const updateTrigger = new FieldUpdateTrigger();
@@ -182,6 +185,14 @@ export default class Project {
                         data.target_storage = storage;
                     },
                 },
+                summary: {
+                    get: () => ({
+                        totalFrames: data.summary?.total_frames ?? 0,
+                        annotatedFrames: data.summary?.annotated_frames ?? 0,
+                        jobsCompleted: data.summary?.jobs_completed ?? 0,
+                        jobsTotal: data.summary?.jobs_total ?? 0,
+                    }),
+                },
                 _internalData: {
                     get: () => data,
                 },
@@ -238,6 +249,11 @@ export default class Project {
 
     async guide(): Promise<AnnotationGuide | null> {
         const result = await PluginRegistry.apiWrapper.call(this, Project.prototype.guide);
+        return result;
+    }
+
+    async statistics(options?: ResourceStatisticsOptions): Promise<ResourceStatistics> {
+        const result = await PluginRegistry.apiWrapper.call(this, Project.prototype.statistics, options);
         return result;
     }
 }
