@@ -9,10 +9,10 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | **Xong** |
-| 2 | Autolabel nhanh, an toàn | Đang làm (4/5 task) |
+| 2 | Autolabel nhanh, an toàn | Code xong (5/5), còn đo trên GPU |
 | 3 | Quản lý model trên web | Đang làm (1/3 task) |
 | 4 | Giao diện, thống kê | Đang làm (1/3 task) |
-| 5 | Editor, re-autolabel | Chưa |
+| 5 | Editor, re-autolabel | Đang làm (1/5 task) |
 | 6 | Chuyển dữ liệu, phát hành | Chưa |
 | 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
 
@@ -106,3 +106,13 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | Một test engine lỗi 1 lần rồi đạt 7 lần sau | Chưa rõ; không lưu được tên test lần lỗi | **Chưa giải quyết.** Từ nay lưu toàn bộ kết quả để bắt lại |
 
 - 10:05 nhóm Claude/GPT trong agy hết quota **tuần**, reset 02/01–03/01/2027. Từ giờ chỉ còn Gemini.
+- **P5-1 tải ảnh nhanh: xong (11:05).** Không gzip ảnh/zip; task mới dùng chunk tĩnh; tải trước theo hướng đi, huỷ khi nhảy xa. Đo bằng Chrome (`dev/smoke/frames.py`), task T4, đi qua 200 frame, mạng giả lập 100 Mbit/s: bản cũ khựng 5 lần (7,6 giây), bản mới 0 lần. Trên localhost với cache server đã ấm: 1–2 lần (dưới 0,5 giây) so với 0. Tốc độ mỗi bước không đổi. Nhảy ngẫu nhiên 50 lần không sai frame, không treo. Bộ nhớ trình duyệt 2,9 GB so với 2,7 GB, không tăng dần.
+- **P2-5 tiến độ autolabel: xong (11:12).** Hiện số frame xong, tốc độ, số frame lỗi; hỏi trạng thái mỗi 2 giây, mất mạng thì giãn dần. 112 test (5 bỏ qua có sẵn), type check và lint đạt. Chưa xem bằng mắt trên app chạy model thật.
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| Canvas có thể không hiện ảnh khi công cụ khác cùng xin frame đó (bản của agy) | Yêu cầu mới từ chối cả frame đã có sẵn | Trả frame có sẵn trước khi xét yêu cầu mới |
+| Có thể mất frame video khi giải mã (bản của agy) | Dựa vào thứ tự ảnh hoàn thành | Đếm số ảnh thay vì dựa thứ tự |
+| Tab Chrome sập một lần khi đo | Khả năng cao do máy thiếu RAM; chạy lại 240 lượt nhảy không sập | Theo dõi tiếp |
+
+- 10:37 quota Gemini 5 giờ hết, reset 14:28. P3-2 và P4-2 tự chạy tiếp.
