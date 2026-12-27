@@ -14,7 +14,9 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | 4 | Giao diện, thống kê | Đang làm (2/3 task) |
 | 5 | Editor, re-autolabel | Đang làm (2/5 task) |
 | 6 | Chuyển dữ liệu, phát hành | Chức năng xong; còn nghiệm thu cuối |
-| 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
+| 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | SAM 2 đang dở; 2 task chưa bắt đầu |
+
+**Đang tạm dừng (2026-12-27, 23:35).** Task chưa xong, vấn đề đã biết và cách làm tiếp: [docs/10-tinh-trang-va-viec-con-lai.md](../docs/10-tinh-trang-va-viec-con-lai.md).
 
 ## 2026-12-27: Phase 0
 
@@ -151,3 +153,4 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - **Tốc độ tải ảnh:** server trả gói đầu sau 0,11–0,15 s; máy dev qua WiFi chỉ đạt khoảng 20 Mbit/s nên gói 5 MB mất khoảng 2 s.
 - **22:46 Hết quota 5 giờ** (cấp lại 02:58). P5-4, P7-2, P4-3 đang dở. P4-3 không còn `chart.js` nên vẽ biểu đồ bằng SVG.
 - **Cần chỉnh:** nút "+" ở trang project bị bóp hẹp khi cửa sổ rộng 1440.
+- **23:35 Tạm dừng theo yêu cầu của bạn:** huỷ lịch hẹn 03:04, dừng 3 bộ chạy agy đang chờ quota. Code dở của P7-2 lưu ở nhánh `agy/P7-2-sam2`; P5-4 và P4-3 chưa có code. Xoá CVAT gốc dựng tạm trên máy dev (chỉ có dữ liệu mẫu). Script kiểm tra chuyển vào `dev/qc/`. App trên server vẫn chạy.
