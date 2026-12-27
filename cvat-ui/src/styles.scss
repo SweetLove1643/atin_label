@@ -15,6 +15,14 @@ html, body {
     width: 100%;
     height: 100%;
     margin: 0;
+    background-color: var(--cvat-color-bg-layout, #f5f6f8);
+    color: var(--cvat-color-text, rgba(0, 0, 0, 88%));
+    font-family: var(--cvat-font-family, -apple-system, BlinkMacSystemFont, sans-serif);
+}
+
+:focus-visible {
+    outline: 2px solid var(--cvat-color-primary, #1677ff);
+    outline-offset: 2px;
 }
 
 .cvat-spinner {
@@ -143,7 +151,8 @@ html, body {
     width: 100%;
     height: 100%;
     display: grid;
-    min-width: 1024px;
+    min-width: 0;
+    overflow-x: hidden;
 }
 
 #layout-grid {
@@ -271,7 +280,8 @@ html, body {
     left: 0;
     width: 100vw;
     height: 100vh;
-    background: rgba(255,255,255,70%);
+    background: var(--cvat-color-bg-mask, rgba(0, 0, 0, 45%));
+    backdrop-filter: blur(4px);
     z-index: 2000;
     display: flex;
     align-items: center;
@@ -281,8 +291,11 @@ html, body {
 
 .cvat-bulk-progress-message {
     margin-top: $grid-unit-size * 3;
+    padding: $grid-unit-size $grid-unit-size * 2;
+    border-radius: var(--cvat-border-radius, 8px);
+    background: var(--cvat-color-bg-elevated, #ffffff);
     font-size: 18px;
-    color: #333;
+    color: var(--cvat-color-text, #303030);
     min-height: $grid-unit-size * 3;
 }
 

@@ -22,7 +22,7 @@
     z-index: 2;
     position: absolute;
     padding: 8px;
-    background: white;
+    background: var(--cvat-color-bg-container, #ffffff);
     transition: box-shadow 0.5s;
 
     &:hover {

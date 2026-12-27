@@ -281,15 +281,6 @@ export interface SerializedRemoteFile {
     mime_type: string;
 }
 
-export interface SerializedUserAgreement {
-    name: string;
-    required: boolean;
-    textPrefix: string;
-    url: string;
-    urlDisplayText: string;
-    value: boolean;
-}
-
 export interface SerializedRegister {
     email: string;
     email_verification_required: boolean;

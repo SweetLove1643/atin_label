@@ -17,12 +17,9 @@ import weekOfYear from 'dayjs/plugin/weekOfYear';
 import weekYear from 'dayjs/plugin/weekYear';
 import duration from 'dayjs/plugin/duration';
 
-import { getAboutAsync } from 'actions/about-actions';
 import { authenticatedAsync } from 'actions/auth-actions';
-import { getFormatsAsync } from 'actions/formats-actions';
 import { getModelsAsync } from 'actions/models-actions';
 import { getPluginsAsync } from 'actions/plugins-actions';
-import { getUserAgreementsAsync } from 'actions/useragreements-actions';
 import CVATApplication from 'components/cvat-app';
 import PluginsEntrypoint from 'components/plugins-entrypoint';
 import LayoutGrid from 'components/layout-grid/layout-grid';
@@ -36,6 +33,7 @@ import { getRequestsAsync } from 'actions/requests-async-actions';
 import { getServerAPISchemaAsync } from 'actions/server-actions';
 import { navigationActions } from 'actions/navigation-actions';
 import branding from 'branding';
+import { ThemeProvider } from 'theme/theme-context';
 import {
     CombinedState, NotificationsState, PluginsState,
 } from './reducers';
@@ -65,12 +63,6 @@ interface StateToProps {
     userFetching: boolean;
     organizationFetching: boolean;
     organizationInitialized: boolean;
-    aboutInitialized: boolean;
-    aboutFetching: boolean;
-    formatsInitialized: boolean;
-    formatsFetching: boolean;
-    userAgreementsInitialized: boolean;
-    userAgreementsFetching: boolean;
     notifications: NotificationsState;
     user: any;
     pluginComponents: PluginsState['components'];
@@ -85,14 +77,11 @@ interface StateToProps {
 }
 
 interface DispatchToProps {
-    loadFormats: () => void;
     verifyAuthenticated: () => void;
-    loadAbout: () => void;
     initModels: () => void;
     initPlugins: () => void;
     resetErrors: () => void;
     resetMessages: () => void;
-    loadUserAgreements: () => void;
     loadOrganization: () => void;
     initInvitations: () => void;
     initRequests: () => void;
@@ -102,7 +91,7 @@ interface DispatchToProps {
 
 function mapStateToProps(state: CombinedState): StateToProps {
     const {
-        plugins, auth, formats, about, userAgreements, models, organizations, invitations, serverAPI, requests,
+        plugins, auth, models, organizations, invitations, serverAPI, requests,
     } = state;
 
     return {
@@ -114,12 +103,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         pluginsFetching: plugins.fetching,
         modelsInitialized: models.initialized,
         modelsFetching: models.fetching,
-        aboutInitialized: about.initialized,
-        aboutFetching: about.fetching,
-        formatsInitialized: formats.initialized,
-        formatsFetching: formats.fetching,
-        userAgreementsInitialized: userAgreements.initialized,
-        userAgreementsFetching: userAgreements.fetching,
         notifications: state.notifications,
         user: auth.user,
         pluginComponents: plugins.components,
@@ -136,12 +119,9 @@ function mapStateToProps(state: CombinedState): StateToProps {
 
 function mapDispatchToProps(dispatch: any): DispatchToProps {
     return {
-        loadFormats: (): void => dispatch(getFormatsAsync()),
         verifyAuthenticated: (): void => dispatch(authenticatedAsync()),
-        loadUserAgreements: (): void => dispatch(getUserAgreementsAsync()),
         initPlugins: (): void => dispatch(getPluginsAsync()),
         initModels: (): void => dispatch(getModelsAsync()),
-        loadAbout: (): void => dispatch(getAboutAsync()),
         resetErrors: (): void => dispatch(resetErrors()),
         resetMessages: (): void => dispatch(resetMessages()),
         loadOrganization: (): void => dispatch(activateOrganizationAsync()),
@@ -157,11 +137,13 @@ const ReduxAppWrapper = connect(mapStateToProps, mapDispatchToProps)(CVATApplica
 const root = createRoot(document.getElementById('root') as HTMLDivElement);
 root.render((
     <Provider store={cvatStore}>
-        <BrowserRouter>
-            <PluginsEntrypoint />
-            <ReduxAppWrapper />
-        </BrowserRouter>
-        <LayoutGrid />
+        <ThemeProvider>
+            <BrowserRouter>
+                <PluginsEntrypoint />
+                <ReduxAppWrapper />
+            </BrowserRouter>
+            <LayoutGrid />
+        </ThemeProvider>
     </Provider>
 ));
 

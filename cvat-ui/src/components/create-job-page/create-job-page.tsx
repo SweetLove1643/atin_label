@@ -13,6 +13,7 @@ import notification from 'antd/lib/notification';
 import { TaskNotFoundComponent } from 'components/common/not-found';
 import { useIsMounted } from 'utils/hooks';
 import { getCore, Task } from 'cvat-core-wrapper';
+import { useBreadcrumbMeta } from 'components/app-shell/breadcrumb-context';
 import JobForm from './job-form';
 
 const core = getCore();
@@ -23,6 +24,13 @@ function CreateJobPage(): JSX.Element {
     const isMounted = useIsMounted();
 
     const id = +useParams<{ id: string }>().id;
+    useBreadcrumbMeta({
+        project: taskInstance?.projectId ? {
+            id: taskInstance.projectId,
+            name: taskInstance.projectName,
+        } : null,
+        task: taskInstance ? { id: taskInstance.id, name: taskInstance.name } : null,
+    });
     useEffect((): void => {
         if (Number.isInteger(id)) {
             core.tasks.get({ id })

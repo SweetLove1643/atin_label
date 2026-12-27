@@ -338,11 +338,22 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
 
     public componentDidUpdate(prevProps: Props, prevState: State): void {
         const {
-            isActivated, defaultApproxPolyAccuracy, jobInstance,
+            isActivated, defaultApproxPolyAccuracy, jobInstance, interactors, trackers,
         } = this.props;
         const {
-            approxPolyAccuracy, mode, activeTracker, thresholdValue, trackedShapes,
+            approxPolyAccuracy, mode, activeInteractor, activeTracker, thresholdValue, trackedShapes,
         } = this.state;
+
+        if (!activeInteractor && interactors.length) {
+            this.setState({ activeInteractor: interactors[0] });
+        }
+
+        if (!activeTracker && trackers.length) {
+            const supportedTrackers = this.getSupportedTrackers();
+            if (supportedTrackers.length) {
+                this.setState({ activeTracker: supportedTrackers[0] });
+            }
+        }
 
         if (prevState.activeTracker !== activeTracker || prevState.trackedShapes !== trackedShapes ||
             prevProps.labels !== this.props.labels || prevProps.trackers !== this.props.trackers ||
@@ -1245,7 +1256,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                     <Col span={24}>
                         <Select
                             style={{ width: '100%' }}
-                            defaultValue={supportedTrackers[0]?.name}
+                            value={activeTracker?.id}
                             placeholder='Select a model'
                             onChange={this.setActiveTracker}
                             dropdownRender={(menu) => (
@@ -1327,7 +1338,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                     <Col span={22}>
                         <Select
                             style={{ width: '100%' }}
-                            defaultValue={interactors.length ? `${interactors[0].id}` : undefined}
+                            value={activeInteractor ? `${activeInteractor.id}` : undefined}
                             placeholder='Select a model'
                             onChange={this.setActiveInteractor}
                             dropdownRender={(menu) => (

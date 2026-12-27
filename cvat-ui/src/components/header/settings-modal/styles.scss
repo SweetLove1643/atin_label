@@ -22,7 +22,7 @@
 .cvat-organizations-settings {
     width: calc(100% - 24px);
     height: max-content;
-    background: white;
+    background: var(--cvat-color-bg-container, #ffffff);
     padding-top: 24px;
     padding-left: 24px;
 }
@@ -127,13 +127,13 @@
 }
 
 .cvat-shortcuts-settings-collapse .ant-collapse-header {
-    background-color: white;
-    border-bottom: 1px solid #ccc;
+    background-color: var(--cvat-color-bg-container, #ffffff);
+    border-bottom: 1px solid var(--cvat-color-border-secondary, #f0f0f0);
     margin-top: $grid-unit-size;
     padding: 0 0 $grid-unit-size !important;
 }
 
 .cvat-shortcuts-settings-collapse .ant-collapse-content-box {
-    background-color: white;
+    background-color: var(--cvat-color-bg-container, #ffffff);
     padding: 0 !important;
 }

@@ -7,11 +7,9 @@ import React, { useState } from 'react';
 import Icon from '@ant-design/icons';
 import Form, { RuleRender, RuleObject } from 'antd/lib/form';
 import Button from 'antd/lib/button';
-import Checkbox from 'antd/lib/checkbox';
 import { Link } from 'react-router-dom';
 import { BackArrowIcon } from 'icons';
 
-import { UserAgreement } from 'reducers';
 import { Row, Col } from 'antd/lib/grid';
 import CVATSigningInput, { CVATInputType } from 'components/signing-common/cvat-signing-input';
 import { useAuthQuery } from 'utils/hooks';
@@ -34,7 +32,6 @@ export interface RegisterData {
 
 interface Props {
     fetching: boolean;
-    userAgreements: UserAgreement[];
     predefinedEmail?: string;
     hideLoginLink?: boolean;
     onSubmit(registerData: RegisterData): void;
@@ -74,24 +71,9 @@ export const validateConfirmation: ((firstFieldName: string) => RuleRender) = (
     },
 });
 
-const validateAgreement: ((userAgreements: UserAgreement[]) => RuleRender) = (
-    userAgreements: UserAgreement[],
-): RuleRender => () => ({
-    validator(rule: any, value: boolean): Promise<void> {
-        const [, name] = rule.field.split(':');
-        const [agreement] = userAgreements
-            .filter((userAgreement: UserAgreement): boolean => userAgreement.name === name);
-        if (agreement.required && !value) {
-            return Promise.reject(new Error(`You must accept ${agreement.urlDisplayText} to continue!`));
-        }
-
-        return Promise.resolve();
-    },
-});
-
 function RegisterFormComponent(props: Props): JSX.Element {
     const {
-        fetching, onSubmit, userAgreements, hideLoginLink,
+        fetching, onSubmit, hideLoginLink,
     } = props;
 
     const authQuery = useAuthQuery();
@@ -103,7 +85,7 @@ function RegisterFormComponent(props: Props): JSX.Element {
     }
     const [usernameEdited, setUsernameEdited] = useState(false);
     return (
-        <div className={`cvat-register-form-wrapper ${userAgreements.length ? 'cvat-register-form-wrapper-extended' : ''}`}>
+        <div className='cvat-register-form-wrapper'>
             {
                 !hideLoginLink && (
                     <Row justify='space-between' className='cvat-credentials-navigation'>
@@ -122,17 +104,10 @@ function RegisterFormComponent(props: Props): JSX.Element {
             <Form
                 form={form}
                 onFinish={(values: Record<string, string | boolean>) => {
-                    const agreements = Object.keys(values)
-                        .filter((key: string):boolean => key.startsWith('agreement:'));
-                    const confirmations = agreements
-                        .map((key: string): UserConfirmation => ({ name: key.split(':')[1], value: (values[key] as boolean) }));
-                    const rest = Object.entries(values)
-                        .filter((entry: (string | boolean)[]) => !agreements.includes(entry[0] as string));
-
                     onSubmit({
-                        ...(Object.fromEntries(rest) as any as RegisterData),
+                        ...(values as unknown as RegisterData),
                         ...(predefinedEmail ? { email: predefinedEmail } : {}),
-                        confirmations,
+                        confirmations: [],
                     });
                 }}
                 className='cvat-register-form'
@@ -218,30 +193,6 @@ function RegisterFormComponent(props: Props): JSX.Element {
                         autoComplete='new-password'
                     />
                 </Form.Item>
-                {userAgreements.map((userAgreement: UserAgreement): JSX.Element => (
-                    <Form.Item
-                        className='cvat-agreements-form-item'
-                        name={`agreement:${userAgreement.name}`}
-                        key={userAgreement.name}
-                        initialValue={false}
-                        valuePropName='checked'
-                        rules={[
-                            {
-                                required: true,
-                                message: 'You must accept to continue!',
-                            }, validateAgreement(userAgreements),
-                        ]}
-                    >
-                        <Checkbox>
-                            {userAgreement.textPrefix}
-                            {!!userAgreement.url && (
-                                <a rel='noopener noreferrer' target='_blank' href={userAgreement.url}>
-                                    {` ${userAgreement.urlDisplayText}`}
-                                </a>
-                            )}
-                        </Checkbox>
-                    </Form.Item>
-                ))}
 
                 <Form.Item shouldUpdate>
                     {(): JSX.Element => (

@@ -59,10 +59,6 @@ function build(): CVATCore {
                 const result = await PluginRegistry.apiWrapper(cvat.server.formats);
                 return result;
             },
-            async userAgreements() {
-                const result = await PluginRegistry.apiWrapper(cvat.server.userAgreements);
-                return result;
-            },
             async register(username, firstName, lastName, email, password, userConfirmations) {
                 const result = await PluginRegistry.apiWrapper(
                     cvat.server.register,

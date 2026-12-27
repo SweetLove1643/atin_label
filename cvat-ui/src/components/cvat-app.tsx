@@ -7,7 +7,6 @@ import React from 'react';
 import { Redirect, Route, Switch } from 'react-router';
 import { RouteComponentProps, withRouter } from 'react-router-dom';
 import { Col, Row } from 'antd/lib/grid';
-import Layout from 'antd/lib/layout';
 import Modal from 'antd/lib/modal';
 import notification from 'antd/lib/notification';
 import Spin from 'antd/lib/spin';
@@ -21,7 +20,8 @@ import RegisterPageContainer from 'containers/register-page/register-page';
 import ResetPasswordPageConfirmComponent from 'components/reset-password-confirm-page/reset-password-confirm-page';
 import ResetPasswordPageComponent from 'components/reset-password-page/reset-password-page';
 
-import Header from 'components/header/header';
+import AppShell from 'components/app-shell/app-shell';
+import MyWorkPageComponent from 'components/my-work-page/my-work-page';
 import GlobalErrorBoundary from 'components/global-error-boundary/global-error-boundary';
 
 import ShortcutsDialog from 'components/shortcuts-dialog/shortcuts-dialog';
@@ -84,10 +84,7 @@ import ProfilePageComponent from './profile-page/profile-page';
 import ServerUnavailableComponent from './server-unavailable/server-unavailable';
 
 interface CVATAppProps {
-    loadFormats: () => void;
-    loadAbout: () => void;
     verifyAuthenticated: () => void;
-    loadUserAgreements: () => void;
     initPlugins: () => void;
     initModels: () => void;
     resetErrors: () => void;
@@ -105,12 +102,6 @@ interface CVATAppProps {
     pluginsFetching: boolean;
     modelsInitialized: boolean;
     modelsFetching: boolean;
-    formatsInitialized: boolean;
-    formatsFetching: boolean;
-    aboutInitialized: boolean;
-    aboutFetching: boolean;
-    userAgreementsFetching: boolean;
-    userAgreementsInitialized: boolean;
     notifications: NotificationsState;
     user: any;
     pluginComponents: PluginsState['components'];
@@ -130,6 +121,8 @@ interface CVATAppState {
     healthCheckError: string | null;
 }
 class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentProps, CVATAppState> {
+    private deferredInitTimer: number | null = null;
+
     constructor(props: CVATAppProps & RouteComponentProps) {
         super(props);
 
@@ -279,37 +272,12 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
     public componentDidUpdate(prevProps: CVATAppProps): void {
         const {
             verifyAuthenticated,
-            loadFormats,
-            loadAbout,
-            loadUserAgreements,
-            initPlugins,
-            initModels,
             loadOrganization,
-            loadServerAPISchema,
             userInitialized,
             userFetching,
             organizationFetching,
             organizationInitialized,
-            formatsInitialized,
-            formatsFetching,
-            aboutInitialized,
-            aboutFetching,
-            pluginsInitialized,
-            pluginsFetching,
-            modelsInitialized,
-            modelsFetching,
             user,
-            userAgreementsFetching,
-            userAgreementsInitialized,
-            invitationsInitialized,
-            invitationsFetching,
-            initInvitations,
-            requestsFetching,
-            requestsInitialized,
-            initRequests,
-            history,
-            serverAPISchemaFetching,
-            serverAPISchemaInitialized,
         } = this.props;
 
         const { backendIsHealthy } = this.state;
@@ -334,8 +302,61 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             }
         }
 
-        if (!userAgreementsInitialized && !userAgreementsFetching) {
-            loadUserAgreements();
+        if (user && user.isVerified && user?.id) {
+            if (!organizationInitialized && !organizationFetching) {
+                loadOrganization();
+                return;
+            }
+        }
+
+        if (userInitialized && (user == null || !user.isVerified || organizationInitialized)) {
+            this.scheduleDeferredInit();
+        }
+    }
+
+    public componentWillUnmount(): void {
+        if (this.deferredInitTimer !== null) {
+            window.clearTimeout(this.deferredInitTimer);
+            this.deferredInitTimer = null;
+        }
+    }
+
+    private scheduleDeferredInit(): void {
+        if (this.deferredInitTimer !== null) {
+            return;
+        }
+
+        this.deferredInitTimer = window.setTimeout(() => {
+            this.deferredInitTimer = null;
+            this.runDeferredInit();
+        }, 0);
+    }
+
+    private runDeferredInit(): void {
+        const {
+            loadServerAPISchema,
+            initPlugins,
+            initModels,
+            initRequests,
+            initInvitations,
+            userInitialized,
+            user,
+            organizationInitialized,
+            serverAPISchemaInitialized,
+            serverAPISchemaFetching,
+            pluginsInitialized,
+            pluginsFetching,
+            modelsInitialized,
+            modelsFetching,
+            requestsInitialized,
+            requestsFetching,
+            invitationsInitialized,
+            invitationsFetching,
+            history,
+        } = this.props;
+        const { backendIsHealthy } = this.state;
+
+        if (!backendIsHealthy || !userInitialized) {
             return;
         }
 
@@ -343,38 +364,24 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             loadServerAPISchema();
         }
 
-        if (!aboutInitialized && !aboutFetching) {
-            loadAbout();
+        if (user == null || !user.isVerified || !user?.id || !organizationInitialized) {
             return;
-        }
-
-        if (user == null || !user.isVerified || !user?.id) {
-            return;
-        }
-
-        if (!organizationInitialized && !organizationFetching) {
-            loadOrganization();
-            return;
-        }
-
-        if (!formatsInitialized && !formatsFetching) {
-            loadFormats();
-        }
-
-        if (organizationInitialized && !requestsInitialized && !requestsFetching) {
-            initRequests();
-        }
-
-        if (organizationInitialized && !modelsInitialized && !modelsFetching) {
-            initModels();
-        }
-
-        if (!invitationsInitialized && !invitationsFetching && history.location.pathname !== '/invitations') {
-            initInvitations();
         }
 
         if (!pluginsInitialized && !pluginsFetching) {
             initPlugins();
+        }
+
+        if (!modelsInitialized && !modelsFetching) {
+            initModels();
+        }
+
+        if (!requestsInitialized && !requestsFetching) {
+            initRequests();
+        }
+
+        if (!invitationsInitialized && !invitationsFetching && history.location.pathname !== '/invitations') {
+            initInvitations();
         }
     }
 
@@ -469,32 +476,21 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
     public render(): JSX.Element {
         const {
             userInitialized,
-            aboutInitialized,
-            pluginsInitialized,
-            formatsInitialized,
-            modelsInitialized,
             organizationInitialized,
-            userAgreementsInitialized,
-            serverAPISchemaInitialized,
             pluginComponents,
             user,
             location,
             isPasswordResetEnabled,
             isRegistrationEnabled,
+            serverAPISchemaInitialized,
         } = this.props;
 
         const { healthIinitialized, backendIsHealthy, healthCheckError } = this.state;
 
         const notRegisteredUserInitialized = (userInitialized && (user == null || !user.isVerified));
-        let readyForRender = userAgreementsInitialized && serverAPISchemaInitialized && aboutInitialized;
-        readyForRender = readyForRender && (notRegisteredUserInitialized ||
-            (
-                userInitialized &&
-                formatsInitialized &&
-                pluginsInitialized &&
-                organizationInitialized &&
-                modelsInitialized
-            )
+        // The schema tells which sign-in routes exist: without it a password reset link would redirect to login.
+        const readyForRender = backendIsHealthy && (
+            (notRegisteredUserInitialized && serverAPISchemaInitialized) || (userInitialized && organizationInitialized)
         );
 
         const routesToRender = pluginComponents.router
@@ -509,72 +505,70 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                 return (
                     <GlobalErrorBoundary>
                         <ShortcutsContextProvider>
-                            <Layout>
-                                <Header />
-                                <Layout.Content style={{ height: '100%', position: 'relative' }}>
-                                    <ShortcutsDialog />
-                                    <Switch>
-                                        <Route exact path='/auth/logout' component={LogoutComponent} />
-                                        <Route exact path='/projects' component={ProjectsPageComponent} />
-                                        <Route exact path='/projects/create' component={CreateProjectPageComponent} />
-                                        <Route exact path='/projects/:id' component={ProjectPageComponent} />
-                                        <Route exact path='/projects/:id/guide' component={AnnotationGuidePage} />
-                                        <Route exact path='/tasks' component={TasksPageContainer} />
-                                        <Route exact path='/tasks/create' component={CreateTaskPageContainer} />
-                                        <Route exact path='/tasks/:id' component={TaskPageComponent} />
-                                        <Route exact path='/tasks/:id/jobs/create' component={CreateJobPage} />
-                                        <Route exact path='/tasks/:id/guide' component={AnnotationGuidePage} />
-                                        <Route exact path='/tasks/:tid/jobs/:jid' component={AnnotationPageContainer} />
-                                        <Route exact path='/jobs' component={JobsPageComponent} />
-                                        <Route exact path='/cloudstorages' component={CloudStoragesPageComponent} />
-                                        <Route
-                                            exact
-                                            path='/cloudstorages/create'
-                                            component={CreateCloudStoragePageComponent}
-                                        />
-                                        <Route
-                                            exact
-                                            path='/cloudstorages/update/:id'
-                                            component={UpdateCloudStoragePageComponent}
-                                        />
-                                        <Route
-                                            exact
-                                            path='/organizations/create'
-                                            component={CreateOrganizationComponent}
-                                        />
-                                        <Route exact path='/invitations' component={InvitationsPage} />
-                                        <Route exact path='/organization' component={OrganizationPage} />
-                                        <Route exact path='/requests' component={RequestsPage} />
-                                        <Route exact path='/profile' component={ProfilePageComponent} />
-                                        { routesToRender }
-                                        <Route
-                                            path='/models'
-                                        >
-                                            <Switch>
-                                                <Route exact path='/models' component={ModelsPageComponent} />
-                                            </Switch>
-                                        </Route>
-                                        <Redirect
-                                            push
-                                            to={{
-                                                pathname: queryParams.get('next') ?? '/tasks',
-                                                search: authParams ? new URLSearchParams(authParams).toString() : '',
-                                            }}
-                                        />
-                                    </Switch>
-                                    <ExportDatasetModal />
-                                    <ExportBackupModal />
-                                    <ImportDatasetModal />
-                                    <ImportBackupModal />
-                                    <InvitationWatcher />
-                                    <UploadFileStatusModal />
-                                    <SelectCSUpdatingSchemeModal />
-                                    <SelectOrganizationModal />
-                                    <BulkProgress />
-                                    {/* eslint-disable-next-line */}
-                                    <a id='downloadAnchor' target='_blank' style={{ display: 'none' }} download />
-                                </Layout.Content>
-                            </Layout>
+                            <AppShell>
+                                <ShortcutsDialog />
+                                <Switch>
+                                    <Route exact path='/' component={MyWorkPageComponent} />
+                                    <Route exact path='/auth/logout' component={LogoutComponent} />
+                                    <Route exact path='/projects' component={ProjectsPageComponent} />
+                                    <Route exact path='/projects/create' component={CreateProjectPageComponent} />
+                                    <Route exact path='/projects/:id' component={ProjectPageComponent} />
+                                    <Route exact path='/projects/:id/guide' component={AnnotationGuidePage} />
+                                    <Route exact path='/tasks' component={TasksPageContainer} />
+                                    <Route exact path='/tasks/create' component={CreateTaskPageContainer} />
+                                    <Route exact path='/tasks/:id' component={TaskPageComponent} />
+                                    <Route exact path='/tasks/:id/jobs/create' component={CreateJobPage} />
+                                    <Route exact path='/tasks/:id/guide' component={AnnotationGuidePage} />
+                                    <Route exact path='/tasks/:tid/jobs/:jid' component={AnnotationPageContainer} />
+                                    <Route exact path='/jobs' component={JobsPageComponent} />
+                                    <Route exact path='/cloudstorages' component={CloudStoragesPageComponent} />
+                                    <Route
+                                        exact
+                                        path='/cloudstorages/create'
+                                        component={CreateCloudStoragePageComponent}
+                                    />
+                                    <Route
+                                        exact
+                                        path='/cloudstorages/update/:id'
+                                        component={UpdateCloudStoragePageComponent}
+                                    />
+                                    <Route
+                                        exact
+                                        path='/organizations/create'
+                                        component={CreateOrganizationComponent}
+                                    />
+                                    <Route exact path='/invitations' component={InvitationsPage} />
+                                    <Route exact path='/organization' component={OrganizationPage} />
+                                    <Route exact path='/requests' component={RequestsPage} />
+                                    <Route exact path='/profile' component={ProfilePageComponent} />
+                                    { routesToRender }
+                                    <Route
+                                        path='/models'
+                                    >
+                                        <Switch>
+                                            <Route exact path='/models' component={ModelsPageComponent} />
+                                        </Switch>
+                                    </Route>
+                                    <Redirect
+                                        push
+                                        to={{
+                                            pathname: queryParams.get('next') ?? '/',
+                                            search: authParams ? new URLSearchParams(authParams).toString() : '',
+                                        }}
+                                    />
+                                </Switch>
+                                <ExportDatasetModal />
+                                <ExportBackupModal />
+                                <ImportDatasetModal />
+                                <ImportBackupModal />
+                                <InvitationWatcher />
+                                <UploadFileStatusModal />
+                                <SelectCSUpdatingSchemeModal />
+                                <SelectOrganizationModal />
+                                <BulkProgress />
+                                {/* eslint-disable-next-line */}
+                                <a id='downloadAnchor' target='_blank' style={{ display: 'none' }} download />
+                            </AppShell>
                         </ShortcutsContextProvider>
                     </GlobalErrorBoundary>
                 );

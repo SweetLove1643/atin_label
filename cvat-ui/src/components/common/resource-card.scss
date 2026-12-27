@@ -51,7 +51,7 @@
     width: 100%;
     aspect-ratio: 3 / 2;
     overflow: hidden;
-    background: #f5f5f5;
+    background: var(--cvat-color-fill-tertiary, #f5f5f5);
 }
 
 .cvat-resource-card-list,
@@ -128,7 +128,7 @@
     padding: $grid-unit-size * 0.75 $grid-unit-size;
     overflow: hidden;
     border-radius: 0 $border-radius-base $border-radius-base 0;
-    background: rgba(255, 255, 255, 88%);
+    background: var(--cvat-color-bg-elevated, rgba(255, 255, 255, 88%));
     box-shadow: $box-shadow-base;
     text-overflow: ellipsis;
     cursor: text;

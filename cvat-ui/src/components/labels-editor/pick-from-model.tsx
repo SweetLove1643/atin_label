@@ -2,14 +2,16 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React, { useState } from 'react';
-import { useSelector } from 'react-redux';
+import React, { useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import Button from 'antd/lib/button';
 import Empty from 'antd/lib/empty';
 import Select from 'antd/lib/select';
+import Spin from 'antd/lib/spin';
 import Text from 'antd/lib/typography';
 import { PlusCircleOutlined } from '@ant-design/icons';
 
+import { getModelsAsync } from 'actions/models-actions';
 import { CombinedState } from 'reducers';
 import { LabelType, MLModel } from 'cvat-core-wrapper';
 import { LabelOptColor } from './common';
@@ -31,9 +33,26 @@ function compareProps(prevProps: Props, nextProps: Props): boolean {
 
 function PickFromModelComponent(props: Props): JSX.Element {
     const { onCreate, onCancel, labelNames } = props;
+    const dispatch = useDispatch();
     const [selectedModel, setSelectedModel] = useState<MLModel | null>(null);
     const models = useSelector((state: CombinedState) => state.models.detectors);
+    const modelsInitialized = useSelector((state: CombinedState) => state.models.initialized);
+    const modelsFetching = useSelector((state: CombinedState) => state.models.fetching);
     const labels = selectedModel?.labels || [];
+
+    useEffect(() => {
+        if (!modelsInitialized && !modelsFetching) {
+            dispatch(getModelsAsync());
+        }
+    }, [modelsInitialized, modelsFetching, dispatch]);
+
+    if (!modelsInitialized || modelsFetching) {
+        return (
+            <div className='cvat-label-constructor-pick-from-model'>
+                <Spin />
+            </div>
+        );
+    }
 
     return (
         <div className='cvat-label-constructor-pick-from-model'>

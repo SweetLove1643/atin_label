@@ -98,7 +98,7 @@
         width: 80%;
         max-height: 80%;
         position: relative;
-        background: white;
+        background: var(--cvat-color-bg-container, #ffffff);
         padding: $grid-unit-size;
         display: block;
         justify-content: space-between;

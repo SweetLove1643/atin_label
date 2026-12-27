@@ -7,9 +7,9 @@
 .cvat-update-cloud-storage-form-wrapper {
     text-align: center;
     padding-top: $grid-unit-size * 5;
+    padding-bottom: $grid-unit-size * 4;
     overflow-y: auto;
-    height: 90%;
-    position: fixed;
+    height: 100%;
     width: 100%;
 
     > div > span {

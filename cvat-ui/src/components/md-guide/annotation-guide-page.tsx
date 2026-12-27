@@ -15,9 +15,13 @@ import Space from 'antd/lib/space';
 import MDEditor, { commands } from '@uiw/react-md-editor';
 import rehypeSanitize from 'rehype-sanitize';
 
-import { getCore, AnnotationGuide } from 'cvat-core-wrapper';
+import {
+    getCore, AnnotationGuide, Project, Task,
+} from 'cvat-core-wrapper';
 import CVATLoadingSpinner from 'components/common/loading-spinner';
 import GoBackButton from 'components/common/go-back-button';
+import { BreadcrumbMeta, useBreadcrumbMeta } from 'components/app-shell/breadcrumb-context';
+import { useThemeMode } from 'theme/theme-context';
 import dimensions from 'utils/dimensions';
 
 const core = getCore();
@@ -32,6 +36,9 @@ function AnnotationGuidePage(): JSX.Element {
     const id = +useParams<{ id: string }>().id;
     const [guide, setGuide] = useState<AnnotationGuide | null>(null);
     const [fetching, setFetching] = useState(true);
+    const [breadcrumbMeta, setBreadcrumbMeta] = useState<BreadcrumbMeta>({});
+    const { resolvedMode } = useThemeMode();
+    useBreadcrumbMeta(breadcrumbMeta);
     // keep value and guide available in ref also so we can read actual
     // new/old values in callbacks without having dependencies on state
     const valueRef = useRef(value);
@@ -83,7 +90,22 @@ function AnnotationGuidePage(): JSX.Element {
 
     useEffect(() => {
         const promise = instanceType === 'project' ? core.projects.get({ id }) : core.tasks.get({ id });
-        promise.then((result) => result[0].guide())
+        promise.then((result) => {
+            const entity = result[0];
+            if (entity) {
+                if (instanceType === 'project') {
+                    const project = entity as Project;
+                    setBreadcrumbMeta({ project: { id: project.id, name: project.name } });
+                } else {
+                    const task = entity as Task;
+                    setBreadcrumbMeta({
+                        project: task.projectId ? { id: task.projectId, name: task.projectName } : null,
+                        task: { id: task.id, name: task.name },
+                    });
+                }
+            }
+            return entity.guide();
+        })
             .then((existingGuide: AnnotationGuide | null) => {
                 if (!existingGuide) {
                     const newGuide = new AnnotationGuide({
@@ -201,7 +223,7 @@ function AnnotationGuidePage(): JSX.Element {
                     <MDEditor
                         visibleDragbar={false}
                         height='100%'
-                        data-color-mode='light'
+                        data-color-mode={resolvedMode}
                         ref={mdEditorRef}
                         value={value}
                         onChange={(val: string | undefined) => {

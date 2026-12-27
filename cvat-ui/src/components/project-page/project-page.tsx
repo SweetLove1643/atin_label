@@ -40,6 +40,7 @@ import BulkWrapper, { BulkSelectProps } from 'components/bulk-wrapper';
 
 import { useResourceQuery } from 'utils/hooks';
 import { selectionActions } from 'actions/selection-actions';
+import { useBreadcrumbMeta } from 'components/app-shell/breadcrumb-context';
 import TasksCSVExportButton from 'components/tasks-page/tasks-csv-export-button';
 import DetailsComponent from './details';
 import ProjectTopBar from './top-bar';
@@ -90,6 +91,10 @@ export default function ProjectPageComponent(): JSX.Element {
     const [visibility, setVisibility] = useState(defaultVisibility);
 
     const updatedQuery = useResourceQuery<TasksQuery>(tasksQuery);
+
+    useBreadcrumbMeta({
+        project: projectInstance ? { id: projectInstance.id, name: projectInstance.name } : null,
+    });
 
     const isProjectUpdating = updates[id];
 

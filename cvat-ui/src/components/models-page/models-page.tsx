@@ -25,6 +25,7 @@ function ModelsPageComponent(): JSX.Element {
     const history = useHistory();
     const dispatch = useDispatch();
     const {
+        initialized,
         fetching,
         query,
         bulkFetching,
@@ -34,6 +35,7 @@ function ModelsPageComponent(): JSX.Element {
         reid,
         selectedCount,
     } = useSelector((state: CombinedState) => ({
+        initialized: state.models.initialized,
         fetching: state.models.fetching,
         query: state.models.query,
         bulkFetching: state.bulkActions.fetching,
@@ -61,7 +63,9 @@ function ModelsPageComponent(): JSX.Element {
     }, [history]);
 
     useEffect(() => {
-        dispatch(getModelsAsync());
+        if (!fetching) {
+            dispatch(getModelsAsync());
+        }
     }, []);
 
     useEffect(() => {
@@ -119,7 +123,7 @@ function ModelsPageComponent(): JSX.Element {
                     });
                 }}
             />
-            { fetching && !bulkFetching ? (
+            { (fetching || !initialized) && !bulkFetching ? (
                 <div className='cvat-empty-models-list'>
                     <Spin size='large' className='cvat-spinner' />
                 </div>

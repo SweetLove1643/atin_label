@@ -25,6 +25,7 @@ import NameTemplateTooltip from 'components/common/cvat-name-template-tooltip';
 import { shallowEqual } from 'utils/redux';
 import { CombinedState } from 'reducers';
 import { exportActions, exportDatasetAsync } from 'actions/export-actions';
+import { getFormatsAsync } from 'actions/formats-actions';
 import { makeBulkOperationAsync } from 'actions/bulk-actions';
 import {
     Dumper, ProjectOrTaskOrJob, Job, Project,
@@ -70,7 +71,9 @@ function appendExportExtension(name: string, extension: string): string {
 }
 
 function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
-    const { dumpers, instance } = props;
+    const {
+        dumpers, formatsInitialized, formatsFetching, instance,
+    } = props;
 
     const [instanceType, setInstanceType] = useState('');
     const [useDefaultTargetStorage, setUseDefaultTargetStorage] = useState(true);
@@ -168,8 +171,13 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
         if (instance) {
             setDefaultStorageLocation(instance.targetStorage.location);
             setDefaultStorageCloudId(instance.targetStorage.cloudStorageId);
+            if (!formatsInitialized && !formatsFetching) {
+                dispatch(getFormatsAsync());
+            }
         }
-    }, [instance]);
+    }, [instance, formatsInitialized, formatsFetching, dispatch]);
+
+    const formatsLoading = !formatsInitialized || formatsFetching;
 
     useEffect(() => {
         const loc = defaultStorageLocation ? defaultStorageLocation.split('_')[0] : 'local';
@@ -303,6 +311,7 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
             open={!!instance}
             onCancel={closeModal}
             onOk={() => form.submit()}
+            okButtonProps={{ disabled: formatsLoading }}
             className={`cvat-modal-export-${instanceType.split(' ')[0]}`}
             destroyOnClose
         >
@@ -323,7 +332,13 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
                     label={<Text strong>Export format</Text>}
                     rules={[{ required: true, message: 'Format must be selected' }]}
                 >
-                    <Select virtual={false} placeholder='Select dataset format' className='cvat-modal-export-select'>
+                    <Select
+                        virtual={false}
+                        loading={formatsLoading}
+                        disabled={formatsLoading}
+                        placeholder={formatsLoading ? 'Loading formats...' : 'Select dataset format'}
+                        className='cvat-modal-export-select'
+                    >
                         {sortedDumpers
                             .filter(
                                 (dumper: Dumper): boolean => dumper.dimension === instance?.dimension ||
@@ -409,6 +424,8 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
 
 interface StateToProps {
     dumpers: Dumper[];
+    formatsInitialized: boolean;
+    formatsFetching: boolean;
     instance: Project | Task | Job | null;
 }
 
@@ -421,6 +438,8 @@ function mapStateToProps(state: CombinedState): StateToProps {
     return {
         instance,
         dumpers: state.formats.annotationFormats?.dumpers ?? [],
+        formatsInitialized: state.formats.initialized,
+        formatsFetching: state.formats.fetching,
     };
 }
 

@@ -1,5 +1,4 @@
 // Copyright (C) 2020-2022 Intel Corporation
-// Copyright (C) CVAT.ai Corporation
 //
 // SPDX-License-Identifier: MIT
 
@@ -8,11 +7,10 @@ import { connect } from 'react-redux';
 import { registerAsync } from 'actions/auth-actions';
 import RegisterPageComponent from 'components/register-page/register-page';
 import { RegisterData } from 'components/register-page/register-form';
-import { CombinedState, UserAgreement } from 'reducers';
+import { CombinedState } from 'reducers';
 
 interface StateToProps {
     fetching: boolean;
-    userAgreements: UserAgreement[];
 }
 
 interface DispatchToProps {
@@ -23,8 +21,7 @@ interface DispatchToProps {
 
 function mapStateToProps(state: CombinedState): StateToProps {
     return {
-        fetching: state.auth.fetching || state.userAgreements.fetching,
-        userAgreements: state.userAgreements.list,
+        fetching: state.auth.fetching,
     };
 }
 
