@@ -17,7 +17,7 @@ import {
     SerializedRegister, SerializedJob, SerializedGuide, SerializedAsset, SerializedAPISchema,
     SerializedInvitationData, SerializedCloudStorage, SerializedFramesMetaData, SerializedCollection,
     SerializedRequest, SerializedJobValidationLayout, SerializedTaskValidationLayout,
-    SerializedApiToken,
+    SerializedApiToken, SerializedResourceStatistics,
 } from './server-response-types';
 import {
     APIApiTokenModifiableFields,
@@ -1617,6 +1617,32 @@ const validationLayout = (instance: 'tasks' | 'jobs') => async (
     }
 };
 
+const getStatistics = (instance: 'projects' | 'tasks' | 'jobs') => async (
+    id: number,
+    options: { include_ground_truth?: boolean; include_replicas?: boolean } = {},
+): Promise<SerializedResourceStatistics> => {
+    const { backendAPI } = config;
+    const params: Record<string, any> = {
+        ...enableOrganization(),
+    };
+    if (typeof options.include_ground_truth === 'boolean') {
+        params.include_ground_truth = options.include_ground_truth;
+    }
+    if (typeof options.include_replicas === 'boolean') {
+        params.include_replicas = options.include_replicas;
+    }
+
+    try {
+        const response = await Axios.get(`${backendAPI}/${instance}/${id}/statistics`, {
+            params,
+        });
+
+        return response.data;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+};
+
 async function getUsers(filter: Record<string, unknown> = {}): Promise<SerializedUser[]> {
     const { backendAPI } = config;
 
@@ -2329,6 +2355,7 @@ export default Object.freeze({
         backup: backupProject,
         restore: restoreProject,
         importDataset,
+        statistics: getStatistics('projects'),
     }),
 
     tasks: Object.freeze({
@@ -2341,6 +2368,7 @@ export default Object.freeze({
         backup: backupTask,
         restore: restoreTask,
         validationLayout: validationLayout('tasks'),
+        statistics: getStatistics('tasks'),
     }),
 
     labels: Object.freeze({
@@ -2357,6 +2385,7 @@ export default Object.freeze({
         delete: deleteJob,
         exportDataset: exportDataset('jobs'),
         validationLayout: validationLayout('jobs'),
+        statistics: getStatistics('jobs'),
     }),
 
     users: Object.freeze({

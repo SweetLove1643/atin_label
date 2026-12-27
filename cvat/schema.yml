@@ -2767,6 +2767,33 @@ paths:
           description: 'No media-derived preview is available. The client should render
             a placeholder image. Only returned when the request opts in via `Prefer:
             handling=empty`.'
+  /api/jobs/{id}/statistics:
+    get:
+      operationId: jobs_retrieve_statistics
+      summary: Get job statistics
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this job.
+        required: true
+      tags:
+      - jobs
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                $ref: '#/components/schemas/ResourceStatistics'
+          description: ''
   /api/jobs/{id}/validation_layout:
     get:
       operationId: jobs_retrieve_validation_layout
@@ -4132,6 +4159,45 @@ paths:
             handling=empty`.'
         '404':
           description: Project image preview not found
+  /api/projects/{id}/statistics:
+    get:
+      operationId: projects_retrieve_statistics
+      summary: Get project statistics
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this project.
+        required: true
+      - in: query
+        name: include_ground_truth
+        schema:
+          type: boolean
+          default: false
+        description: Include Ground Truth jobs in project statistics
+      - in: query
+        name: include_replicas
+        schema:
+          type: boolean
+          default: false
+        description: Include consensus replica jobs in project statistics
+      tags:
+      - projects
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                $ref: '#/components/schemas/ResourceStatistics'
+          description: ''
   /api/projects/backup/:
     post:
       operationId: projects_create_backup
@@ -5612,6 +5678,45 @@ paths:
             handling=empty`.'
         '404':
           description: Task image preview not found
+  /api/tasks/{id}/statistics:
+    get:
+      operationId: tasks_retrieve_statistics
+      summary: Get task statistics
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this task.
+        required: true
+      - in: query
+        name: include_ground_truth
+        schema:
+          type: boolean
+          default: false
+        description: Include Ground Truth jobs in task statistics
+      - in: query
+        name: include_replicas
+        schema:
+          type: boolean
+          default: false
+        description: Include consensus replica jobs in task statistics
+      tags:
+      - tasks
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                $ref: '#/components/schemas/ResourceStatistics'
+          description: ''
   /api/tasks/{id}/status:
     get:
       operationId: tasks_retrieve_status
@@ -9093,6 +9198,10 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        summary:
+          allOf:
+          - $ref: '#/components/schemas/ResourceStatisticsSummary'
+          readOnly: true
       required:
       - labels
       - tasks
@@ -9315,6 +9424,66 @@ components:
         * `started` - Started
         * `failed` - Failed
         * `finished` - Finished
+    ResourceStatistics:
+      type: object
+      properties:
+        scope:
+          $ref: '#/components/schemas/ScopeEnum'
+        object_id:
+          type: integer
+        computed_at:
+          type: string
+          format: date-time
+        included_job_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobType'
+        data:
+          $ref: '#/components/schemas/StatisticsData'
+        objects:
+          $ref: '#/components/schemas/StatisticsObjects'
+        sources:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+        ai_quality:
+          $ref: '#/components/schemas/StatisticsAIQuality'
+        progress:
+          $ref: '#/components/schemas/StatisticsProgress'
+        sizes:
+          $ref: '#/components/schemas/StatisticsSizes'
+      required:
+      - ai_quality
+      - computed_at
+      - data
+      - included_job_types
+      - object_id
+      - objects
+      - progress
+      - scope
+      - sizes
+      - sources
+    ResourceStatisticsSummary:
+      type: object
+      properties:
+        total_frames:
+          type: integer
+          minimum: 0
+        annotated_frames:
+          type: integer
+          minimum: 0
+        jobs_completed:
+          type: integer
+          minimum: 0
+        jobs_total:
+          type: integer
+          minimum: 0
+      required:
+      - annotated_frames
+      - jobs_completed
+      - jobs_total
+      - total_frames
     RestAuthDetail:
       type: object
       properties:
@@ -9368,6 +9537,16 @@ components:
         * `Started` - Started
         * `Finished` - Finished
         * `Failed` - Failed
+    ScopeEnum:
+      enum:
+      - project
+      - task
+      - job
+      type: string
+      description: |-
+        * `project` - project
+        * `task` - task
+        * `job` - job
     ShapeType:
       enum:
       - rectangle
@@ -9400,6 +9579,264 @@ components:
         * `natural` - NATURAL
         * `predefined` - PREDEFINED
         * `random` - RANDOM
+    StatisticsAIQuality:
+      type: object
+      properties:
+        auto_count:
+          type: integer
+          minimum: 0
+        semi_auto_count:
+          type: integer
+          minimum: 0
+        edited_rate:
+          type: number
+          format: double
+          nullable: true
+          maximum: 1.0
+          minimum: 0.0
+        average_score:
+          type: number
+          format: double
+          nullable: true
+        score_distribution:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatisticsScoreBucket'
+      required:
+      - auto_count
+      - average_score
+      - edited_rate
+      - score_distribution
+      - semi_auto_count
+    StatisticsAssigneeProgress:
+      type: object
+      properties:
+        user_id:
+          type: integer
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        jobs_total:
+          type: integer
+          minimum: 0
+        jobs_completed:
+          type: integer
+          minimum: 0
+        by_state:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+      required:
+      - by_state
+      - jobs_completed
+      - jobs_total
+      - user_id
+      - username
+    StatisticsData:
+      type: object
+      properties:
+        total_frames:
+          type: integer
+          minimum: 0
+        annotated_frames:
+          type: integer
+          minimum: 0
+        empty_frames:
+          type: integer
+          minimum: 0
+        deleted_frames:
+          type: integer
+          minimum: 0
+        resolutions:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatisticsResolution'
+      required:
+      - annotated_frames
+      - deleted_frames
+      - empty_frames
+      - resolutions
+      - total_frames
+    StatisticsLabelCount:
+      type: object
+      properties:
+        label_id:
+          type: integer
+        label_name:
+          type: string
+        color:
+          type: string
+        shapes:
+          type: integer
+          minimum: 0
+        tags:
+          type: integer
+          minimum: 0
+        tracks:
+          type: integer
+          minimum: 0
+        keyframes:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+      required:
+      - color
+      - keyframes
+      - label_id
+      - label_name
+      - shapes
+      - tags
+      - total
+      - tracks
+    StatisticsObjects:
+      type: object
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        shapes:
+          type: integer
+          minimum: 0
+        tags:
+          type: integer
+          minimum: 0
+        tracks:
+          type: integer
+          minimum: 0
+        keyframes:
+          type: integer
+          minimum: 0
+        average_per_frame:
+          type: number
+          format: double
+          minimum: 0.0
+        average_per_annotated_frame:
+          type: number
+          format: double
+          minimum: 0.0
+        by_label:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatisticsLabelCount'
+        by_type:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+      required:
+      - average_per_annotated_frame
+      - average_per_frame
+      - by_label
+      - by_type
+      - keyframes
+      - shapes
+      - tags
+      - total
+      - tracks
+    StatisticsProgress:
+      type: object
+      properties:
+        jobs_total:
+          type: integer
+          minimum: 0
+        jobs_completed:
+          type: integer
+          minimum: 0
+        by_stage:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+        by_state:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+        by_assignee:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatisticsAssigneeProgress'
+        open_issues:
+          type: integer
+          minimum: 0
+        resolved_issues:
+          type: integer
+          minimum: 0
+      required:
+      - by_assignee
+      - by_stage
+      - by_state
+      - jobs_completed
+      - jobs_total
+      - open_issues
+      - resolved_issues
+    StatisticsResolution:
+      type: object
+      properties:
+        width:
+          type: integer
+          minimum: 0
+        height:
+          type: integer
+          minimum: 0
+        count:
+          type: integer
+          minimum: 0
+      required:
+      - count
+      - height
+      - width
+    StatisticsScoreBucket:
+      type: object
+      properties:
+        range_start:
+          type: number
+          format: double
+        range_end:
+          type: number
+          format: double
+        count:
+          type: integer
+          minimum: 0
+      required:
+      - count
+      - range_end
+      - range_start
+    StatisticsSizeThresholds:
+      type: object
+      properties:
+        small_max:
+          type: integer
+          minimum: 0
+        medium_max:
+          type: integer
+          minimum: 0
+      required:
+      - medium_max
+      - small_max
+    StatisticsSizes:
+      type: object
+      properties:
+        small:
+          type: integer
+          minimum: 0
+        medium:
+          type: integer
+          minimum: 0
+        large:
+          type: integer
+          minimum: 0
+        thresholds:
+          $ref: '#/components/schemas/StatisticsSizeThresholds'
+      required:
+      - large
+      - medium
+      - small
+      - thresholds
     Storage:
       type: object
       properties:
@@ -9855,6 +10292,10 @@ components:
           nullable: true
           description: Describes how the task validation is performed. Configured
             at task creation
+        summary:
+          allOf:
+          - $ref: '#/components/schemas/ResourceStatisticsSummary'
+          readOnly: true
       required:
       - jobs
       - labels

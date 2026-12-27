@@ -4,11 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$(pwd -W 2>/dev/null || pwd)"
-# `docker run --name` fails while another checkout is using the name, so wait for our turn.
-while docker ps -a --format '{{.Names}}' | grep -qx atinlabel_ui_test; do sleep 5; done
-MSYS_NO_PATHCONV=1 docker run --rm -i --name atinlabel_ui_test -m 4g -e NO_BUILD="${1:-}" -e DISABLE_HUSKY=1 \
+# Creating the container takes the name, so only one checkout runs at a time and the others wait here.
+until MSYS_NO_PATHCONV=1 docker create -i --rm --name atinlabel_ui_test -m 4g -e NO_BUILD="${1:-}" -e DISABLE_HUSKY=1 \
     -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-    -v "$root:/src:ro" -v atinlabel_dev_node_modules:/w/node_modules node:lts-slim bash -s <<'IN'
+    -v "$root:/src:ro" -v atinlabel_dev_node_modules:/w/node_modules node:lts-slim bash -s >/dev/null 2>/tmp/ui_create.$$; do
+    grep -q "already in use" /tmp/ui_create.$$ || { cat /tmp/ui_create.$$; exit 1; }
+    sleep 5
+done
+rm -f /tmp/ui_create.$$
+docker start -ai atinlabel_ui_test <<'IN'
 set -uo pipefail
 cd /w
 tar -C /src --exclude=node_modules --exclude=dist -cf - package.json yarn.lock .yarnrc.yml eslint.config.mjs .eslintrc.cjs \

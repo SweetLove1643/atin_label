@@ -3,6 +3,22 @@
 //
 // SPDX-License-Identifier: MIT
 
+import type { SerializedResourceStatistics } from './server-response-types';
+
+export interface ResourceStatisticsSummary {
+    totalFrames: number;
+    annotatedFrames: number;
+    jobsCompleted: number;
+    jobsTotal: number;
+}
+
+export interface ResourceStatisticsOptions {
+    includeGroundTruth?: boolean;
+    includeReplicas?: boolean;
+}
+
+export type ResourceStatistics = SerializedResourceStatistics;
+
 type ImageObjectStat = Readonly<{
     track: number;
     shape: number;
