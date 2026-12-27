@@ -123,16 +123,6 @@ services:
       CVAT_BASE_URL: '${CVAT_BASE_URL:-http://localhost:8088}'
       ONE_RUNNING_JOB_IN_QUEUE_PER_USER:
     command: init run server nginx
-    labels:
-      atinlabel.project: "atinlabel_dev"
-      traefik.enable: "true"
-      traefik.http.services.atinlabel-dev-server.loadbalancer.server.port: "8080"
-      traefik.http.routers.atinlabel-dev-server.rule: >-
-        (Host(`${CVAT_HOST:-localhost}`) || Host(`127.0.0.1`)) &&
-        (PathPrefix(`/api/`) || PathPrefix(`/static/`) || PathPrefix(`/admin`)
-        || PathPrefix(`/django-rq`))
-      traefik.http.routers.atinlabel-dev-server.entrypoints: atinlabeldev
-      traefik.http.routers.atinlabel-dev-server.service: atinlabel-dev-server
     volumes: *backend-volumes
     networks:
       atinlabel:
@@ -194,13 +184,6 @@ services:
     mem_limit: 128m
     depends_on:
       - cvat_server
-    labels:
-      atinlabel.project: "atinlabel_dev"
-      traefik.enable: "true"
-      traefik.http.services.atinlabel-dev-ui.loadbalancer.server.port: "8000"
-      traefik.http.routers.atinlabel-dev-ui.rule: Host(`${CVAT_HOST:-localhost}`) || Host(`127.0.0.1`)
-      traefik.http.routers.atinlabel-dev-ui.entrypoints: atinlabeldev
-      traefik.http.routers.atinlabel-dev-ui.service: atinlabel-dev-ui
     networks:
       - atinlabel
 
@@ -228,11 +211,9 @@ services:
       TRAEFIK_LOG_FORMAT: json
       TRAEFIK_ENTRYPOINTS_atinlabeldev_ADDRESS: :8080
       TRAEFIK_ENTRYPOINTS_atinlabeldev_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: "600s"
-      TRAEFIK_PROVIDERS_DOCKER_EXPOSEDBYDEFAULT: "false"
-      TRAEFIK_PROVIDERS_DOCKER_NETWORK: atinlabel_dev_atinlabel
-      TRAEFIK_PROVIDERS_DOCKER_CONSTRAINTS: 'Label(`atinlabel.project`, `atinlabel_dev`)'
+      TRAEFIK_PROVIDERS_FILE_FILENAME: /etc/traefik/routes.yml
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./deploy/traefik-routes.yml:/etc/traefik/routes.yml:ro
     networks:
       - atinlabel
     logging:

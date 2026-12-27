@@ -15,7 +15,7 @@ ATIN Label được cấu hình để chạy **độc lập hoàn toàn** với 
 | Thư mục dữ liệu | `/mnt/atin/docker-data/cvat` | `${ATINLABEL_DATA_DIR}` (ví dụ `/mnt/atin/atinlabel/data`) |
 | Cổng trên host | `8080`, `8090` | Chỉ mở `8088` (`ATINLABEL_PORT`), `ai_engine` không mở cổng ra ngoài |
 | Image Docker | `cvat/server`, `cvat/ui`, Nuclio | `atinlabel/server`, `atinlabel/ui`, `atinlabel/ai-engine` |
-| Mạng Docker | `cvat_cvat` | `atinlabel_atinlabel` (Traefik lọc theo nhãn `atinlabel.project=atinlabel`) |
+| Mạng Docker | `cvat_cvat` | `atinlabel_atinlabel` (đường dẫn khai báo trong `deploy/traefik-routes.yml`, không dùng nhãn container nên Traefik của CVAT cũ không thấy app này) |
 | Cookie trình duyệt | `sessionid`, `csrftoken`, `sessionfresh` | `atinlabel_sessionid`, `atinlabel_csrftoken`, `atinlabel_sessionfresh` |
 
 ### 1.1 Giới hạn tài nguyên và xoay vòng log
@@ -98,7 +98,7 @@ Script thực hiện tuần tự:
 2. Nếu chưa có `.env`: tự tạo `.env` bằng `umask 077` với quyền **`600`**, sinh secret ngẫu nhiên 64 ký tự hex cho `DJANGO_SECRET_KEY`, `ATINLABEL_POSTGRES_PASSWORD`, `MODEL_HUB_API_KEY`, đặt `COMPOSE_PARALLEL_LIMIT=1`. **Không bao giờ in secret ra màn hình hoặc file log.**
 3. Tạo cấu trúc thư mục dưới `${ATINLABEL_DATA_DIR}` và đánh dấu `.atinlabel-data`.
 4. Kiểm tra hợp lệ cấu hình bằng `docker compose config -q`.
-5. Build tuần tự từng image (`cvat_server`, `cvat_ui`, `ai_engine`) với `COMPOSE_PARALLEL_LIMIT=1`, `COMPOSE_BAKE=false` và `nice -n 10` để giảm tải CPU/RAM trên server dùng chung.
+5. Build tuần tự từng image (`cvat_server`, `cvat_ui`, `ai_engine`) với `COMPOSE_PARALLEL_LIMIT=1`, `COMPOSE_BAKE=false`, bên trong container build riêng `atinlabel_builder` giới hạn 8 CPU và 8 GB RAM (đổi bằng `ATINLABEL_BUILD_CPUS`, `ATINLABEL_BUILD_MEMORY` trước khi tạo lần đầu), build xong thì dừng.
 6. Khởi động 11 service (`docker compose up -d --no-build`) và chờ kiểm tra sức khỏe DB, server, UI, AI engine.
 
 ### 2.4 Tạo tài khoản quản trị (admin)
@@ -312,6 +312,7 @@ Quy trình sau **chỉ** dừng và gỡ các thành phần của ATIN Label, tu
    # Xóa đích danh từng tag không còn dùng, ví dụ:
    docker image rm atinlabel/server:<tag> atinlabel/ui:<tag> atinlabel/ai-engine:<tag>
    ```
+   Gỡ container build: `docker buildx rm atinlabel_builder`.
 3. Xóa dòng cron sao lưu của ATIN Label trong `crontab -e`.
 4. Nếu chắc chắn không cần giữ lại dữ liệu (nên chuyển bản backup cuối ra ngoài trước), mới xóa thư mục dữ liệu `${ATINLABEL_DATA_DIR}` và thư mục mã nguồn `/mnt/atin/atinlabel`.
 5. Xác minh lại CVAT cũ và các dịch vụ khác vẫn chạy bình thường:

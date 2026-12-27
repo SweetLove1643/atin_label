@@ -1,0 +1,21 @@
+# Routes of the reverse proxy. Kept in a file instead of container labels: other Traefik instances on the
+# same machine read the labels of every container, and this proxy does not need access to Docker.
+http:
+  routers:
+    server:
+      rule: PathPrefix(`/api/`) || PathPrefix(`/static/`) || PathPrefix(`/admin`) || PathPrefix(`/django-rq`)
+      service: server
+      priority: 100
+    ui:
+      rule: PathPrefix(`/`)
+      service: ui
+      priority: 1
+  services:
+    server:
+      loadBalancer:
+        servers:
+          - url: http://cvat_server:8080
+    ui:
+      loadBalancer:
+        servers:
+          - url: http://cvat_ui:8000

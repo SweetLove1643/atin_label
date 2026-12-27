@@ -152,16 +152,6 @@ services:
       CVAT_BASE_URL: '${ATINLABEL_BASE_URL:-http://${ATINLABEL_HOST:-localhost}:${ATINLABEL_PORT:-8088}}'
       ONE_RUNNING_JOB_IN_QUEUE_PER_USER:
     command: init run server nginx
-    labels:
-      atinlabel.project: "atinlabel"
-      traefik.enable: "true"
-      traefik.http.services.atinlabel-server.loadbalancer.server.port: "8080"
-      traefik.http.routers.atinlabel-server.rule: >-
-        (Host(`${ATINLABEL_HOST:-localhost}`) || Host(`localhost`) || Host(`127.0.0.1`)) &&
-        (PathPrefix(`/api/`) || PathPrefix(`/static/`) || PathPrefix(`/admin`)
-        || PathPrefix(`/django-rq`))
-      traefik.http.routers.atinlabel-server.entrypoints: atinlabel
-      traefik.http.routers.atinlabel-server.service: atinlabel-server
     volumes: *backend-volumes
     logging: *default-logging
     networks:
@@ -229,14 +219,6 @@ services:
     cpus: 0.5
     depends_on:
       - cvat_server
-    labels:
-      atinlabel.project: "atinlabel"
-      traefik.enable: "true"
-      traefik.http.services.atinlabel-ui.loadbalancer.server.port: "8000"
-      traefik.http.routers.atinlabel-ui.rule: >-
-        Host(`${ATINLABEL_HOST:-localhost}`) || Host(`localhost`) || Host(`127.0.0.1`)
-      traefik.http.routers.atinlabel-ui.entrypoints: atinlabel
-      traefik.http.routers.atinlabel-ui.service: atinlabel-ui
     logging: *default-logging
     networks:
       - atinlabel
@@ -266,11 +248,9 @@ services:
       TRAEFIK_LOG_FORMAT: json
       TRAEFIK_ENTRYPOINTS_atinlabel_ADDRESS: :8080
       TRAEFIK_ENTRYPOINTS_atinlabel_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: "600s"
-      TRAEFIK_PROVIDERS_DOCKER_EXPOSEDBYDEFAULT: "false"
-      TRAEFIK_PROVIDERS_DOCKER_NETWORK: atinlabel_atinlabel
-      TRAEFIK_PROVIDERS_DOCKER_CONSTRAINTS: 'Label(`atinlabel.project`, `atinlabel`)'
+      TRAEFIK_PROVIDERS_FILE_FILENAME: /etc/traefik/routes.yml
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./deploy/traefik-routes.yml:/etc/traefik/routes.yml:ro
     networks:
       - atinlabel
     logging:
