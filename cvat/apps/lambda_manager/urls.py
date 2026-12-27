@@ -100,6 +100,19 @@ hub_urlpatterns = [
     ),
 ]
 
+snapshot_urlpatterns = [
+    path(
+        "snapshots",
+        views.LambdaSnapshotViewSet.as_view({"get": "list"}),
+        name="lambda_snapshots_list",
+    ),
+    path(
+        "snapshots/<str:snapshot_id>/restore",
+        views.LambdaSnapshotViewSet.as_view({"post": "restore"}),
+        name="lambda_snapshot_restore",
+    ),
+]
+
 # GET  /api/lambda/functions - get list of functions
 # GET  /api/lambda/functions/<int:fid> - get information about the function
 # POST /api/lambda/requests - call a function
@@ -112,4 +125,5 @@ urlpatterns = [
     path("api/lambda/", include(router.urls)),
     path("api/lambda/", include(presets_router.urls)),
     path("api/lambda/", include(hub_urlpatterns)),
+    path("api/lambda/", include(snapshot_urlpatterns)),
 ]

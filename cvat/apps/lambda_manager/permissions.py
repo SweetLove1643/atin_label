@@ -5,14 +5,15 @@
 
 from collections.abc import Mapping
 from enum import StrEnum
+from typing import Any
 
 from django.conf import settings
 from django.db.models import Q
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 
-from cvat.apps.engine.models import Project
+from cvat.apps.engine.models import Job, Project, Task
 from cvat.apps.engine.permissions import JobPermission, TaskPermission
-from cvat.apps.iam.permissions import OpenPolicyAgentPermission
+from cvat.apps.iam.permissions import OpenPolicyAgentPermission, get_iam_context
 
 
 def _is_project_job_staff(project: Project, user_id: int) -> bool:
@@ -264,4 +265,105 @@ class LambdaPresetPermission(OpenPolicyAgentPermission):
                 },
             }
 
+        return None
+
+
+def _parse_optional_non_negative_int(raw_value: Any, field_name: str) -> int | None:
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, bool) or not isinstance(raw_value, (int, str)):
+        raise ValidationError({field_name: f"{field_name} must be a non-negative integer"})
+    if isinstance(raw_value, str):
+        stripped = raw_value.strip()
+        if not stripped:
+            return None
+        raw_value = stripped
+    try:
+        parsed = int(raw_value)
+    except ValueError as exc:
+        raise ValidationError({field_name: f"{field_name} must be a non-negative integer"}) from exc
+    if parsed < 0:
+        raise ValidationError({field_name: f"{field_name} must be a non-negative integer"})
+    return parsed
+
+
+def resolve_snapshot_target(request, view) -> tuple[Task, Job | None]:
+    """Validate and resolve the target task (and optional job) for snapshot endpoints."""
+    if view.action == "list":
+        source = request.query_params
+    else:
+        if not isinstance(request.data, Mapping):
+            raise ValidationError("Request body must be a JSON object")
+        source = request.data
+
+    task_id = _parse_optional_non_negative_int(source.get("task"), "task")
+    job_id = _parse_optional_non_negative_int(source.get("job"), "job")
+
+    if task_id is None and job_id is None:
+        raise ValidationError("Either 'task' or 'job' must be specified")
+
+    if job_id is not None:
+        try:
+            db_job = Job.objects.select_related(
+                "segment",
+                "segment__task",
+                "segment__task__project",
+                "segment__task__organization",
+                "segment__task__project__organization",
+            ).get(pk=job_id)
+        except Job.DoesNotExist as exc:
+            raise NotFound(str(exc)) from exc
+
+        db_task = db_job.segment.task
+        if task_id is not None and db_task.id != task_id:
+            raise ValidationError("Job task ID does not match task ID")
+        return db_task, db_job
+
+    try:
+        db_task = Task.objects.select_related(
+            "project",
+            "organization",
+            "project__organization",
+        ).get(pk=task_id)
+    except Task.DoesNotExist as exc:
+        raise NotFound(str(exc)) from exc
+
+    return db_task, None
+
+
+class LambdaSnapshotPermission(OpenPolicyAgentPermission):
+    class Scopes(StrEnum):
+        UPDATE_ANNOTATIONS = "update:annotations"
+
+    @classmethod
+    def create(cls, request, view, obj, iam_context):
+        db_task, db_job = resolve_snapshot_target(request, view)
+        if db_job is not None:
+            target_iam_context = get_iam_context(request, db_job)
+            return [
+                JobPermission(
+                    **target_iam_context,
+                    obj=db_job,
+                    scope=JobPermission.Scopes.UPDATE_ANNOTATIONS,
+                )
+            ]
+
+        target_iam_context = get_iam_context(request, db_task)
+        return [
+            TaskPermission(
+                **target_iam_context,
+                obj=db_task,
+                scope=TaskPermission.Scopes.UPDATE_ANNOTATIONS,
+            )
+        ]
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.url = settings.IAM_OPA_DATA_URL + "/tasks/allow"
+
+    @classmethod
+    def _get_scopes(cls, request, view, obj):
+        return [cls.Scopes.UPDATE_ANNOTATIONS]
+
+    def get_resource(self):
         return None

@@ -9,6 +9,7 @@ from collections import deque
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from functools import partial
+from pathlib import Path
 from typing import Any, TypeVar
 
 import requests
@@ -16,7 +17,7 @@ from django.conf import settings
 
 from cvat.apps.engine.log import ServerLogManager
 from cvat.apps.engine.media_io.frame_provider import TaskFrameProvider
-from cvat.apps.lambda_manager.snapshots import create_snapshot
+from cvat.apps.lambda_manager.snapshots import create_snapshot, record_snapshot_post_run
 
 slogger = ServerLogManager(__name__)
 
@@ -147,6 +148,7 @@ def run_detector(
     def infer_prepared(prepared: Any) -> Any:
         return invoke_with_retry(partial(function.infer, prepared))
 
+    snapshot_path: Path | None = None
     try:
         probed_first: tuple[int, dict[str, Any]] | None = None
         probe_elapsed = 0.0
@@ -160,7 +162,11 @@ def run_detector(
             probe_elapsed = max(0.0, time.monotonic() - probe_start)
             probed_first = (first_frame, first_annotations)
 
-        create_snapshot(db_task.id, db_job.id if db_job else None)
+        snapshot_path = create_snapshot(
+            db_task.id,
+            db_job.id if db_job else None,
+            function_id=getattr(function, "id", None),
+        )
 
         if cleanup:
             delete_existing()
@@ -352,4 +358,18 @@ def run_detector(
         collector.submit()
         return invocation_count
     finally:
+        if snapshot_path is not None:
+            try:
+                record_snapshot_post_run(
+                    snapshot_path,
+                    task_id=db_task.id,
+                    job_id=db_job.id if db_job else None,
+                )
+            except Exception:
+                slogger.glob.warning(
+                    "Failed to record post-run snapshot digest for task %s%s",
+                    db_task.id,
+                    f" job {db_job.id}" if db_job else "",
+                    exc_info=True,
+                )
         frame_provider.unload()
