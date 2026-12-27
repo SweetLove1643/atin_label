@@ -912,7 +912,11 @@ export default function (state = defaultState, action: AnyAction): Notifications
         }
         case ModelsActionTypes.GET_INFERENCE_STATUS_SUCCESS: {
             if (action.payload.activeInference.status === 'finished') {
-                const { taskID } = action.payload;
+                const { taskID, activeInference } = action.payload;
+                const failedCount = activeInference.failedFramesCount ?? 0;
+                const failedSuffix = failedCount > 0 ?
+                    ` (${failedCount} failed ${failedCount === 1 ? 'frame' : 'frames'})` :
+                    '';
                 return {
                     ...state,
                     messages: {
@@ -921,7 +925,7 @@ export default function (state = defaultState, action: AnyAction): Notifications
                             ...state.messages.models,
                             inferenceDone: {
                                 message: 'Automatic annotation accomplished for the ' +
-                                `[task #${taskID}](/tasks/${taskID})`,
+                                `[task #${taskID}](/tasks/${taskID})${failedSuffix}`,
                             },
                         },
                     },

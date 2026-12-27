@@ -2025,11 +2025,17 @@ async function getLambdaRequests(): Promise<SerializedFunctionRequest[]> {
     }
 }
 
-async function getLambdaRequestStatus(requestID) {
+async function getLambdaRequestStatus(
+    requestID: string,
+    options?: { signal?: AbortSignal; timeout?: number },
+): Promise<SerializedFunctionRequest> {
     const { backendAPI } = config;
 
     try {
-        const response = await Axios.get(`${backendAPI}/lambda/requests/${requestID}`);
+        const response = await Axios.get(`${backendAPI}/lambda/requests/${requestID}`, {
+            timeout: options?.timeout ?? 10000,
+            signal: options?.signal,
+        });
         return response.data;
     } catch (errorData) {
         throw generateError(errorData);

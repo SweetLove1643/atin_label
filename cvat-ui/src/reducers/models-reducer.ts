@@ -129,14 +129,16 @@ export default function (
             };
         }
         case ModelsActionTypes.GET_INFERENCE_STATUS_FAILED: {
-            const { inferences } = state;
+            const { inferences, requestedInferenceIDs } = state;
+            const { taskID, activeInference } = action.payload;
 
             return {
                 ...state,
                 inferences: {
                     ...inferences,
-                    [action.payload.taskID]: action.payload.activeInference,
+                    [taskID]: activeInference,
                 },
+                requestedInferenceIDs: omit(requestedInferenceIDs, activeInference.id),
             };
         }
         case ModelsActionTypes.CANCEL_INFERENCE_SUCCESS: {
