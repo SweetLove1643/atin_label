@@ -245,3 +245,4 @@ export default interface CVATCore {
 }
 
 export type { ResourceStatistics, ResourceStatisticsOptions, ResourceStatisticsSummary } from './statistics';
+export type { LambdaRequestProgress, LambdaStatusCallback } from './lambda-manager';

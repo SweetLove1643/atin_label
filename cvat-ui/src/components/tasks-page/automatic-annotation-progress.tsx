@@ -19,6 +19,16 @@ interface Props {
     cancelAutoAnnotation(): void;
 }
 
+function formatSpeed(speed: number): string {
+    if (speed >= 0.1) {
+        return `${speed.toFixed(1)} fps`;
+    }
+    if (speed >= 0.01) {
+        return `${speed.toFixed(2)} fps`;
+    }
+    return '<0.01 fps';
+}
+
 function AutomaticAnnotationProgress(props: Props): JSX.Element | null {
     const { activeInference, cancelAutoAnnotation } = props;
     if (!activeInference) {
@@ -29,6 +39,15 @@ function AutomaticAnnotationProgress(props: Props): JSX.Element | null {
     if ([RQStatus.FAILED, RQStatus.UNKNOWN].includes(activeInference.status)) {
         textType = 'danger';
     }
+
+    const processedFrames = activeInference.processedFrames ?? 0;
+    const totalFrames = activeInference.totalFrames ?? null;
+    const failedFramesCount = activeInference.failedFramesCount ?? 0;
+    const speed = activeInference.speed ?? null;
+
+    const hasFrameCount = totalFrames !== null || processedFrames > 0;
+    const hasSpeed = speed !== null && Number.isFinite(speed) && speed > 0;
+    const hasFailed = failedFramesCount > 0;
 
     return (
         <Row justify='space-between' align='bottom'>
@@ -78,6 +97,27 @@ function AutomaticAnnotationProgress(props: Props): JSX.Element | null {
                     showInfo={false}
                     size='small'
                 />
+                {(hasFrameCount || hasSpeed || hasFailed) && (
+                    <div className='cvat-auto-annotation-progress-details'>
+                        {hasFrameCount && (
+                            <Text type='secondary' className='cvat-auto-annotation-progress-frames'>
+                                {totalFrames !== null ?
+                                    `${processedFrames}/${totalFrames} frames` :
+                                    `${processedFrames} frames`}
+                            </Text>
+                        )}
+                        {hasSpeed && (
+                            <Text type='secondary' className='cvat-auto-annotation-progress-speed'>
+                                {formatSpeed(speed)}
+                            </Text>
+                        )}
+                        {hasFailed && (
+                            <Text type='danger' className='cvat-auto-annotation-progress-failed'>
+                                {`${failedFramesCount} failed`}
+                            </Text>
+                        )}
+                    </div>
+                )}
             </Col>
             <Col span={1} className='close-auto-annotation-icon'>
                 { activeInference.status !== RQStatus.FAILED && (

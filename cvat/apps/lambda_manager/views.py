@@ -10,6 +10,7 @@ import io
 import json
 import re
 import textwrap
+import time
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
@@ -57,7 +58,7 @@ from cvat.apps.engine.types import ExtendedRequest
 from cvat.apps.engine.utils import get_rq_lock_by_user, get_rq_lock_for_job, take_by
 from cvat.apps.events.handlers import handle_function_call
 from cvat.apps.iam.filters import ORGANIZATION_OPEN_API_PARAMETERS
-from cvat.apps.lambda_manager.execution import invoke_with_retry, run_detector
+from cvat.apps.lambda_manager.execution import get_valid_frames, invoke_with_retry, run_detector
 from cvat.apps.lambda_manager.gateways import (
     AIEngineAuthError,
     AIEngineGateway,
@@ -855,11 +856,26 @@ class LambdaQueue:
             user_id = request.user.id
 
             with get_rq_lock_by_user(queue, user_id):
+                db_task = Task.objects.select_related("data").get(pk=task)
+                db_job = Job.objects.select_related("segment").get(pk=job) if job else None
+                total_frames: int | None = None
+                if db_task.data is not None:
+                    if lambda_func.kind == FunctionKind.DETECTOR:
+                        total_frames = len(
+                            get_valid_frames(
+                                LambdaJob._get_frame_set(db_task, db_job),
+                                db_task.data.deleted_frames,
+                            )
+                        )
+                    elif lambda_func.kind == FunctionKind.REID:
+                        total_frames = len(LambdaJob._get_frame_set(db_task, db_job))
+
                 meta = LambdaRQMeta.build_for(
                     request=request,
                     request_manager_cls=type(self),
-                    instance=Job.objects.get(pk=job) if job else Task.objects.get(pk=task),
+                    instance=db_job if db_job is not None else db_task,
                     function_id=lambda_func.id,
+                    total_frames=total_frames,
                 )
                 rq_job = queue.create_job(
                     LambdaJob(None),
@@ -1064,6 +1080,9 @@ class LambdaJob:
     def to_dict(self):
         lambda_func = self.job.kwargs.get("function")
         rq_meta = LambdaRQMeta.for_job(self.job)
+        failed_frames = rq_meta.failed_frames or []
+        processed_frames = rq_meta.processed_frames if rq_meta.processed_frames is not None else 0
+        speed = rq_meta.speed
         dict_ = {
             "id": self.job.id,
             "function": {
@@ -1080,7 +1099,11 @@ class LambdaJob:
             },
             "status": self.job.get_status(),
             "progress": rq_meta.progress,
-            "failed_frames": rq_meta.failed_frames or [],
+            "processed_frames": processed_frames,
+            "total_frames": rq_meta.total_frames,
+            "failed_frames": failed_frames,
+            "failed_frames_count": len(failed_frames),
+            "speed": float(speed) if speed is not None else None,
             "enqueued": self.job.enqueued_at,
             "started": self.job.started_at,
             "ended": self.job.ended_at,
@@ -1166,7 +1189,14 @@ class LambdaJob:
 
     @staticmethod
     # progress is in [0, 1] range
-    def _update_progress(progress: float, failed_frames: list[int] | None = None):
+    def _update_progress(
+        progress: float,
+        failed_frames: list[int] | None = None,
+        *,
+        processed_frames: int | None = None,
+        total_frames: int | None = None,
+        speed: float | None = None,
+    ):
         job = rq.get_current_job()
         if job is None:
             return True
@@ -1177,6 +1207,11 @@ class LambdaJob:
         rq_job_meta.progress = int(progress * 100)
         if failed_frames is not None:
             rq_job_meta.failed_frames = list(failed_frames)
+        if processed_frames is not None:
+            rq_job_meta.processed_frames = processed_frames
+        if total_frames is not None:
+            rq_job_meta.total_frames = total_frames
+        rq_job_meta.speed = speed
         rq_job_meta.save()
 
         return job.get_status()
@@ -1211,11 +1246,12 @@ class LambdaJob:
             data = dm.task.get_task_data(db_task.id)
 
         frame_set = cls._get_frame_set(db_task, db_job)
+        total_frames = len(frame_set)
         if not frame_set:
-            cls._update_progress(1.0)
+            cls._update_progress(1.0, processed_frames=0, total_frames=0, speed=None)
             return 0
 
-        if not cls._update_progress(0.0):
+        if not cls._update_progress(0.0, processed_frames=0, total_frames=total_frames, speed=None):
             return 0
 
         boxes_by_frame = {frame: [] for frame in frame_set}
@@ -1230,8 +1266,11 @@ class LambdaJob:
         invocation_count = 0
         total_pairs = len(frame_set) - 1
         if total_pairs == 0:
-            cls._update_progress(1.0)
+            cls._update_progress(
+                1.0, processed_frames=total_frames, total_frames=total_frames, speed=None
+            )
         frame_provider = TaskFrameProvider(db_task)
+        started_at = time.monotonic()
         try:
             for i, (frame0, frame1) in enumerate(zip(frame_set[:-1], frame_set[1:])):
                 boxes0 = boxes_by_frame[frame0]
@@ -1266,7 +1305,15 @@ class LambdaJob:
                             boxes1[idx1]["path_id"] = path_id
                             paths[path_id].append(boxes1[idx1])
 
-                if not LambdaJob._update_progress((i + 1) / total_pairs):
+                processed = i + 2
+                elapsed = time.monotonic() - started_at
+                speed = (processed / elapsed) if elapsed > 0 else None
+                if not LambdaJob._update_progress(
+                    (i + 1) / total_pairs,
+                    processed_frames=processed,
+                    total_frames=total_frames,
+                    speed=speed,
+                ):
                     break
         finally:
             frame_provider.unload()

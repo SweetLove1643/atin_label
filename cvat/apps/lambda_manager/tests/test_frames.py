@@ -382,7 +382,7 @@ class FrameProviderReuseTests(_LambdaTestCaseBase):
                 frame_set=[5, 1, 4, 0, 3, 2],
                 collector=collector,
                 converter=converter,
-                update_progress=lambda p, f: True,
+                update_progress=lambda p, f, **kwargs: True,
                 delete_existing=lambda: None,
                 concurrency=1,
             )
