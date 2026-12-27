@@ -13,13 +13,17 @@ import urllib.parse
 from types import SimpleNamespace
 from unittest import mock
 
+import numpy as np
 import requests
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.middleware.csrf import _get_new_csrf_string
 from django.test import override_settings
 from PIL import Image
 from rest_framework import status
+from rest_framework.test import APIClient
 
+from cvat.apps.engine.media_io.frame_provider import TaskFrameProvider
 from cvat.apps.engine.models import Task
 from cvat.apps.lambda_manager.execution import is_retryable_error
 from cvat.apps.lambda_manager.gateways import (
@@ -30,6 +34,7 @@ from cvat.apps.lambda_manager.gateways import (
 )
 from cvat.apps.lambda_manager.tests.test_lambda import (
     LAMBDA_FUNCTIONS_PATH,
+    LAMBDA_ROOT_PATH,
     _LambdaTestCaseBase,
 )
 from cvat.apps.lambda_manager.views import DetectionResultConverter
@@ -52,7 +57,18 @@ class _FakeSession:
         self.responder = responder
         self.calls: list[dict] = []
 
-    def request(self, method, url, *, headers=None, params=None, files=None, json=None, timeout=None):
+    def request(
+        self,
+        method,
+        url,
+        *,
+        headers=None,
+        params=None,
+        files=None,
+        data=None,
+        json=None,
+        timeout=None,
+    ):
         self.calls.append(
             {
                 "method": method,
@@ -60,11 +76,21 @@ class _FakeSession:
                 "headers": dict(headers or {}),
                 "params": dict(params or {}),
                 "files": files,
+                "data": data,
                 "json": json,
                 "timeout": timeout,
             }
         )
-        return self.responder(method, url, headers=headers, params=params, files=files, timeout=timeout)
+        return self.responder(
+            method,
+            url,
+            headers=headers,
+            params=params,
+            files=files,
+            data=data,
+            json=json,
+            timeout=timeout,
+        )
 
 
 class AIEngineGatewayUnitTests(_LambdaTestCaseBase):
@@ -202,9 +228,9 @@ class AIEngineGatewayUnitTests(_LambdaTestCaseBase):
         gateway.get("a/b?c=1")
         self.assertTrue(session.calls[0]["url"].endswith("/v1/functions/a%2Fb%3Fc%3D1"))
 
-        interactor_func = SimpleNamespace(id="sam", kind="interactor", output_type="auto")
+        tracker_func = SimpleNamespace(id="siam", kind="tracker", output_type="auto")
         with self.assertRaises(ValidationError):
-            gateway.invoke(interactor_func, {"image": b"123"})
+            gateway.invoke(tracker_func, {"image": b"123"})
 
     def test_thread_local_session_reuse_across_calls_and_isolation_between_threads(self):
         created_sessions: list[requests.Session] = []
@@ -452,3 +478,281 @@ class AIEngineGatewayUnitTests(_LambdaTestCaseBase):
         shape = result["shapes"][0]
         self.assertEqual(shape["points"], [12.0, 23.0, 22.0, 34.0])
         self.assertEqual(shape["attributes"][0]["value"], "blue")
+
+    def _build_fake_sam2_hub_responder(self, model_id: str):
+        cached_keys: set[str] = set()
+        state = {"encode_calls": 0, "decode_calls": 0}
+        func_meta = {
+            "id": model_id,
+            "name": "SAM 2.1 Tiny",
+            "kind": "interactor",
+            "version": 1,
+            "framework": "sam2",
+            "task": "segmentation",
+            "output_type": "mask",
+            "description": "SAM 2 interactor",
+            "help_message": "Click points or draw box",
+            "min_pos_points": 0,
+            "min_neg_points": 0,
+            "startswith_box": False,
+            "startswith_box_optional": True,
+            "labels": [],
+        }
+
+        def _decode_shapes(prompts: dict) -> dict:
+            state["decode_calls"] += 1
+            pos = prompts.get("pos_points") or []
+            neg = prompts.get("neg_points") or []
+            box = prompts.get("obj_bbox")
+            if box:
+                x1 = int(min(box[0][0], box[1][0]))
+                y1 = int(min(box[0][1], box[1][1]))
+                x2 = int(max(box[0][0], box[1][0]))
+                y2 = int(max(box[0][1], box[1][1]))
+                w = max(1, x2 - x1)
+                h = max(1, y2 - y1)
+                return {
+                    "shapes": [
+                        {
+                            "type": "mask",
+                            "points": [0, w * h, x1, y1, x1 + w - 1, y1 + h - 1],
+                            "attributes": [],
+                        }
+                    ]
+                }
+            if pos or neg:
+                cx, cy = int(round(pos[0][0])), int(round(pos[0][1]))
+                return {
+                    "shapes": [
+                        {
+                            "type": "mask",
+                            "points": [0, 4, cx, cy, cx + 1, cy + 1],
+                            "attributes": [],
+                        }
+                    ]
+                }
+            return {"shapes": []}
+
+        def responder(method, url, *, params=None, data=None, json=None, **kwargs):
+            path = urllib.parse.urlsplit(url).path
+            if method == "GET" and path == f"/v1/functions/{model_id}":
+                return _MockResponse(200, func_meta)
+            if method == "POST" and path == f"/v1/models/{model_id}/interact":
+                frame_key = json["frame_key"]
+                if frame_key not in cached_keys:
+                    return _MockResponse(
+                        428,
+                        {
+                            "detail": {
+                                "code": "embedding_not_found",
+                                "message": "cache miss",
+                                "model": model_id,
+                                "frame_key": frame_key,
+                            }
+                        },
+                    )
+                return _MockResponse(200, _decode_shapes(json))
+            if method == "POST" and path == f"/v1/models/{model_id}/interact-file":
+                frame_key = params["frame_key"]
+                state["encode_calls"] += 1
+                cached_keys.add(frame_key)
+                prompts = json_module_loads(data["prompts"])
+                return _MockResponse(200, _decode_shapes(prompts))
+            raise AssertionError(f"Unexpected call: {method} {url}")
+
+        def json_module_loads(raw: str) -> dict:
+            return json.loads(raw)
+
+        return responder, state
+
+    def test_interactor_key_first_then_cache_miss_upload_and_hit_skips_frame_read(self):
+        model_id = "atin_model_sam21_tiny_interactor"
+        task = self._create_task(
+            {"name": "sam2_interactor_task", "labels": [{"name": "object"}]},
+            self._generate_task_images(2),
+            owner=self.owner,
+        )
+        responder, hub_state = self._build_fake_sam2_hub_responder(model_id)
+        session = _FakeSession(responder)
+
+        get_frame_calls: list[int] = []
+        orig_get_frame = TaskFrameProvider.get_frame
+
+        def spy_get_frame(provider_self, frame_number, **kwargs):
+            get_frame_calls.append(frame_number)
+            return orig_get_frame(provider_self, frame_number, **kwargs)
+
+        with (
+            override_settings(AI_ENGINE_URL="http://ai-engine:8081", AI_ENGINE_API_KEY="sam-secret"),
+            mock.patch(
+                "cvat.apps.lambda_manager.gateways._get_thread_session",
+                return_value=session,
+            ),
+            mock.patch.object(
+                TaskFrameProvider, "get_frame", autospec=True, side_effect=spy_get_frame
+            ),
+        ):
+            # Click 1 on frame 0: /interact (428) -> reads frame once -> /interact-file (200)
+            r1 = self._post_request(
+                f"{LAMBDA_FUNCTIONS_PATH}/{model_id}",
+                self.admin,
+                data={"task": task["id"], "frame": 0, "pos_points": [[5, 6]], "neg_points": []},
+            )
+            self.assertEqual(r1.status_code, status.HTTP_200_OK, r1.content)
+            self.assertEqual(r1.json()["shapes"][0]["type"], "mask")
+            self.assertEqual(hub_state["encode_calls"], 1)
+            self.assertEqual(hub_state["decode_calls"], 1)
+            self.assertEqual(get_frame_calls, [0])
+
+            # Click 2 on same frame (pos + neg points): /interact (200) -> 0 frame reads, 0 image uploads!
+            r2 = self._post_request(
+                f"{LAMBDA_FUNCTIONS_PATH}/{model_id}",
+                self.admin,
+                data={
+                    "task": task["id"],
+                    "frame": 0,
+                    "pos_points": [[5, 6]],
+                    "neg_points": [[6, 6]],
+                },
+            )
+            self.assertEqual(r2.status_code, status.HTTP_200_OK)
+            self.assertEqual(hub_state["encode_calls"], 1)
+            self.assertEqual(hub_state["decode_calls"], 2)
+            self.assertEqual(get_frame_calls, [0])
+
+            # Click 3 on same frame (bounding box): /interact (200) -> still 0 extra encodes/reads!
+            r3 = self._post_request(
+                f"{LAMBDA_FUNCTIONS_PATH}/{model_id}",
+                self.admin,
+                data={
+                    "task": task["id"],
+                    "frame": 0,
+                    "pos_points": [],
+                    "neg_points": [],
+                    "obj_bbox": [[2, 3], [8, 9]],
+                },
+            )
+            self.assertEqual(r3.status_code, status.HTTP_200_OK)
+            self.assertEqual(hub_state["encode_calls"], 1)
+            self.assertEqual(hub_state["decode_calls"], 3)
+            self.assertEqual(get_frame_calls, [0])
+
+            # ROI on frame 0 uses a distinct frame_key and translates returned mask bounds back to full image
+            r_roi = self._post_request(
+                f"{LAMBDA_FUNCTIONS_PATH}/{model_id}",
+                self.admin,
+                data={
+                    "task": task["id"],
+                    "frame": 0,
+                    "pos_points": [[12, 13]],
+                    "neg_points": [],
+                    "roi": [10, 10, 25, 25],
+                },
+            )
+            self.assertEqual(r_roi.status_code, status.HTTP_200_OK, r_roi.content)
+            self.assertEqual(hub_state["encode_calls"], 2)
+            self.assertEqual(r_roi.json()["shapes"][0]["points"][-4:], [12, 13, 13, 14])
+            self.assertEqual(get_frame_calls, [0, 0])
+
+            # Click on frame 1 gets distinct frame_key -> encodes frame 1
+            r_f1 = self._post_request(
+                f"{LAMBDA_FUNCTIONS_PATH}/{model_id}",
+                self.admin,
+                data={"task": task["id"], "frame": 1, "pos_points": [[4, 4]], "neg_points": []},
+            )
+            self.assertEqual(r_f1.status_code, status.HTTP_200_OK)
+            self.assertEqual(hub_state["encode_calls"], 3)
+            self.assertEqual(get_frame_calls, [0, 0, 1])
+
+        # Verify /interact requests never sent files and secret never leaked on 401/503
+        interact_calls = [c for c in session.calls if c["url"].endswith("/interact")]
+        self.assertTrue(interact_calls)
+        self.assertTrue(all(c["files"] is None for c in interact_calls))
+
+        secret = "super+secret/sam=99!"
+        err_session = _FakeSession(
+            lambda method, url, **kw: (
+                _MockResponse(
+                    200,
+                    {
+                        "id": model_id,
+                        "name": "SAM2",
+                        "kind": "interactor",
+                        "labels": [],
+                    },
+                )
+                if method == "GET"
+                else _MockResponse(500, {"detail": f"boom {secret}"})
+            )
+        )
+        with (
+            override_settings(AI_ENGINE_URL="http://ai-engine:8081", AI_ENGINE_API_KEY=secret),
+            mock.patch(
+                "cvat.apps.lambda_manager.gateways._get_thread_session",
+                return_value=err_session,
+            ),
+        ):
+            r_err = self._post_request(
+                f"{LAMBDA_FUNCTIONS_PATH}/{model_id}",
+                self.admin,
+                data={"task": task["id"], "frame": 0, "pos_points": [[1, 1]], "neg_points": []},
+            )
+        self.assertEqual(r_err.status_code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+        self.assertNotIn(secret, r_err.content.decode("utf-8"))
+        # Must not attempt /interact-file when /interact failed with 500
+        self.assertFalse(any(c["url"].endswith("/interact-file") for c in err_session.calls))
+
+    def test_interactor_online_call_with_browser_session_and_csrf(self):
+        model_id = "atin_model_sam21_tiny_interactor"
+        task = self._create_task(
+            {"name": "sam2_csrf_task", "labels": [{"name": "object"}]},
+            self._generate_task_images(1),
+            owner=self.owner,
+        )
+        responder, hub_state = self._build_fake_sam2_hub_responder(model_id)
+        session = _FakeSession(responder)
+
+        csrf_client = APIClient(enforce_csrf_checks=True)
+        csrf_client.force_login(self.admin, backend="django.contrib.auth.backends.ModelBackend")
+        token = _get_new_csrf_string()
+        csrf_client.cookies[settings.CSRF_COOKIE_NAME] = token
+
+        call_url = f"{LAMBDA_FUNCTIONS_PATH}/{model_id}"
+        with (
+            override_settings(AI_ENGINE_URL="http://ai-engine:8081", AI_ENGINE_API_KEY="k"),
+            mock.patch(
+                "cvat.apps.lambda_manager.gateways._get_thread_session",
+                return_value=session,
+            ),
+        ):
+            r_no_csrf = csrf_client.post(
+                call_url,
+                data={"task": task["id"], "frame": 0, "pos_points": [[5, 5]], "neg_points": []},
+                format="json",
+            )
+            self.assertEqual(r_no_csrf.status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(session.calls, [])
+
+            r_ok_1 = csrf_client.post(
+                call_url,
+                data={"task": task["id"], "frame": 0, "pos_points": [[5, 5]], "neg_points": []},
+                format="json",
+                headers={"X-CSRFToken": token},
+            )
+            self.assertEqual(r_ok_1.status_code, status.HTTP_200_OK, r_ok_1.content)
+            self.assertEqual(hub_state["encode_calls"], 1)
+
+            r_ok_2 = csrf_client.post(
+                call_url,
+                data={
+                    "task": task["id"],
+                    "frame": 0,
+                    "pos_points": [[5, 5]],
+                    "neg_points": [[6, 6]],
+                },
+                format="json",
+                headers={"X-CSRFToken": token},
+            )
+            self.assertEqual(r_ok_2.status_code, status.HTTP_200_OK)
+            self.assertEqual(hub_state["encode_calls"], 1)
+            self.assertEqual(hub_state["decode_calls"], 2)

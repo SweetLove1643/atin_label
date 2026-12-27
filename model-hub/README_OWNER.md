@@ -298,4 +298,48 @@ Tất cả endpoint `/v1/*` đều yêu cầu header `X-API-Key`. **Chỉ upload
 | `GET` | `/v1/models/{name}/versions` | Xem lịch sử phiên bản (giữ tối đa 3 bản gần nhất) |
 | `POST` | `/v1/models/{name}/weights` | Thay weight tạo version mới (trả `409` kèm diff nếu đổi nhãn mà chưa `confirm_label_change=true`) |
 | `POST` | `/v1/models/{name}/rollback` | Quay lại phiên bản trước (hoặc chỉ định `version`) |
-| `GET` | `/v1/system` | Trạng thái GPU, VRAM, model đang nạp, dung lượng đĩa và giới hạn upload/inspect |
+| `POST` | `/v1/models/{name}/encode` | Mã hoá ảnh 1 lần vào embedding cache cho model `interactor` (theo `frame_key`) |
+| `POST` | `/v1/models/{name}/interact` | Giải mã điểm dương/âm/hộp từ embedding đã cache (`428` nếu miss) |
+| `POST` | `/v1/models/{name}/interact-file` | Nhận ảnh + prompts trong 1 request khi chưa có embedding, tự cache cho các lần bấm sau |
+| `GET` | `/v1/system` | Trạng thái GPU, VRAM, model đang nạp, embedding cache, dung lượng đĩa và giới hạn upload/inspect |
+
+---
+
+## 10. SAM 2 Interactor (Bấm điểm / vẽ hộp ra mask)
+
+Model Hub hỗ trợ loại `interactor` (`framework: "sam2"`) với bước mã hoá ảnh (`encode_image`) tách khỏi bước giải mã điểm bấm (`decode_prompts`) và dùng chung bộ nhớ VRAM với các model detector trên GPU (như RTX A4000 16 GB).
+
+### Giấy phép (Licence)
+- **Mã nguồn SAM 2 (`facebookresearch/sam2`):** Apache License 2.0.
+- **Trọng số SAM 2.1 (`sam2.1_hiera_*.pt`):** Apache License 2.0.
+- **Mã tích hợp Model Hub / CVAT:** MIT License.
+
+### Chuẩn bị môi trường & tải weight 1 lần (không tải lúc chạy)
+Model Hub **không bao giờ tự tải weight khi đang chạy**. Hãy đo VRAM trống thực tế trước khi chọn cỡ model (`nvidia-smi` hoặc `GET /v1/system`):
+
+```bash
+# Xem danh sách biến thể, SHA-256 checksum và giấy phép:
+python3 -m scripts.download_sam2_weights --list
+
+# Tải 1 lần, kiểm tra SHA-256 và tự đăng ký kind=interactor vào registry/models.json:
+python3 -m scripts.download_sam2_weights --variant tiny --register
+# Tuỳ chọn cỡ lớn hơn nếu VRAM còn dư: --variant small | base_plus | large
+
+# Kiểm tra lại checksum bất kỳ lúc nào (không tải mạng):
+python3 -m scripts.download_sam2_weights --variant tiny --verify-only
+```
+
+Cài đặt thư viện SAM 2 trong image hoặc môi trường `cvat_model_hub` (cùng PyTorch CUDA):
+```bash
+pip install "git+https://github.com/facebookresearch/sam2.git"
+```
+
+### Giới hạn cache & VRAM dùng chung trên RTX A4000 16 GB
+- `MODEL_HUB_VRAM_FRACTION` (mặc định `0.4`): giới hạn tổng VRAM tiến trình PyTorch cho cả weights detector + weights SAM 2 + tensor embedding GPU đang cache.
+- `MODEL_HUB_MAX_MODELS` (mặc định `2`): số model tối đa giữ đồng thời; khi SAM 2 bị đẩy khỏi cache, các embedding của nó cũng bị xoá.
+- `MODEL_HUB_MAX_EMBEDDINGS` (mặc định `32`) & `MODEL_HUB_MAX_EMBEDDING_MB` (mặc định `256`): giới hạn LRU theo số lượng và dung lượng cho embedding cache; cũng tự giải phóng cùng `MODEL_HUB_IDLE_UNLOAD_SECONDS`.
+
+### Cách dùng trên CVAT Web
+Sau khi đăng ký model `interactor` (vd `atin_model_sam21_tiny_interactor`), nhấn F5 trên trình duyệt, mở **AI Tools (cây đũa thần) -> Prompting**:
+- Lần bấm đầu trên một frame: CVAT gửi `frame_key` + điểm bấm tới `/interact`; khi Model Hub báo thiếu (`428 embedding_not_found`), CVAT mới gửi ảnh để encode và cache.
+- Từ lần bấm thứ hai trên cùng frame (điểm dương, điểm âm, hoặc bounding box): CVAT chỉ gửi `frame_key` + prompts mới, **không gửi lại ảnh** và **không chạy lại image encoder**.

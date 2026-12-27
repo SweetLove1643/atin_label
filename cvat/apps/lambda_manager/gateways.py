@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import threading
 import urllib.parse
 from typing import Any
@@ -23,6 +24,7 @@ slogger = ServerLogManager(__name__)
 
 _SESSION_LOCAL = threading.local()
 _VALID_OUTPUT_TYPES = frozenset({"auto", "rectangle", "polygon"})
+_VALID_INTERACTOR_OUTPUT_TYPES = frozenset({"auto", "mask", "polygon"})
 _MIME_EXTENSION_MAP = {
     "image/jpeg": ("frame.jpg", "image/jpeg"),
     "image/jpg": ("frame.jpg", "image/jpeg"),
@@ -430,6 +432,7 @@ class AIEngineGateway:
         timeout: tuple[float, float],
         params: dict[str, Any] | None = None,
         files: dict[str, Any] | None = None,
+        data: Any = None,
         json_body: Any = None,
     ) -> Any:
         response, api_key, base_url = self._send_request(
@@ -438,6 +441,7 @@ class AIEngineGateway:
             timeout=timeout,
             params=params,
             files=files,
+            data=data,
             json_body=json_body,
         )
 
@@ -524,28 +528,108 @@ class AIEngineGateway:
 
         return LambdaFunction(self, data)
 
+    @staticmethod
+    def _is_embedding_not_found_response(response: requests.Response) -> bool:
+        if response.status_code != status.HTTP_428_PRECONDITION_REQUIRED:
+            return False
+        try:
+            body = response.json()
+        except ValueError:
+            return False
+        if not isinstance(body, dict):
+            return False
+        detail = body.get("detail")
+        if isinstance(detail, dict) and detail.get("code") == "embedding_not_found":
+            return True
+        return body.get("code") == "embedding_not_found"
+
+    @staticmethod
+    def _extract_image_bytes(payload: dict[str, Any]) -> tuple[bytes, str | None]:
+        image_loader = payload.get("image_loader")
+        if callable(image_loader):
+            loaded = image_loader()
+            return bytes(loaded[0]), loaded[1]
+
+        raw_image = payload.get("image")
+        if isinstance(raw_image, (bytes, bytearray, memoryview)):
+            return bytes(raw_image), payload.get("image_mime")
+        if isinstance(raw_image, str):
+            try:
+                return base64.b64decode(raw_image), payload.get("image_mime")
+            except (ValueError, TypeError) as exc:
+                raise ValidationError(
+                    "Invalid base64 image payload",
+                    code=status.HTTP_400_BAD_REQUEST,
+                ) from exc
+        raise ValidationError("Missing image payload", code=status.HTTP_400_BAD_REQUEST)
+
+    def _invoke_interactor(self, func, payload: dict[str, Any]) -> Any:
+        frame_key = payload.get("frame_key")
+        if not isinstance(frame_key, str) or not frame_key.strip():
+            raise ValidationError(
+                "Missing frame_key payload",
+                code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        prompt_body: dict[str, Any] = {
+            "frame_key": frame_key,
+            "pos_points": payload.get("pos_points", []),
+            "neg_points": payload.get("neg_points", []),
+        }
+        if payload.get("obj_bbox") is not None:
+            prompt_body["obj_bbox"] = payload["obj_bbox"]
+
+        output_type = payload.get("output_type") or getattr(func, "output_type", None)
+        if output_type in _VALID_INTERACTOR_OUTPUT_TYPES:
+            prompt_body["output_type"] = output_type
+
+        quoted_id = urllib.parse.quote(str(func.id), safe="")
+        timeout = (self.connect_timeout, self.read_timeout)
+        response, api_key, base_url = self._send_request(
+            "POST",
+            f"/v1/models/{quoted_id}/interact",
+            timeout=timeout,
+            json_body=prompt_body,
+        )
+
+        if response.status_code < 400:
+            try:
+                return response.json()
+            except ValueError:
+                raise requests.RequestException(
+                    "AI engine returned invalid JSON response"
+                ) from None
+
+        if self._is_embedding_not_found_response(response):
+            image_bytes, image_mime = self._extract_image_bytes(payload)
+            filename, content_type = _guess_image_file_meta(image_bytes, image_mime)
+            prompts_payload = {k: v for k, v in prompt_body.items() if k != "frame_key"}
+            return self._request(
+                "POST",
+                f"/v1/models/{quoted_id}/interact-file",
+                timeout=timeout,
+                params={"frame_key": frame_key},
+                data={"prompts": json.dumps(prompts_payload)},
+                files={"file": (filename, image_bytes, content_type)},
+            )
+
+        detail = sanitize_error_message(_extract_error_detail(response), api_key, base_url)
+        msg = f"AI engine returned HTTP {response.status_code}"
+        if detail:
+            msg = f"{msg}: {detail}"
+        raise requests.HTTPError(msg, response=response)
+
     def invoke(self, func, payload: dict[str, Any]) -> Any:
+        if func.kind == FunctionKind.INTERACTOR:
+            return self._invoke_interactor(func, payload)
         if func.kind != FunctionKind.DETECTOR:
             raise ValidationError(
                 f"AI engine does not support {func.kind} functions",
                 code=status.HTTP_400_BAD_REQUEST,
             )
 
-        raw_image = payload.get("image")
-        if isinstance(raw_image, (bytes, bytearray, memoryview)):
-            image_bytes = bytes(raw_image)
-        elif isinstance(raw_image, str):
-            try:
-                image_bytes = base64.b64decode(raw_image)
-            except (ValueError, TypeError) as exc:
-                raise ValidationError(
-                    "Invalid base64 image payload",
-                    code=status.HTTP_400_BAD_REQUEST,
-                ) from exc
-        else:
-            raise ValidationError("Missing image payload", code=status.HTTP_400_BAD_REQUEST)
-
-        filename, content_type = _guess_image_file_meta(image_bytes, payload.get("image_mime"))
+        image_bytes, image_mime = self._extract_image_bytes(payload)
+        filename, content_type = _guess_image_file_meta(image_bytes, image_mime)
 
         params: dict[str, Any] = {"format": "cvat"}
         threshold = payload.get("threshold")

@@ -257,10 +257,13 @@ class _LambdaTestCaseBase(ApiTestBase):
         return request_status
 
     def _get_payload_image_size(self, payload: dict) -> tuple[int, int]:
-        raw_image = payload["image"]
-        image_data = (
-            raw_image if isinstance(raw_image, (bytes, bytearray)) else base64.b64decode(raw_image)
-        )
+        if "image" in payload:
+            raw_image = payload["image"]
+            image_data = (
+                raw_image if isinstance(raw_image, (bytes, bytearray)) else base64.b64decode(raw_image)
+            )
+        else:
+            image_data, _ = payload["image_loader"]()
         with Image.open(io.BytesIO(image_data)) as image:
             return image.size
 
@@ -994,6 +997,8 @@ class LambdaTestCases(_LambdaTestCaseBase):
 
         def invoke_interactor_with_roi(func, payload):
             self.assertEqual(func.id, id_function_interactor)
+            self.assertIn("frame_key", payload)
+            self.assertIn(":roi:10,20,30,50", payload["frame_key"])
             self.assertEqual(self._get_payload_image_size(payload), (20, 30))
             self.assertEqual(payload["pos_points"], [[2, 3], [19, 29]])
             self.assertEqual(payload["neg_points"], [[1, 2]])

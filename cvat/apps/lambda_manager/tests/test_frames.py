@@ -538,7 +538,11 @@ class VideoFrameJpegEncodingTests(_LambdaTestCaseBase):
             self.assertEqual(tracker_resp.status_code, status.HTTP_200_OK)
 
         for payload in captured_payloads:
-            img_bytes = base64.b64decode(payload["image"])
+            if "image_loader" in payload:
+                img_bytes, img_mime = payload["image_loader"]()
+                self.assertEqual(img_mime, "image/png")
+            else:
+                img_bytes = base64.b64decode(payload["image"])
             self.assertTrue(img_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
             with Image.open(io.BytesIO(img_bytes)) as img:
                 self.assertEqual(img.format, "PNG")

@@ -10,6 +10,7 @@ requests>=2.31
 
 # Optional ML runtimes & utilities (included in Docker image or install in `cvat_model_hub`):
 # ultralytics>=8.0        # YOLO detection / segmentation (.pt / .onnx)
+# sam2>=1.0               # Meta SAM 2 interactive segmentation (Apache-2.0)
 # torch                   # PyTorch runtime (install matching CUDA wheel)
 # torchvision             # required only for torchvision_det / torchvision_seg presets
 # onnxruntime-gpu         # or onnxruntime for CPU ONNX inference

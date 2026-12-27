@@ -156,23 +156,126 @@ def decode_binary_mask_rle(rle: dict[str, Any]) -> np.ndarray:
     return flat.reshape((height, width))
 
 
+def _strip_collinear_points(pts: list[list[float]]) -> list[list[float]]:
+    if len(pts) < 3:
+        return pts
+    cleaned: list[list[float]] = []
+    total = len(pts)
+    for idx in range(total):
+        prev_pt = pts[idx - 1]
+        curr_pt = pts[idx]
+        next_pt = pts[(idx + 1) % total]
+        dx1 = curr_pt[0] - prev_pt[0]
+        dy1 = curr_pt[1] - prev_pt[1]
+        dx2 = next_pt[0] - curr_pt[0]
+        dy2 = next_pt[1] - curr_pt[1]
+        if dx1 * dy2 - dy1 * dx2 != 0.0:
+            cleaned.append(curr_pt)
+    return cleaned
+
+
+def _extract_polygons_without_cv2(
+    arr: np.ndarray,
+    *,
+    epsilon: float = 1.0,
+    min_area: float = 4.0,
+) -> list[list[list[float]]]:
+    """Extract outer polygon contours from a 2D binary mask without OpenCV."""
+    height, width = arr.shape
+    ys, xs = np.nonzero(arr)
+    if ys.size == 0:
+        return []
+
+    edges: dict[tuple[int, int], list[tuple[int, int]]] = {}
+
+    def _add_edge(start: tuple[int, int], end: tuple[int, int]) -> None:
+        edges.setdefault(start, []).append(end)
+
+    for py, px in zip(ys.tolist(), xs.tolist()):
+        if py == 0 or arr[py - 1, px] == 0:
+            _add_edge((px, py), (px + 1, py))
+        if px + 1 == width or arr[py, px + 1] == 0:
+            _add_edge((px + 1, py), (px + 1, py + 1))
+        if py + 1 == height or arr[py + 1, px] == 0:
+            _add_edge((px + 1, py + 1), (px, py + 1))
+        if px == 0 or arr[py, px - 1] == 0:
+            _add_edge((px, py + 1), (px, py))
+
+    def _pick_next_vertex(
+        curr: tuple[int, int],
+        prev_dir: tuple[int, int],
+        candidates: list[tuple[int, int]],
+    ) -> tuple[int, int]:
+        if len(candidates) == 1:
+            return candidates.pop()
+        dx, dy = prev_dir
+        preferred_dirs = ((-dy, dx), (dx, dy), (dy, -dx), (-dx, -dy))
+        for pdir in preferred_dirs:
+            for idx, nxt in enumerate(candidates):
+                if (nxt[0] - curr[0], nxt[1] - curr[1]) == pdir:
+                    return candidates.pop(idx)
+        return candidates.pop()
+
+    polygons_with_area: list[tuple[float, list[list[float]]]] = []
+    start_nodes = sorted(edges.keys())
+    for start in start_nodes:
+        while edges.get(start):
+            nxt = edges[start].pop()
+            if not edges[start]:
+                edges.pop(start, None)
+            loop: list[tuple[int, int]] = [start]
+            prev = start
+            curr = nxt
+            while curr != start:
+                loop.append(curr)
+                candidates = edges.get(curr)
+                if not candidates:
+                    break
+                prev_dir = (curr[0] - prev[0], curr[1] - prev[1])
+                nxt = _pick_next_vertex(curr, prev_dir, candidates)
+                if not candidates:
+                    edges.pop(curr, None)
+                prev = curr
+                curr = nxt
+            if curr != start or len(loop) < 3:
+                continue
+
+            signed_area2 = 0.0
+            n_loop = len(loop)
+            for idx in range(n_loop):
+                x1, y1 = loop[idx]
+                x2, y2 = loop[(idx + 1) % n_loop]
+                signed_area2 += x1 * y2 - x2 * y1
+            area = 0.5 * signed_area2
+            if area < min_area:
+                continue
+
+            pts = _strip_collinear_points([[float(x), float(y)] for x, y in loop])
+            if len(pts) < 3:
+                continue
+            simplified = simplify_polygon(pts, epsilon=epsilon)
+            if len(simplified) >= 3:
+                polygons_with_area.append((area, simplified))
+
+    polygons_with_area.sort(key=lambda item: item[0], reverse=True)
+    return [pts for _, pts in polygons_with_area]
+
+
 def binary_mask_to_polygons(
     mask: np.ndarray,
     *,
     epsilon: float = 1.0,
     min_area: float = 4.0,
 ) -> list[list[list[float]]]:
-    """Extract external polygon contours from a 2D binary mask using OpenCV."""
-    try:
-        import cv2
-    except ImportError as exc:
-        raise RuntimeError(
-            "opencv-python-headless (cv2) is required to extract polygons from binary masks"
-        ) from exc
-
+    """Extract external polygon contours from a 2D binary mask using OpenCV or pure-numpy fallback."""
     arr = (np.asarray(mask) > 0).astype(np.uint8)
     if arr.ndim != 2 or arr.size == 0:
         return []
+
+    try:
+        import cv2
+    except ImportError:
+        return _extract_polygons_without_cv2(arr, epsilon=epsilon, min_area=min_area)
 
     contours_info = cv2.findContours(arr, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     contours = contours_info[0] if len(contours_info) == 2 else contours_info[1]

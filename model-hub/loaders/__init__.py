@@ -6,14 +6,15 @@ import importlib
 from pathlib import Path
 from typing import Any
 
-from loaders.base import BaseLoader
+from loaders.base import BaseInteractorLoader, BaseLoader, ImageEmbedding
 
-SUPPORTED_FRAMEWORKS = ("ultralytics", "onnx", "pytorch")
+SUPPORTED_FRAMEWORKS = ("ultralytics", "onnx", "pytorch", "sam2")
 
 _BUILTIN_LOADER_PATHS: dict[str, tuple[str, str]] = {
     "ultralytics": ("loaders.ultralytics_loader", "UltralyticsLoader"),
     "onnx": ("loaders.onnx_loader", "OnnxLoader"),
     "pytorch": ("loaders.pytorch_loader", "PyTorchLoader"),
+    "sam2": ("loaders.sam2_loader", "Sam2Loader"),
 }
 
 _CUSTOM_LOADERS: dict[str, type[BaseLoader]] = {}
@@ -55,6 +56,8 @@ def create_loader(
 
 __all__ = [
     "BaseLoader",
+    "BaseInteractorLoader",
+    "ImageEmbedding",
     "SUPPORTED_FRAMEWORKS",
     "register_loader",
     "get_loader_class",
