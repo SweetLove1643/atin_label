@@ -283,6 +283,128 @@ function build(): CVATCore {
                 const result = await PluginRegistry.apiWrapper(cvat.lambda.requests);
                 return result;
             },
+            hub: {
+                async systemInfo() {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.systemInfo);
+                    return result;
+                },
+                async listModels() {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.listModels);
+                    return result;
+                },
+                async getModel(modelName) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.getModel, modelName);
+                    return result;
+                },
+                async uploadWeights(file, options) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.uploadWeights, file, options);
+                    return result;
+                },
+                async deleteUpload(uploadId) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.deleteUpload, uploadId);
+                    return result;
+                },
+                async inspectUpload(uploadId, payload, signal) {
+                    const result = await PluginRegistry.apiWrapper(
+                        cvat.lambda.hub.inspectUpload,
+                        uploadId,
+                        payload,
+                        signal,
+                    );
+                    return result;
+                },
+                async registerModel(payload) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.registerModel, payload);
+                    return result;
+                },
+                async updateModel(modelName, payload) {
+                    const result = await PluginRegistry.apiWrapper(
+                        cvat.lambda.hub.updateModel,
+                        modelName,
+                        payload,
+                    );
+                    return result;
+                },
+                async deleteModel(modelName, deleteWeights) {
+                    const result = await PluginRegistry.apiWrapper(
+                        cvat.lambda.hub.deleteModel,
+                        modelName,
+                        deleteWeights,
+                    );
+                    return result;
+                },
+                async loadModel(modelName) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.loadModel, modelName);
+                    return result;
+                },
+                async unloadModel(modelName) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.unloadModel, modelName);
+                    return result;
+                },
+                async reloadModels(modelName) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.reloadModels, modelName);
+                    return result;
+                },
+                async listVersions(modelName) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.listVersions, modelName);
+                    return result;
+                },
+                async replaceWeights(modelName, payload) {
+                    const result = await PluginRegistry.apiWrapper(
+                        cvat.lambda.hub.replaceWeights,
+                        modelName,
+                        payload,
+                    );
+                    return result;
+                },
+                async rollbackModel(modelName, payload) {
+                    const result = await PluginRegistry.apiWrapper(
+                        cvat.lambda.hub.rollbackModel,
+                        modelName,
+                        payload,
+                    );
+                    return result;
+                },
+                async predictFile(modelName, imageBlob, filename, params, signal) {
+                    const result = await PluginRegistry.apiWrapper(
+                        cvat.lambda.hub.predictFile,
+                        modelName,
+                        imageBlob,
+                        filename,
+                        params,
+                        signal,
+                    );
+                    return result;
+                },
+                async fetchTaskFrame(taskId, frameNumber, quality, signal) {
+                    const result = await PluginRegistry.apiWrapper(
+                        cvat.lambda.hub.fetchTaskFrame,
+                        taskId,
+                        frameNumber,
+                        quality,
+                        signal,
+                    );
+                    return result;
+                },
+            },
+            presets: {
+                async list(filter) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.presets.list, filter);
+                    return result;
+                },
+                async create(payload) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.presets.create, payload);
+                    return result;
+                },
+                async update(id, payload) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.presets.update, id, payload);
+                    return result;
+                },
+                async delete(id) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.presets.delete, id);
+                    return result;
+                },
+            },
         },
         logger,
         config: {
@@ -462,6 +584,8 @@ function build(): CVATCore {
     cvat.users = Object.freeze(cvat.users);
     cvat.plugins = Object.freeze(cvat.plugins);
     cvat.capabilities = Object.freeze(cvat.capabilities);
+    Object.freeze(cvat.lambda.hub);
+    Object.freeze(cvat.lambda.presets);
     cvat.lambda = Object.freeze(cvat.lambda);
     // logger: todo: logger storage implemented other way
     cvat.config = Object.freeze(cvat.config);

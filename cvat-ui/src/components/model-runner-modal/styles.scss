@@ -150,3 +150,40 @@
         max-width: $grid-unit-size * 8;
     }
 }
+
+.cvat-project-presets-bar {
+    padding: $grid-unit-size * 1.25;
+    border: 1px solid $border-color-1;
+    border-radius: $border-radius-base;
+    background: var(--cvat-color-fill-alter, $background-color-2);
+}
+
+.cvat-project-presets-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: $grid-unit-size;
+}
+
+.cvat-project-presets-select-row {
+    display: flex;
+    align-items: center;
+    gap: $grid-unit-size;
+}
+
+.cvat-project-presets-save-form {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size;
+    padding: $grid-unit-size;
+    border: 1px solid $border-color-1;
+    border-radius: var(--cvat-border-radius-sm, 6px);
+    background: $background-color-1;
+}
+
+.cvat-project-presets-save-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $grid-unit-size;
+}

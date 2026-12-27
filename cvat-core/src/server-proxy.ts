@@ -18,11 +18,20 @@ import {
     SerializedInvitationData, SerializedCloudStorage, SerializedFramesMetaData, SerializedCollection,
     SerializedRequest, SerializedJobValidationLayout, SerializedTaskValidationLayout,
     SerializedApiToken, SerializedResourceStatistics,
+    HubDeleteModelResponse, HubInspectResponse, HubLabelChangeConfirmationDetail,
+    HubLoadModelResponse, HubModelMutationResponse, HubModelMutationResult,
+    HubModelRecord, HubModelsListResponse, HubPredictionResult, HubSystemInfo,
+    HubUnloadModelResponse, HubUploadResponse, HubVersionsResponse,
+    SerializedAutolabelPreset,
 } from './server-response-types';
 import {
     APIApiTokenModifiableFields,
     ProjectsFilter, TasksFilter, JobsFilter,
     APIApiTokensFilter,
+    HubInspectPayload, HubPredictFileParams, HubRegisterModelPayload,
+    HubReplaceWeightsPayload, HubRollbackModelPayload, HubUpdateModelPayload,
+    HubUploadOptions, AutolabelPresetsFilter, AutolabelPresetCreatePayload,
+    AutolabelPresetUpdatePayload,
 } from './server-request-types';
 import { PaginatedResource, SerializedModel, UpdateStatusData } from './core-types';
 import { Storage } from './storage';
@@ -2034,6 +2043,391 @@ async function cancelLambdaRequest(requestId) {
     }
 }
 
+function extractHubError(errorData: any): ServerError {
+    if (Axios.isCancel(errorData) || errorData?.code === 'ERR_CANCELED') {
+        return new ServerError('Request cancelled', 0, 'ERR_CANCELED');
+    }
+
+    const detail = errorData?.response?.data?.detail;
+    if (detail !== undefined && detail !== null) {
+        const status = errorData.response.status;
+        const statusText = errorData.response.statusText || errorData.code || '';
+
+        if (Array.isArray(detail)) {
+            const formatted = detail.map((item: any) => {
+                if (item && typeof item === 'object') {
+                    const loc = Array.isArray(item.loc) ? item.loc.join('.') : '';
+                    const msg = item.msg || item.message || JSON.stringify(item);
+                    return loc ? `${loc}: ${msg}` : String(msg);
+                }
+                return String(item);
+            }).join('; ');
+            return new ServerError(formatted || 'Validation error', status, statusText);
+        }
+
+        if (typeof detail === 'object') {
+            const msg = detail.message || detail.detail || JSON.stringify(detail);
+            return new ServerError(String(msg), status, statusText);
+        }
+    }
+
+    return generateError(errorData);
+}
+
+async function getHubSystemInfo(): Promise<HubSystemInfo> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.get(`${backendAPI}/lambda/hub/system`);
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function listHubModels(): Promise<HubModelsListResponse> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.get(`${backendAPI}/lambda/hub/models`);
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function getHubModel(modelName: string): Promise<HubModelRecord> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.get(`${backendAPI}/lambda/hub/models/${encodeURIComponent(modelName)}`);
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function uploadHubWeights(file: File, options?: HubUploadOptions): Promise<HubUploadResponse> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.post(`${backendAPI}/lambda/hub/uploads`, file, {
+            params: { filename: file.name },
+            headers: { 'Content-Type': 'application/octet-stream' },
+            timeout: 600000,
+            signal: options?.signal,
+            onUploadProgress: (progressEvent) => {
+                if (options?.onProgress) {
+                    const total = progressEvent.total || file.size || 0;
+                    const loaded = progressEvent.loaded || 0;
+                    const percent = total > 0 ? Math.min(100, Math.round((loaded * 100) / total)) : 0;
+                    options.onProgress(percent, loaded, total);
+                }
+            },
+        });
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function deleteHubUpload(uploadId: string): Promise<{ deleted: boolean; upload_id: string }> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.delete(`${backendAPI}/lambda/hub/uploads/${encodeURIComponent(uploadId)}`);
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function inspectHubUpload(
+    uploadId: string,
+    payload?: HubInspectPayload,
+    signal?: AbortSignal,
+): Promise<HubInspectResponse> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.post(
+            `${backendAPI}/lambda/hub/uploads/${encodeURIComponent(uploadId)}/inspect`,
+            payload || {},
+            { timeout: 180000, signal },
+        );
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function registerHubModel(payload: HubRegisterModelPayload): Promise<HubModelRecord> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.post(`${backendAPI}/lambda/hub/models`, payload, {
+            timeout: 180000,
+        });
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function updateHubModel(
+    modelName: string,
+    payload: HubUpdateModelPayload,
+): Promise<HubModelRecord> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.patch(
+            `${backendAPI}/lambda/hub/models/${encodeURIComponent(modelName)}`,
+            payload,
+        );
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function deleteHubModel(
+    modelName: string,
+    deleteWeights = false,
+): Promise<HubDeleteModelResponse> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.delete(
+            `${backendAPI}/lambda/hub/models/${encodeURIComponent(modelName)}`,
+            { params: { delete_weights: deleteWeights ? 'true' : 'false' } },
+        );
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function loadHubModel(modelName: string): Promise<HubLoadModelResponse> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.post(
+            `${backendAPI}/lambda/hub/models/${encodeURIComponent(modelName)}/load`,
+            {},
+            { timeout: 180000 },
+        );
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function unloadHubModel(modelName: string): Promise<HubUnloadModelResponse> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.post(
+            `${backendAPI}/lambda/hub/models/${encodeURIComponent(modelName)}/unload`,
+            {},
+        );
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function reloadHubModels(modelName?: string): Promise<{ reloaded: string[]; loaded_models: string[] }> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.post(
+            `${backendAPI}/lambda/hub/models/reload`,
+            modelName ? { model: modelName } : {},
+        );
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function listHubModelVersions(modelName: string): Promise<HubVersionsResponse> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.get(
+            `${backendAPI}/lambda/hub/models/${encodeURIComponent(modelName)}/versions`,
+        );
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+function isLabelChangeConfirmation(
+    errorData: any,
+): HubLabelChangeConfirmationDetail | null {
+    const detail = errorData?.response?.data?.detail;
+    if (
+        errorData?.response?.status === 409 &&
+        detail &&
+        typeof detail === 'object' &&
+        detail.code === 'label_change_confirmation_required'
+    ) {
+        return detail as HubLabelChangeConfirmationDetail;
+    }
+    return null;
+}
+
+async function replaceHubModelWeights(
+    modelName: string,
+    payload: HubReplaceWeightsPayload,
+): Promise<HubModelMutationResult> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.post<HubModelMutationResponse>(
+            `${backendAPI}/lambda/hub/models/${encodeURIComponent(modelName)}/weights`,
+            payload,
+            { timeout: 180000 },
+        );
+        return { confirmationRequired: false, model: response.data };
+    } catch (errorData) {
+        const labelDiff = isLabelChangeConfirmation(errorData);
+        if (labelDiff) {
+            return { confirmationRequired: true, labelDiff };
+        }
+        throw extractHubError(errorData);
+    }
+}
+
+async function rollbackHubModel(
+    modelName: string,
+    payload?: HubRollbackModelPayload,
+): Promise<HubModelMutationResult> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.post<HubModelMutationResponse>(
+            `${backendAPI}/lambda/hub/models/${encodeURIComponent(modelName)}/rollback`,
+            payload || {},
+            { timeout: 180000 },
+        );
+        return { confirmationRequired: false, model: response.data };
+    } catch (errorData) {
+        const labelDiff = isLabelChangeConfirmation(errorData);
+        if (labelDiff) {
+            return { confirmationRequired: true, labelDiff };
+        }
+        throw extractHubError(errorData);
+    }
+}
+
+async function predictHubFile(
+    modelName: string,
+    imageBlob: Blob,
+    filename: string,
+    params?: HubPredictFileParams,
+    signal?: AbortSignal,
+): Promise<HubPredictionResult> {
+    const { backendAPI } = config;
+    const fileToSend = imageBlob instanceof File ?
+        imageBlob :
+        new File([imageBlob], filename, { type: imageBlob.type || 'image/jpeg' });
+    const form = new FormData();
+    form.append('file', fileToSend);
+
+    try {
+        const response = await Axios.post(
+            `${backendAPI}/lambda/hub/models/${encodeURIComponent(modelName)}/predict-file`,
+            form,
+            {
+                params: {
+                    format: 'standard',
+                    ...params,
+                },
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                },
+                timeout: 120000,
+                signal,
+            },
+        );
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function fetchTaskFrameBlob(
+    taskId: number,
+    frameNumber: number,
+    quality: 'compressed' | 'original' = 'compressed',
+    signal?: AbortSignal,
+): Promise<Blob> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.get(`${backendAPI}/tasks/${taskId}/data`, {
+            params: {
+                ...enableOrganization(),
+                type: 'frame',
+                number: frameNumber,
+                quality,
+            },
+            responseType: 'blob',
+            signal,
+        });
+        return response.data;
+    } catch (errorData) {
+        throw extractHubError(errorData);
+    }
+}
+
+async function listAutolabelPresets(
+    filter: AutolabelPresetsFilter = {},
+): Promise<PaginatedResource<SerializedAutolabelPreset>> {
+    const { backendAPI } = config;
+    const params: Record<string, unknown> = {
+        ...enableOrganization(),
+        page_size: filter.pageSize ?? 100,
+    };
+    if (filter.projectId !== undefined) params.project_id = filter.projectId;
+    if (filter.functionId !== undefined) params.function_id = filter.functionId;
+    if (filter.isDefault !== undefined) params.is_default = filter.isDefault ? 'true' : 'false';
+    if (filter.search !== undefined) params.search = filter.search;
+    if (filter.page !== undefined) params.page = filter.page;
+
+    try {
+        const response = await Axios.get(`${backendAPI}/lambda/presets`, { params });
+        const results = (response.data.results || []) as PaginatedResource<SerializedAutolabelPreset>;
+        results.count = response.data.count ?? results.length;
+        return results;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function createAutolabelPreset(
+    payload: AutolabelPresetCreatePayload,
+): Promise<SerializedAutolabelPreset> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.post(`${backendAPI}/lambda/presets`, payload, {
+            params: { ...enableOrganization() },
+        });
+        return response.data;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function updateAutolabelPreset(
+    id: number,
+    payload: AutolabelPresetUpdatePayload,
+): Promise<SerializedAutolabelPreset> {
+    const { backendAPI } = config;
+    try {
+        const response = await Axios.patch(`${backendAPI}/lambda/presets/${id}`, payload);
+        return response.data;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function deleteAutolabelPreset(id: number): Promise<void> {
+    const { backendAPI } = config;
+    try {
+        await Axios.delete(`${backendAPI}/lambda/presets/${id}`);
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
 async function installedApps() {
     const { backendAPI } = config;
     try {
@@ -2444,6 +2838,31 @@ export default Object.freeze({
         run: runLambdaRequest,
         call: callLambdaFunction,
         cancel: cancelLambdaRequest,
+        hub: Object.freeze({
+            systemInfo: getHubSystemInfo,
+            listModels: listHubModels,
+            getModel: getHubModel,
+            uploadWeights: uploadHubWeights,
+            deleteUpload: deleteHubUpload,
+            inspectUpload: inspectHubUpload,
+            registerModel: registerHubModel,
+            updateModel: updateHubModel,
+            deleteModel: deleteHubModel,
+            loadModel: loadHubModel,
+            unloadModel: unloadHubModel,
+            reloadModels: reloadHubModels,
+            listVersions: listHubModelVersions,
+            replaceWeights: replaceHubModelWeights,
+            rollbackModel: rollbackHubModel,
+            predictFile: predictHubFile,
+            fetchTaskFrame: fetchTaskFrameBlob,
+        }),
+        presets: Object.freeze({
+            list: listAutolabelPresets,
+            create: createAutolabelPreset,
+            update: updateAutolabelPreset,
+            delete: deleteAutolabelPreset,
+        }),
     }),
 
     issues: Object.freeze({

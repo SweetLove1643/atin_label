@@ -555,3 +555,228 @@ export interface SerializedTaskValidationLayout extends SerializedJobValidationL
     validation_frames?: number[];
     disabled_frames?: number[];
 }
+
+export interface HubModelDefaults {
+    conf?: number;
+    iou?: number;
+    imgsz?: number | [number, number];
+    device?: string | null;
+}
+
+export interface HubModelVersion {
+    version: number;
+    weights: string;
+    framework: string;
+    task: string;
+    labels: Record<string, string>;
+    defaults?: HubModelDefaults;
+    sha256?: string | null;
+    created_at?: string | null;
+}
+
+export interface HubModelRecord {
+    id: string;
+    name: string;
+    display_name?: string | null;
+    description?: string | null;
+    framework: string;
+    task: string;
+    weights: string;
+    labels: Record<string, string>;
+    defaults?: HubModelDefaults;
+    loader_config?: Record<string, unknown> | null;
+    enabled: boolean;
+    version: number;
+    versions?: HubModelVersion[];
+    sha256?: string | null;
+    created_at?: string | null;
+    updated_at?: string | null;
+    loaded: boolean;
+    in_use: number;
+}
+
+export interface HubModelsListResponse {
+    models: HubModelRecord[];
+    count: number;
+}
+
+export interface HubGpuDeviceInfo {
+    index: number;
+    name: string;
+    vram_total_mb: number;
+    vram_used_mb: number;
+    vram_free_mb: number;
+    vram_allocated_mb?: number;
+    vram_reserved_mb?: number;
+}
+
+export interface HubLoadedModelStatus {
+    name: string;
+    in_use: number;
+    last_used_seconds_ago: number;
+}
+
+export interface HubSystemInfo {
+    status: string;
+    gpu: {
+        available: boolean;
+        device_count: number;
+        devices: HubGpuDeviceInfo[];
+        vram_total_mb: number;
+        vram_used_mb: number;
+        vram_free_mb: number;
+    };
+    models: {
+        registered_count: number;
+        loaded: HubLoadedModelStatus[];
+        loaded_names: string[];
+        loaded_count: number;
+        max_cached_models: number;
+        idle_unload_seconds: number;
+    };
+    disk: {
+        models_dir: string;
+        total_bytes: number;
+        used_bytes: number;
+        free_bytes: number;
+        models_bytes: number;
+        staging_bytes: number;
+        trash_bytes: number;
+    };
+    limits: {
+        max_upload_mb: number;
+        staging_ttl_seconds: number;
+        inspect_timeout_seconds: number;
+        inspect_memory_mb: number;
+    };
+}
+
+export interface HubUploadResponse {
+    upload_id: string;
+    filename: string;
+    sha256: string;
+    size_bytes: number;
+    created_at?: string;
+}
+
+export interface HubInspectResponse {
+    upload_id: string;
+    filename: string;
+    sha256: string;
+    size_bytes: number;
+    framework: string;
+    task: string | null;
+    labels: Record<string, string>;
+    imgsz: number | [number, number] | null;
+    warnings: string[];
+}
+
+export interface HubLabelDiff {
+    labels_changed: boolean;
+    old_labels: Record<string, string>;
+    new_labels: Record<string, string>;
+    added: Record<string, string>;
+    removed: Record<string, string>;
+    changed: Record<string, { old: string; new: string }>;
+}
+
+export interface HubLabelChangeConfirmationDetail extends HubLabelDiff {
+    code: 'label_change_confirmation_required';
+    message: string;
+}
+
+export interface HubVersionsResponse {
+    model: string;
+    current_version: number;
+    versions: HubModelVersion[];
+}
+
+export interface HubDeleteModelResponse {
+    deleted: boolean;
+    name: string;
+    delete_weights: boolean;
+    trashed_weights: string[];
+}
+
+export interface HubLoadModelResponse {
+    model: string;
+    loaded: boolean;
+    loaded_models: string[];
+}
+
+export interface HubUnloadModelResponse {
+    model: string;
+    unloaded: boolean;
+    in_use: number;
+    loaded_models: string[];
+}
+
+export type HubModelMutationResponse = HubModelRecord & {
+    labels_changed?: boolean;
+    label_diff?: HubLabelDiff;
+    rolled_back_from?: number;
+    rolled_back_to?: number;
+};
+
+export type HubModelMutationResult =
+    | {
+        confirmationRequired: false;
+        model: HubModelMutationResponse;
+    }
+    | {
+        confirmationRequired: true;
+        labelDiff: HubLabelChangeConfirmationDetail;
+    };
+
+export interface HubDetectionBBox {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+}
+
+export interface HubDetection {
+    class_id: number;
+    class_name: string;
+    confidence: number;
+    bbox: HubDetectionBBox;
+    polygon?: number[][];
+    polygons?: number[][][];
+}
+
+export interface HubPredictionResult {
+    schema_version: string;
+    model: string;
+    task: string;
+    image: {
+        filename: string;
+        width: number;
+        height: number;
+        relative_path?: string;
+    };
+    coordinate_format: string;
+    detections: HubDetection[];
+    detection_count: number;
+}
+
+export interface AutolabelPresetMappingEntry {
+    name: string;
+    attributes?: Record<string, string>;
+    sublabels?: Record<string, AutolabelPresetMappingEntry>;
+}
+
+export interface SerializedAutolabelPreset {
+    id: number;
+    project_id: number;
+    name: string;
+    function_id: string;
+    threshold: number | null;
+    mapping: Record<string, AutolabelPresetMappingEntry>;
+    conv_mask_to_poly: boolean;
+    cleanup: boolean;
+    is_default: boolean;
+    created_by: SerializedUser | null;
+    updated_by: SerializedUser | null;
+    created_date: string;
+    updated_date: string;
+}

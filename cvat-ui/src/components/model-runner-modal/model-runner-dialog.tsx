@@ -110,6 +110,7 @@ function ModelRunnerDialog(props: StateToProps & DispatchToProps): JSX.Element {
                     models={models}
                     labels={taskInstance.labels}
                     dimension={taskInstance.dimension}
+                    projectId={taskInstance.projectId}
                     runInference={(...args) => {
                         closeDialog();
                         runInference(taskInstance.id, ...args);
