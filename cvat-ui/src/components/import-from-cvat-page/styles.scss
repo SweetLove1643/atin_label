@@ -1,0 +1,151 @@
+// Copyright (C) CVAT.ai Corporation
+//
+// SPDX-License-Identifier: MIT
+
+@import 'base';
+
+.cvat-import-cvat-page {
+    height: 100%;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: $grid-unit-size * 3;
+    box-sizing: border-box;
+}
+
+.cvat-import-cvat-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 2;
+}
+
+.cvat-import-cvat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: $grid-unit-size * 2;
+}
+
+.cvat-import-cvat-header-text {
+    min-width: 0;
+}
+
+.cvat-import-cvat-title.ant-typography {
+    margin-bottom: $grid-unit-size * 0.25;
+}
+
+.cvat-import-cvat-stat-card,
+.cvat-import-cvat-section-card {
+    border-color: var(--cvat-color-border-secondary);
+}
+
+.cvat-import-cvat-stat-value {
+    margin-top: $grid-unit-size * 0.5;
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--cvat-color-text);
+    line-height: 1.2;
+}
+
+.cvat-import-cvat-dragger {
+    .ant-upload-drag-icon .anticon {
+        color: var(--cvat-color-primary);
+    }
+}
+
+.cvat-import-cvat-queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 1.25;
+}
+
+.cvat-import-cvat-queue-row {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size;
+    padding: $grid-unit-size * 1.5;
+    border: 1px solid var(--cvat-color-border-secondary);
+    border-radius: var(--cvat-border-radius, $border-radius-base);
+    background: var(--cvat-color-bg-container);
+    transition: border-color $box-shadow-transition, background-color $box-shadow-transition;
+
+    &:hover {
+        border-color: var(--cvat-color-primary-border);
+        background: var(--cvat-color-fill-alter);
+    }
+}
+
+.cvat-import-cvat-queue-row-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: $grid-unit-size * 1.5;
+}
+
+.cvat-import-cvat-queue-file {
+    display: flex;
+    align-items: flex-start;
+    gap: $grid-unit-size * 1.25;
+    min-width: 0;
+    flex: 1 1 320px;
+}
+
+.cvat-import-cvat-file-icon {
+    font-size: 20px;
+    color: var(--cvat-color-text-secondary);
+    margin-top: $grid-unit-size * 0.25;
+    flex-shrink: 0;
+}
+
+.cvat-import-cvat-file-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.cvat-import-cvat-file-title-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $grid-unit-size;
+}
+
+.cvat-import-cvat-file-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cvat-import-cvat-file-meta {
+    margin-top: $grid-unit-size * 0.25;
+    font-size: 12px;
+    color: var(--cvat-color-text-secondary);
+}
+
+.cvat-import-cvat-queue-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: $grid-unit-size;
+    flex-shrink: 0;
+}
+
+.cvat-import-cvat-type-select {
+    width: 112px;
+}
+
+.cvat-import-cvat-progress-row {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 0.5;
+}
+
+.cvat-import-cvat-error {
+    color: var(--cvat-color-error);
+    font-size: 13px;
+    word-break: break-word;
+}

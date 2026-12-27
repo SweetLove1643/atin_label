@@ -19,6 +19,7 @@ import {
     FolderOutlined,
     GithubOutlined,
     HomeOutlined,
+    ImportOutlined,
     InfoCircleOutlined,
     LaptopOutlined,
     LoadingOutlined,
@@ -195,6 +196,7 @@ function getSelectedNavKey(pathname: string): string[] {
     if (pathname.startsWith('/models')) return ['models'];
     if (pathname.startsWith('/requests')) return ['requests'];
     if (pathname.startsWith('/cloudstorages')) return ['cloudstorages'];
+    if (pathname.startsWith('/import-from-cvat')) return ['import-from-cvat'];
     return [];
 }
 
@@ -462,6 +464,11 @@ function AppShell(props: Readonly<Props>): JSX.Element {
                 key: 'cloudstorages',
                 icon: <CloudServerOutlined />,
                 label: <Link to='/cloudstorages'>Storage</Link>,
+            },
+            {
+                key: 'import-from-cvat',
+                icon: <ImportOutlined />,
+                label: <Link to='/import-from-cvat'>Import from CVAT</Link>,
             },
         );
 

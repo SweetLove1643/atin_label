@@ -242,8 +242,12 @@ export default class Project {
         return result;
     }
 
-    static async restore(storage: Storage, file: File | string): Promise<string> {
-        const result = await PluginRegistry.apiWrapper.call(this, Project.restore, storage, file);
+    static async restore(
+        storage: Storage,
+        file: File | string,
+        onUpdate?: (percentage: number) => void,
+    ): Promise<string> {
+        const result = await PluginRegistry.apiWrapper.call(this, Project.restore, storage, file, onUpdate);
         return result;
     }
 
