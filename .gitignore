@@ -78,7 +78,6 @@ cvat-ui/dist
 **/!.yarn/versions
 
 # ATIN Label
-nuctl-*
 dist/
 *.log
 *.log.*

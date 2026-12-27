@@ -4,8 +4,11 @@ Run from the root of your worktree. Docker is available; there is no Node.js, Dj
 A skipped test counts as not run: use the containers below.
 
 - Backend tests: `python dev/test_backend.py cvat.apps.lambda_manager [more targets]` (about 1 minute, targets run in parallel)
-- Permission rules: `python dev/test_backend.py --rules`
+- Raw SQL or database-specific code: also run `python dev/test_backend.py --postgres <targets>` when the dev database is up; the default is SQLite, the app runs on PostgreSQL. If it is not up, say so in the report.
+- Permission rules: `python dev/test_backend.py --rules` (slow; only when you changed a `.rego` file or a `permissions.py`)
 - Django checks and missing migrations: `python dev/test_backend.py --migrations`
 - AI engine tests: `docker run --rm -v "<absolute worktree path>/model-hub:/src:ro" atinlabel/engine:test`
 - Do not start, stop or restart the `atinlabel_dev-*` containers: they serve another checkout.
 - UI: `bash dev/test_ui.sh` runs type check, lint and the production build (about 6 minutes, 4 GB of RAM, waits when another checkout is running it). While editing use `bash dev/test_ui.sh --lint-only` or `--no-build`; run the full command once at the end.
+- Browser smoke test: `dev/smoke/smoke.py` is run by the orchestrator, not by you.
+- At most 3 backend test containers run at once on this computer; yours may wait for a slot. That is not a hang.

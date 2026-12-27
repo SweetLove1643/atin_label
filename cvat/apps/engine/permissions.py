@@ -439,6 +439,7 @@ class ProjectPermission(
             ("append_backup_chunk", "PATCH"): Scopes.IMPORT_BACKUP,
             ("append_backup_chunk", "HEAD"): Scopes.IMPORT_BACKUP,
             ("preview", "GET"): Scopes.VIEW,
+            ("statistics", "GET"): Scopes.VIEW,
             ("download_dataset", "GET"): DownloadExportedExtension.Scopes.DOWNLOAD_EXPORTED_FILE,
             ("download_backup", "GET"): DownloadExportedExtension.Scopes.DOWNLOAD_EXPORTED_FILE,
             # FUTURE-TODO: delete this after dropping support for deprecated API
@@ -749,6 +750,7 @@ class TaskPermission(
             ("append_backup_chunk", "HEAD"): Scopes.IMPORT_BACKUP,
             ("initiate_backup_export", "POST"): Scopes.EXPORT_BACKUP,
             ("preview", "GET"): Scopes.VIEW,
+            ("statistics", "GET"): Scopes.VIEW,
             ("validation_layout", "GET"): Scopes.VIEW_VALIDATION_LAYOUT,
             ("validation_layout", "PATCH"): Scopes.UPDATE_VALIDATION_LAYOUT,
             ("download_dataset", "GET"): DownloadExportedExtension.Scopes.DOWNLOAD_EXPORTED_FILE,
@@ -1025,6 +1027,7 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
                 Scopes.EXPORT_DATASET if is_dataset_export(request) else Scopes.EXPORT_ANNOTATIONS
             ),
             ("preview", "GET"): Scopes.VIEW,
+            ("statistics", "GET"): Scopes.VIEW,
             ("validation_layout", "GET"): Scopes.VIEW_VALIDATION_LAYOUT,
             ("validation_layout", "PATCH"): Scopes.UPDATE_VALIDATION_LAYOUT,
             ("download_dataset", "GET"): DownloadExportedExtension.Scopes.DOWNLOAD_EXPORTED_FILE,

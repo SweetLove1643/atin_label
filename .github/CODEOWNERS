@@ -40,9 +40,6 @@
 /tests/         @bsekachev
 /tests/python/  @zhiltsov-max
 
-# Component: Serverless functions
-/serverless/    @bsekachev
-
 # Infrastructure
 Dockerfile*     @azhavoro
 docker-compose* @azhavoro

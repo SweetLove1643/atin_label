@@ -22,7 +22,7 @@ import {
 import { type AudioIntervalState } from './annotations-objects/audio-interval-state';
 import AnnotationGuide from './guide';
 import { FrameData, FramesMetaData } from './frames';
-import Statistics from './statistics';
+import Statistics, { ResourceStatistics, ResourceStatisticsOptions, ResourceStatisticsSummary } from './statistics';
 import { Request } from './request';
 import logger from './logger';
 import Issue from './issue';
@@ -903,6 +903,11 @@ export class Job extends Session {
         const result = await PluginRegistry.apiWrapper.call(this, Job.prototype.delete);
         return result;
     }
+
+    async statistics(): Promise<ResourceStatistics> {
+        const result = await PluginRegistry.apiWrapper.call(this, Job.prototype.statistics);
+        return result;
+    }
 }
 
 export class Task extends Session {
@@ -937,6 +942,7 @@ export class Task extends Session {
         validationJobs: number,
         annotationJobs: number,
     };
+    public readonly summary: ResourceStatisticsSummary;
     public readonly jobs: Job[];
 
     public readonly startFrame: number;
@@ -994,6 +1000,7 @@ export class Task extends Session {
             source_storage: undefined,
             target_storage: undefined,
             progress: undefined,
+            summary: undefined,
             labels: undefined,
             jobs: undefined,
 
@@ -1030,6 +1037,13 @@ export class Task extends Session {
                 (initialData.progress?.count || 0) -
                 (initialData.progress?.validation || 0) -
                 (initialData.progress?.completed || 0),
+        };
+
+        data.summary = {
+            totalFrames: initialData.summary?.total_frames ?? 0,
+            annotatedFrames: initialData.summary?.annotated_frames ?? 0,
+            jobsCompleted: initialData.summary?.jobs_completed ?? 0,
+            jobsTotal: initialData.summary?.jobs_total ?? 0,
         };
 
         if (Array.isArray(initialData.labels)) {
@@ -1257,6 +1271,9 @@ export class Task extends Session {
                 progress: {
                     get: () => data.progress,
                 },
+                summary: {
+                    get: () => ({ ...data.summary }),
+                },
                 validationMode: {
                     get: () => data.validation_mode,
                 },
@@ -1341,6 +1358,11 @@ export class Task extends Session {
 
     async validationLayout(): Promise<TaskValidationLayout | null> {
         const result = await PluginRegistry.apiWrapper.call(this, Task.prototype.validationLayout);
+        return result;
+    }
+
+    async statistics(options?: ResourceStatisticsOptions): Promise<ResourceStatistics> {
+        const result = await PluginRegistry.apiWrapper.call(this, Task.prototype.statistics, options);
         return result;
     }
 }

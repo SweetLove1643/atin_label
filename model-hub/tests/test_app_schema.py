@@ -29,7 +29,7 @@ def test_app_avoids_future_annotations_and_exports_schemas():
     assert app_module.ReloadRequest is not None
 
 
-def test_predict_request_accepts_nuclio_payload_and_ignores_extra():
+def test_predict_request_accepts_cvat_payload_and_ignores_extra():
     req = app_module.PredictRequest(
         image="YWJj",
         threshold=0.35,
@@ -480,3 +480,58 @@ def test_request_logging_middleware_skips_successful_get_health_only(caplog):
     assert len(caplog.records) == 1
     assert caplog.records[0].levelno == logging.INFO
     assert "GET /healthz -> 200" in caplog.records[0].getMessage()
+
+
+@pytest.mark.skipif(not _HAS_FASTAPI, reason="fastapi not installed in this environment")
+def test_create_app_uses_env_registry_file_creates_missing_and_persists_across_restarts(
+    tmp_path: Path, monkeypatch
+):
+    from fastapi.testclient import TestClient
+
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    reg_file = tmp_path / "data" / "registry" / "models.json"
+    assert not reg_file.exists()
+
+    monkeypatch.setenv("MODEL_HUB_REGISTRY_FILE", str(reg_file))
+
+    app1 = app_module.create_app(
+        api_key="persist-key",
+        models_dir=models_dir,
+        preload_models=[],
+        idle_unload_seconds=0,
+    )
+    assert app1.state.registry_file == reg_file
+    assert reg_file.is_file()
+
+    w = models_dir / "persisted.pt"
+    w.write_bytes(b"pt-data")
+    register_model(
+        name="persisted",
+        weights=w,
+        framework="ultralytics",
+        task="detection",
+        labels={"0": "person"},
+        models_dir=models_dir,
+    )
+
+    with TestClient(app1) as client1:
+        r1 = client1.get("/v1/functions", headers={"X-API-Key": "persist-key"})
+        assert r1.status_code == 200
+        assert [f["id"] for f in r1.json()["functions"]] == ["persisted"]
+
+    # Recreating the app (simulating container replacement) must preserve existing registry file
+    app2 = app_module.create_app(
+        api_key="persist-key",
+        models_dir=models_dir,
+        preload_models=[],
+        idle_unload_seconds=0,
+    )
+    with TestClient(app2) as client2:
+        r_models = client2.get("/v1/models", headers={"X-API-Key": "persist-key"})
+        assert r_models.status_code == 200
+        assert [m["name"] for m in r_models.json()["models"]] == ["persisted"]
+
+        r_funcs = client2.get("/v1/functions", headers={"X-API-Key": "persist-key"})
+        assert r_funcs.status_code == 200
+        assert [f["id"] for f in r_funcs.json()["functions"]] == ["persisted"]

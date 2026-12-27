@@ -1,1 +1,1 @@
-"""CVAT adapter package (converters, REST client, Nuclio stub generator)."""
+"""CVAT adapter package (prediction converters and REST client)."""

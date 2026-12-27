@@ -1,11 +1,10 @@
-"""Annotator-friendly 1-command CLI to standardize, copy, register, and deploy a model."""
+"""Annotator-friendly 1-command CLI to standardize, copy, and register a model."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import shlex
-import shutil
 import subprocess
 import sys
 import urllib.request
@@ -22,12 +21,10 @@ from registry.manager import (  # noqa: E402
     normalize_imgsz,
     parse_labels_spec,
 )
-from scripts.deploy_cvat_model import _is_container_on_network  # noqa: E402
 from service.config import (  # noqa: E402
     DEFAULT_CONTAINER_NAME,
     DEFAULT_CVAT_NETWORK,
     DEFAULT_HUB_PORT,
-    DEFAULT_NUCLIO_BIN,
     get_env_int,
     get_env_str,
     load_env_file,
@@ -45,6 +42,29 @@ from service.naming import (  # noqa: E402
 )
 
 _HTTP_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _is_container_on_network(container_name: str, network: str) -> bool:
+    try:
+        res = subprocess.run(
+            ["docker", "inspect", container_name],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return False
+        info = json.loads(res.stdout)
+        if not info or not isinstance(info, list):
+            return False
+        state = info[0].get("State") or {}
+        if not state.get("Running"):
+            return False
+        networks = (info[0].get("NetworkSettings") or {}).get("Networks") or {}
+        return not network or network in networks
+    except Exception:
+        return False
 
 
 def _strip_quotes(raw: str) -> str:
@@ -301,7 +321,7 @@ def run_add_model(
     *,
     models_dir: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Execute standard naming, weight transfer, registration, reload, and CVAT deploy."""
+    """Execute standard naming, weight transfer, registration, and optional cache reload."""
     load_env_file()
 
     if not args.weights:
@@ -397,18 +417,6 @@ def run_add_model(
             *register_flags,
         ]
 
-    deploy_cmd = [
-        sys.executable,
-        "-m",
-        "scripts.deploy_cvat_model",
-        "--model",
-        model_name,
-        "--output-type",
-        args.output_type,
-    ]
-    if args.container_name:
-        deploy_cmd.extend(["--container-name", args.container_name])
-
     if args.dry_run:
         print("[DRY-RUN] Chuan bi them model:")
         print(f"  Model name  : {model_name}")
@@ -417,15 +425,12 @@ def run_add_model(
         print(f"  Destination : {dst_path} ({'move' if args.move else 'copy'})")
         print(f"  Mode        : {exec_mode}")
         print("$ " + shlex.join(register_cmd))
-        if not args.no_deploy:
-            print("$ " + shlex.join(deploy_cmd))
         return {
             "dry_run": True,
             "name": model_name,
             "framework": framework,
             "destination": str(dst_path),
             "register_cmd": register_cmd,
-            "deploy_cmd": None if args.no_deploy else deploy_cmd,
         }
 
     if exec_mode == "docker":
@@ -473,23 +478,6 @@ def run_add_model(
                 "Neu server dang chay, chay thu cong POST /v1/models/reload."
             )
 
-    deploy_status = "skipped (--no-deploy)"
-    if not args.no_deploy:
-        nuctl_bin = get_env_str("NUCLIO_BIN", DEFAULT_NUCLIO_BIN)
-        if shutil.which(nuctl_bin) is None:
-            deploy_status = f"pending ('{nuctl_bin}' not found on PATH)"
-            print(
-                f"\n[NOTICE] Da copy & dang ky model thanh cong, nhung khong tim thay '{nuctl_bin}' tren may nay.\n"
-                f"Tren server CVAT, chay lenh sau de dua len giao dien:\n"
-                f"  python3 {_HUB_ROOT / 'scripts' / 'deploy_cvat_model.py'} --model {model_name}"
-            )
-        else:
-            print("$ " + shlex.join(deploy_cmd))
-            dep_proc = subprocess.run(deploy_cmd, cwd=str(_HUB_ROOT), check=False)
-            if dep_proc.returncode != 0:
-                raise SystemExit(dep_proc.returncode)
-            deploy_status = "deployed"
-
     print("\n===== ADD MODEL SUMMARY =====")
     print(f"Model Name  : {model_name}")
     print(f"File        : {dst_path}")
@@ -502,7 +490,6 @@ def run_add_model(
         print(f"device      : {args.device}")
     if args.overwrite:
         print(f"CacheReload : {reloaded_status}")
-    print(f"CVAT Deploy : {deploy_status}")
     print("Next Step   : F5 lai trinh duyet Web CVAT de su dung model trong AI Tools / Automatic annotation.")
 
     return {
@@ -511,13 +498,13 @@ def run_add_model(
         "framework": framework,
         "destination": str(dst_path),
         "action": action,
-        "deploy_status": deploy_status,
+        "reloaded_status": reloaded_status,
     }
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Copy/move weight into models/, standardize name, register, and deploy to CVAT"
+        description="Copy/move weight into models/, standardize name, and register in Model Hub"
     )
     parser.add_argument("--weights", default=None, help="Path to source weight file (.pt, .onnx, .pth)")
     parser.add_argument("--project", default=None, help="Project token (e.g. atin, kho, giaothong)")
@@ -549,8 +536,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--overwrite", action="store_true", help="Overwrite existing weight & metadata")
     parser.add_argument("--mode", default="auto", choices=["auto", "docker", "local"])
     parser.add_argument("--container-name", default=None, help="Model Hub Docker container name")
-    parser.add_argument("--output-type", default="auto", choices=["auto", "rectangle", "polygon"])
-    parser.add_argument("--no-deploy", action="store_true", help="Only copy & register, skip Nuclio deploy")
     parser.add_argument("--no-reload", action="store_true", help="Skip /v1/models/reload call on --overwrite")
     parser.add_argument("--dry-run", action="store_true", help="Preview resolved name and commands without changing files")
     parser.add_argument("-i", "--interactive", action="store_true", help="Interactive prompt wizard in Vietnamese")

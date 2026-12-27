@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 import io
 import json
-import os
 import re
 import textwrap
 from collections.abc import Callable
@@ -59,6 +58,12 @@ from cvat.apps.engine.utils import get_rq_lock_by_user, get_rq_lock_for_job, tak
 from cvat.apps.events.handlers import handle_function_call
 from cvat.apps.iam.filters import ORGANIZATION_OPEN_API_PARAMETERS
 from cvat.apps.lambda_manager.execution import invoke_with_retry, run_detector
+from cvat.apps.lambda_manager.gateways import (
+    AIEngineAuthError,
+    AIEngineGateway,
+    InvalidFunctionMetadataError,
+    sanitize_error_message,
+)
 from cvat.apps.lambda_manager.models import FunctionKind
 from cvat.apps.lambda_manager.permissions import LambdaPermission, LambdaRequestPermission
 from cvat.apps.lambda_manager.request_queue import build_request_id, check_and_clear_conflicts
@@ -70,104 +75,10 @@ from cvat.apps.lambda_manager.serializers import (
 from cvat.apps.lambda_manager.signals import internal_ai_agent_function_call_signal
 from cvat.apps.lambda_manager.snapshots import create_snapshot
 from cvat.apps.lambda_manager.utils import ROIHelper
-from cvat.utils.http import make_requests_session
 
 slogger = ServerLogManager(__name__)
 
 DETECTOR_VIDEO_JPEG_QUALITY = 95
-
-
-class LambdaGateway:
-    NUCLIO_ROOT_URL = "/api/functions"
-
-    def _http(
-        self,
-        method="get",
-        scheme=None,
-        host=None,
-        port=None,
-        function_namespace=None,
-        url=None,
-        headers=None,
-        data=None,
-    ):
-        NUCLIO_GATEWAY = "{}://{}:{}".format(
-            scheme or settings.NUCLIO["SCHEME"],
-            host or settings.NUCLIO["HOST"],
-            port or settings.NUCLIO["PORT"],
-        )
-        NUCLIO_FUNCTION_NAMESPACE = function_namespace or settings.NUCLIO["FUNCTION_NAMESPACE"]
-        NUCLIO_TIMEOUT = settings.NUCLIO["DEFAULT_TIMEOUT"]
-        extra_headers = {
-            "x-nuclio-project-name": "cvat",
-            "x-nuclio-function-namespace": NUCLIO_FUNCTION_NAMESPACE,
-            "x-nuclio-invoke-via": "domain-name",
-            "X-Nuclio-Invoke-Timeout": f"{NUCLIO_TIMEOUT}s",
-        }
-        if headers:
-            extra_headers.update(headers)
-
-        if url:
-            url = "{}{}".format(NUCLIO_GATEWAY, url)
-        else:
-            url = NUCLIO_GATEWAY
-
-        with make_requests_session() as session:
-            reply = session.request(
-                method, url, headers=extra_headers, timeout=NUCLIO_TIMEOUT, json=data
-            )
-            reply.raise_for_status()
-            response = reply.json()
-
-        return response
-
-    def list(self):
-        data = self._http(url=self.NUCLIO_ROOT_URL)
-        for item in data.values():
-            try:
-                yield LambdaFunction(self, item)
-            except InvalidFunctionMetadataError:
-                slogger.glob.error("Failed to parse lambda function metadata", exc_info=True)
-
-    def get(self, func_id):
-        data = self._http(url=self.NUCLIO_ROOT_URL + "/" + func_id)
-        response = LambdaFunction(self, data)
-        return response
-
-    def invoke(self, func, payload):
-        invoke_method = {
-            "dashboard": self._invoke_via_dashboard,
-            "direct": self._invoke_directly,
-        }
-
-        return invoke_method[settings.NUCLIO["INVOKE_METHOD"]](func, payload)
-
-    def _invoke_via_dashboard(self, func, payload):
-        return self._http(
-            method="post",
-            url="/api/function_invocations",
-            data=payload,
-            headers={"x-nuclio-function-name": func.id, "x-nuclio-path": "/"},
-        )
-
-    def _invoke_directly(self, func, payload):
-        # host.docker.internal for Linux will work only with Docker 20.10+
-        NUCLIO_TIMEOUT = settings.NUCLIO["DEFAULT_TIMEOUT"]
-        if os.path.exists("/.dockerenv"):  # inside a docker container
-            url = f"http://host.docker.internal:{func.port}"
-        else:
-            url = f"http://localhost:{func.port}"
-
-        with make_requests_session() as session:
-            reply = session.post(url, timeout=NUCLIO_TIMEOUT, json=payload)
-            reply.raise_for_status()
-            response = reply.json()
-
-        return response
-
-
-class InvalidFunctionMetadataError(Exception):
-    pass
 
 
 @dataclass
@@ -192,19 +103,32 @@ class LambdaFunction:
     TRACKER_STATE_MAX_AGE = timedelta(hours=8)
 
     def __init__(self, gateway, data):
-        # ID of the function (e.g. omz.public.yolo-v3)
-        self.id = data["metadata"]["name"]
+        if not isinstance(data, dict):
+            raise InvalidFunctionMetadataError("Function metadata must be a mapping")
+
+        # ID of the function (e.g. model_yolo26_person_detection)
+        func_id = data.get("id")
+        if not isinstance(func_id, str) or not func_id:
+            raise InvalidFunctionMetadataError("Function metadata is missing 'id'")
+        self.id = func_id
+
         # type of the function (e.g. detector, interactor)
-        meta_anno: dict[str, str] = data["metadata"]["annotations"]
-        kind = meta_anno.get("type")
+        kind = data.get("kind")
         try:
             self.kind = FunctionKind(kind)
         except ValueError as e:
             raise InvalidFunctionMetadataError(
                 f"{self.id} lambda function has unknown type: {kind!r}"
             ) from e
+
         # dictionary of labels for the function (e.g. car, person)
-        spec = json.loads(meta_anno.get("spec") or "[]")
+        spec = data.get("labels")
+        if spec is None:
+            spec = []
+        if not isinstance(spec, list):
+            raise InvalidFunctionMetadataError(
+                f"{self.id} lambda function has invalid labels format"
+            )
 
         def parse_labels(spec):
             def parse_attributes(attrs_spec):
@@ -257,26 +181,33 @@ class LambdaFunction:
                     )
                 )
         # description of the function
-        self.description = data["spec"]["description"]
-        # http port to access the serverless function
-        self.port = data["status"].get("httpPort")
+        self.description = data.get("description") or ""
         # display name for the function
-        self.name = meta_anno.get("name", self.id)
-        self.min_pos_points = int(meta_anno.get("min_pos_points", 1))
-        self.min_neg_points = int(meta_anno.get("min_neg_points", -1))
-        self.startswith_box = bool(meta_anno.get("startswith_box", False))
-        self.startswith_box_optional = bool(meta_anno.get("startswith_box_optional", False))
-        self.animated_gif = meta_anno.get("animated_gif", "")
-        self.version = int(meta_anno.get("version", "1"))
-        self.help_message = meta_anno.get("help_message", "")
+        self.name = data.get("name") or self.id
+        self.output_type = data.get("output_type") or "auto"
+        self.defaults = data.get("defaults") or {}
+        self.min_pos_points = int(data.get("min_pos_points", 1))
+        self.min_neg_points = int(data.get("min_neg_points", -1))
+        self.startswith_box = bool(data.get("startswith_box", False))
+        self.startswith_box_optional = bool(data.get("startswith_box_optional", False))
+        self.animated_gif = data.get("animated_gif", "")
+        raw_version = data.get("version")
+        self.version = 1 if raw_version is None else int(raw_version)
+        self.help_message = data.get("help_message", "")
         self.gateway = gateway
 
-        if "supported_shape_types" in meta_anno:
+        if "supported_shape_types" in data and data["supported_shape_types"] is not None:
+            raw_shapes = data["supported_shape_types"]
+            if isinstance(raw_shapes, str):
+                shape_items = raw_shapes.split(",")
+            elif isinstance(raw_shapes, list):
+                shape_items = [str(st) for st in raw_shapes]
+            else:
+                raise InvalidFunctionMetadataError(
+                    f"{self.id!r} lambda function has invalid supported shape types"
+                )
             self.supported_shape_types = [
-                stripped
-                for st in meta_anno["supported_shape_types"].split(",")
-                for stripped in [st.strip()]
-                if stripped
+                stripped for st in shape_items for stripped in [st.strip()] if stripped
             ]
             if not self.supported_shape_types:
                 raise InvalidFunctionMetadataError(
@@ -527,15 +458,25 @@ class LambdaFunction:
 
         if self.kind in {FunctionKind.DETECTOR, FunctionKind.INTERACTOR}:
             frame = mandatory_arg("frame")
-            if requested_roi is not None:
-                image, roi = self._get_roi(
-                    db_task, frame, requested_roi, frame_provider=frame_provider
-                )
+            if self.kind == FunctionKind.DETECTOR:
+                if requested_roi is not None:
+                    image_bytes, image_mime, roi = self._get_roi_bytes(
+                        db_task, frame, requested_roi, frame_provider=frame_provider
+                    )
+                else:
+                    image_bytes, image_mime = self._get_image_bytes(
+                        db_task, frame, frame_provider=frame_provider
+                    )
             else:
-                image = self._get_image(db_task, frame, frame_provider=frame_provider)
+                if requested_roi is not None:
+                    image, roi = self._get_roi(
+                        db_task, frame, requested_roi, frame_provider=frame_provider
+                    )
+                else:
+                    image = self._get_image(db_task, frame, frame_provider=frame_provider)
 
         if self.kind == FunctionKind.DETECTOR:
-            payload.update({"image": image})
+            payload.update({"image": image_bytes, "image_mime": image_mime})
         elif self.kind == FunctionKind.INTERACTOR:
             point_dx = -roi["xtl"] if roi else 0
             point_dy = -roi["ytl"] if roi else 0
@@ -774,14 +715,14 @@ class LambdaFunction:
     def _use_jpeg_video_frames(self) -> bool:
         return self is not None and self.kind == FunctionKind.DETECTOR
 
-    def _get_roi(
+    def _get_roi_bytes(
         self,
         db_task,
         frame,
         roi: list,
         *,
         frame_provider: TaskFrameProvider | None = None,
-    ) -> tuple[str, dict]:
+    ) -> tuple[bytes, str, dict]:
         use_jpeg_video = self is not None and self._use_jpeg_video_frames()
         own_provider = frame_provider is None
         provider = TaskFrameProvider(db_task) if own_provider else frame_provider
@@ -799,6 +740,10 @@ class LambdaFunction:
             with io.BytesIO() as output:
                 if cropped_image.format:
                     cropped_image.save(output, format=cropped_image.format)
+                    mime = (
+                        Image.MIME.get(cropped_image.format.upper())
+                        or "application/octet-stream"
+                    )
                 elif use_jpeg_video:
                     to_save = (
                         cropped_image
@@ -810,9 +755,42 @@ class LambdaFunction:
                         format="JPEG",
                         quality=DETECTOR_VIDEO_JPEG_QUALITY,
                     )
+                    mime = "image/jpeg"
                 else:
                     cropped_image.save(output, format="PNG")
-                return base64.b64encode(output.getvalue()).decode("utf-8"), parsed_roi
+                    mime = "image/png"
+                return output.getvalue(), mime, parsed_roi
+
+    def _get_roi(
+        self,
+        db_task,
+        frame,
+        roi: list,
+        *,
+        frame_provider: TaskFrameProvider | None = None,
+    ) -> tuple[str, dict]:
+        raw_bytes, _, parsed_roi = LambdaFunction._get_roi_bytes(
+            self, db_task, frame, roi, frame_provider=frame_provider
+        )
+        return base64.b64encode(raw_bytes).decode("utf-8"), parsed_roi
+
+    def _get_image_bytes(
+        self,
+        db_task,
+        frame,
+        *,
+        frame_provider: TaskFrameProvider | None = None,
+    ) -> tuple[bytes, str]:
+        use_jpeg_video = self is not None and self._use_jpeg_video_frames()
+        video_jpeg_quality = DETECTOR_VIDEO_JPEG_QUALITY if use_jpeg_video else None
+        own_provider = frame_provider is None
+        provider = TaskFrameProvider(db_task) if own_provider else frame_provider
+        try:
+            image = provider.get_frame(frame, video_jpeg_quality=video_jpeg_quality)
+            return image.data.getvalue(), image.mime or "application/octet-stream"
+        finally:
+            if own_provider:
+                provider.unload()
 
     def _get_image(
         self,
@@ -821,16 +799,10 @@ class LambdaFunction:
         *,
         frame_provider: TaskFrameProvider | None = None,
     ):
-        use_jpeg_video = self is not None and self._use_jpeg_video_frames()
-        video_jpeg_quality = DETECTOR_VIDEO_JPEG_QUALITY if use_jpeg_video else None
-        own_provider = frame_provider is None
-        provider = TaskFrameProvider(db_task) if own_provider else frame_provider
-        try:
-            image = provider.get_frame(frame, video_jpeg_quality=video_jpeg_quality)
-            return base64.b64encode(image.data.getvalue()).decode("utf-8")
-        finally:
-            if own_provider:
-                provider.unload()
+        raw_bytes, _ = LambdaFunction._get_image_bytes(
+            self, db_task, frame, frame_provider=frame_provider
+        )
+        return base64.b64encode(raw_bytes).decode("utf-8")
 
 
 class LambdaQueue:
@@ -1409,20 +1381,24 @@ def return_response(success_code=status.HTTP_200_OK):
         def func_wrapper(*args, **kwargs):
             data = None
             status_code = success_code
+            api_key = getattr(settings, "AI_ENGINE_API_KEY", "")
             try:
                 data = func(*args, **kwargs)
+            except AIEngineAuthError as err:
+                status_code = status.HTTP_502_BAD_GATEWAY
+                data = sanitize_error_message(str(err), api_key)
             except requests.ConnectionError as err:
                 status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-                data = str(err)
+                data = sanitize_error_message(str(err), api_key)
             except requests.HTTPError as err:
                 status_code = err.response.status_code
-                data = str(err)
+                data = sanitize_error_message(str(err), api_key)
             except requests.Timeout as err:
                 status_code = status.HTTP_504_GATEWAY_TIMEOUT
-                data = str(err)
+                data = sanitize_error_message(str(err), api_key)
             except requests.RequestException as err:
                 status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
-                data = str(err)
+                data = sanitize_error_message(str(err), api_key)
             except ValidationError as err:
                 status_code = err.code or status.HTTP_400_BAD_REQUEST
                 data = err.message
@@ -1461,13 +1437,13 @@ class FunctionViewSet(viewsets.ViewSet):
 
     @return_response()
     def list(self, request):
-        gateway = LambdaGateway()
+        gateway = AIEngineGateway()
         return [f.to_dict() for f in gateway.list()]
 
     @return_response()
     def retrieve(self, request, func_id):
         self.check_object_permissions(request, func_id)
-        gateway = LambdaGateway()
+        gateway = AIEngineGateway()
         return gateway.get(func_id).to_dict()
 
     @extend_schema(
@@ -1512,7 +1488,7 @@ class FunctionViewSet(viewsets.ViewSet):
         if db_task.media_type == MediaType.AUDIO:
             raise serializers.ValidationError("Auto-annotation is not available in audio tasks")
 
-        gateway = LambdaGateway()
+        gateway = AIEngineGateway()
         lambda_func = gateway.get(func_id)
 
         converter = None
@@ -1646,7 +1622,7 @@ class RequestViewSet(viewsets.ViewSet):
         if db_task.media_type == MediaType.AUDIO:
             raise serializers.ValidationError("Auto-annotation is not available in audio tasks")
 
-        gateway = LambdaGateway()
+        gateway = AIEngineGateway()
         queue = LambdaQueue()
         lambda_func = gateway.get(function)
         if roi is not None and lambda_func.kind != FunctionKind.DETECTOR:

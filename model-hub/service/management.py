@@ -22,6 +22,7 @@ from registry.manager import (
     _UNSET,
     _clean_defaults,
     _normalize_labels,
+    get_default_registry_file,
     get_model,
     list_models,
     normalize_imgsz,
@@ -187,7 +188,11 @@ class ModelManager:
         resolved_reg = (
             registry_file
             if registry_file is not None
-            else (cache.registry_file if cache.registry_file is not None else REGISTRY_FILE)
+            else (
+                cache.registry_file
+                if cache.registry_file is not None
+                else get_default_registry_file()
+            )
         )
         resolved_models = (
             models_dir

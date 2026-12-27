@@ -1,4 +1,4 @@
-"""Convert Model Hub Schema v1.0 predictions into CVAT Nuclio and REST API formats."""
+"""Convert Model Hub Schema v1.0 predictions into CVAT detector and REST API formats."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def _extract_polygons(det: dict[str, Any]) -> list[list[float]]:
     return valid
 
 
-def prediction_to_cvat_nuclio(
+def prediction_to_cvat_detections(
     prediction: dict[str, Any],
     *,
     output_type: str = "auto",
@@ -50,7 +50,7 @@ def prediction_to_cvat_nuclio(
     min_confidence: float | None = None,
     fallback_to_bbox: bool = False,
 ) -> list[dict[str, Any]]:
-    """Convert Schema v1.0 prediction dict into CVAT Nuclio detector response list."""
+    """Convert Schema v1.0 prediction dict into CVAT detector response list."""
     shape_type = resolve_output_type(prediction.get("task", "detection"), output_type)
     results: list[dict[str, Any]] = []
 
@@ -123,7 +123,7 @@ def prediction_to_cvat_api_shapes(
     fallback_to_bbox: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Convert Schema v1.0 prediction dict into CVAT REST API LabeledShape dicts."""
-    nuclio_items = prediction_to_cvat_nuclio(
+    cvat_items = prediction_to_cvat_detections(
         prediction,
         output_type=output_type,
         label_map=label_map,
@@ -133,7 +133,7 @@ def prediction_to_cvat_api_shapes(
     shapes: list[dict[str, Any]] = []
     unmapped: set[str] = set()
 
-    for item in nuclio_items:
+    for item in cvat_items:
         label_name = item["label"]
         if label_name not in label_name_to_id:
             unmapped.add(label_name)

@@ -9,9 +9,9 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | **Xong** |
-| 2 | Autolabel nhanh, an toàn | Đang làm (3/5 task) |
+| 2 | Autolabel nhanh, an toàn | Đang làm (4/5 task) |
 | 3 | Quản lý model trên web | Đang làm (1/3 task) |
-| 4 | Giao diện, thống kê | Đang làm (0/3 task) |
+| 4 | Giao diện, thống kê | Đang làm (1/3 task) |
 | 5 | Editor, re-autolabel | Chưa |
 | 6 | Chuyển dữ liệu, phát hành | Chưa |
 | 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
@@ -81,3 +81,28 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - **P2-2 đọc frame nhanh: xong.** Đo trên máy dev, giá trị giữa của 40 frame, cùng lúc có việc khác chạy nên chỉ lấy để so sánh tương đối: video 421 → 28 ms/frame, ảnh rời 62 → 2,6 ms/frame. Mỗi lúc gửi 3 frame tới model (`CVAT_AUTOLABEL_CONCURRENCY`), kết quả vẫn ghi đúng thứ tự. 96 test, không lỗi (5 test bỏ qua có sẵn).
 - **Chưa kiểm chứng:** frame video nay gửi dạng JPEG 95 thay vì PNG. Phải so số khung và độ khớp trên model thật (GPU server) trước khi phát hành; nếu lệch quá 1% thì quay lại PNG.
 - 05:25 quota Gemini 5 giờ còn 13%, reset 09:28. Runner tự chờ; trong lúc đó chạy các bộ test lớn.
+- **05:43 test lớn trên code đã gộp:** toàn bộ luật phân quyền đạt 28048/28048; các lỗi quá 5 giây trước đó là do máy bận. Bốn nhóm test backend lỗi vì container test không cho ghi file tạm vào `/opt/cvat` (lỗi môi trường); đã sửa image và đang chạy lại.
+- 05:33 quota Gemini 5 giờ hết. Ba phiên agy đang chờ, tự chạy tiếp lúc khoảng 09:10–09:28.
+- **05:50 toàn bộ test backend đạt** sau khi sửa môi trường test: engine (gồm 3D), dataset_manager, iam, organizations, access_tokens, events. 53 mục bị bỏ qua trong test định dạng dữ liệu là các định dạng do chính test gốc đánh dấu không áp dụng.
+- Đang build image app thật từ code đã gộp để thử bằng trình duyệt trong lúc chờ quota.
+- **05:54 thiếu RAM lần hai** khi build image: Docker giữ khoảng 5 GB bộ nhớ đệm file, ba việc nền bị dừng (hai phiên agy đang ngủ chờ quota, và lệnh build). Không mất code. Xử lý: xả bộ nhớ đệm mỗi 20 giây trong lúc build (`dev/agy/wait-build.sh`), rồi nối lại hai phiên agy.
+- **06:05 thử app thật bằng Chrome ẩn** (`dev/smoke/smoke.py`): 15 trang gồm đăng nhập, danh sách, 4 task và 4 editor đều mở được, không có exception. Cookie có tên riêng `atinlabel_*`.
+
+| Phát hiện | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| Mở trang nào cũng mất hơn 5 giây khi AI engine tắt | App chờ kiểm tra AI engine (4,0 giây) rồi mới tải dữ liệu trang; có từ code gốc | Đưa vào P4-2: tải trang không chờ engine |
+| Lỗi 404 ở mọi trang | Gọi API `user-agreements` không tồn tại ở backend | Bỏ, trong P4-2 |
+| App tải font từ Google | Mặc định của code gốc | Đóng gói font vào app, trong P4-2 |
+- **P4-1 API thống kê: xong (10:12).** Thống kê project, task, job; danh sách có số gộp trong một truy vấn. 12 test đạt trên cả SQLite và PostgreSQL, 164 test API project/task/job đạt.
+- **P2-4 gọi thẳng AI engine, bỏ Nuclio: xong (10:20).** lambda_manager và thống kê 115 test (5 test bỏ qua có sẵn), engine 95 test, type check và lint đạt. Danh sách model nằm ở ổ dữ liệu, không mất khi thay container. **Chưa thử với model thật**, sẽ làm khi đo trên server.
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| SQL riêng cho PostgreSQL chưa từng được test | Bộ test chạy SQLite | Thêm `python dev/test_backend.py --postgres` |
+| Thống kê task 100.000 box mất ~4 giây (mục tiêu 2) | Biểu thức cắt chuỗi toạ độ lặp lại nhiều lần cho mỗi box | Dùng `SPLIT_PART`; còn 1,5–1,9 giây, số đếm không đổi |
+| Engine tắt thì mọi trang báo lỗi (bản của agy) | Lỗi 503 không còn được bỏ qua | Coi như chưa có model; chờ kết nối tối đa 2 giây |
+| RAM trống còn 1,1 GB | Nhiều phiên cùng chạy test | Tối đa 3 container test backend trên cả máy |
+| Hai phiên giành cùng container kiểm tra giao diện | Kiểm tra tên rồi mới tạo | Tạo container chính là giành khoá |
+| Một test engine lỗi 1 lần rồi đạt 7 lần sau | Chưa rõ; không lưu được tên test lần lỗi | **Chưa giải quyết.** Từ nay lưu toàn bộ kết quả để bắt lại |
+
+- 10:05 nhóm Claude/GPT trong agy hết quota **tuần**, reset 02/01–03/01/2027. Từ giờ chỉ còn Gemini.

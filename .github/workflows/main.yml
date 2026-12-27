@@ -358,7 +358,6 @@ jobs:
           mkdir -p "$ATINLABEL_DATA_DIR"
           docker compose \
             -f docker-compose.yml \
-            -f components/serverless/docker-compose.serverless.yml \
             -f tests/docker-compose.moto.yml \
             -f tests/docker-compose.file_share.yml up -d
 

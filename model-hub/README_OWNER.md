@@ -16,34 +16,32 @@ CVAT Web UI (http://192.168.1.183:8080)
   ├── Actions -> Automatic annotation (chạy toàn bộ Task/Job)
   └── AI Tools -> Detectors -> Annotate (chạy từng frame đang mở)
          │
-         ▼ (Nuclio stdlib-only proxy per model, cùng mạng Docker `cvat_cvat`)
-Model Hub FastAPI Server (`http://cvat_model_hub:${MODEL_HUB_PORT}`, mặc định 8081)
-  ├── Cấu hình tập trung: `.env` (1 file duy nhất cho Docker, API, Nuclio CLI)
+         ▼ (CVAT Backend AIEngineGateway gọi trực tiếp qua mạng Docker nội bộ)
+Model Hub FastAPI Server (`http://ai-engine:8081`)
+  ├── Cấu hình tập trung: `.env` (1 file duy nhất cho Docker & FastAPI)
   ├── LRU ModelCache (giữ model trên GPU, tránh reload mỗi frame)
   ├── Loaders: ultralytics (.pt/.onnx) | onnx (.onnx) | pytorch (.pth)
   ├── Logs: logs/model-hub.log + logs/model-hub-error.log (tự xoay vòng)
-  └── Registry: registry/models.json + models/ (lưu phẳng)
+  └── Registry: ${MODEL_HUB_REGISTRY_FILE} (mặc định registry/models.json) + models/
 ```
 
 ---
 
 ## 2. Cấu hình tập trung trong `.env`
 
-Mọi thông số (port, GPU, mạng Docker, preload, API key, Nuclio timeout...) chỉ cần chỉnh tại **1 nơi duy nhất là file `.env`** (copy từ `.env.example`):
+Mọi thông số (port, GPU, mạng Docker, preload, API key...) chỉ cần chỉnh tại **1 nơi duy nhất là file `.env`** (copy từ `.env.example`):
 
 | Biến trong `.env` | Mặc định | Ý nghĩa |
 | :--- | :--- | :--- |
-| `MODEL_HUB_PORT` | `8081` | Port chạy Model Hub (dùng đồng nhất cả host, bên trong container, `HEALTHCHECK` và script deploy Nuclio) |
+| `MODEL_HUB_PORT` | `8081` | Port chạy Model Hub (dùng đồng nhất cả host, bên trong container và `HEALTHCHECK`) |
 | `MODEL_HUB_CONTAINER_NAME` | `cvat_model_hub` | Tên container & hostname nội bộ Docker |
-| `MODEL_HUB_SERVER_HOST` | `192.168.1.183` | IP server fallback khi không chạy Docker trên cùng mạng |
-| `MODEL_HUB_URL` | *(trống)* | Ghi đè URL mà Nuclio gọi tới (để trống sẽ tự nhận `http://cvat_model_hub:<MODEL_HUB_PORT>`) |
+| `MODEL_HUB_REGISTRY_FILE` | *(trống -> `registry/models.json`)* | Đường dẫn file JSON registry (trỏ vào volume dữ liệu để giữ nguyên khi thay container) |
 | `MODEL_HUB_MAX_MODELS` | `2` | Số model giữ đồng thời trong VRAM/RAM |
 | `MODEL_HUB_DEVICE` | `0` | GPU index (`0`) hoặc `cpu` |
-| `MODEL_HUB_PRELOAD_MODELS` | `model_yolo26_person_detection` | Danh sách model load sẵn khi container khởi động (cách nhau dấu `,`) |
-| `MODEL_HUB_API_KEY` | *(trống)* | Secret `X-API-Key` bảo vệ `/v1/*` (nếu đặt, tự truyền vào cả Nuclio proxy khi deploy) |
+| `MODEL_HUB_PRELOAD_MODELS` | *(trống)* | Danh sách model load sẵn khi container khởi động (cách nhau dấu `,`) |
+| `MODEL_HUB_API_KEY` | *(trống)* | Secret `X-API-Key` bảo vệ `/v1/*` (bắt buộc trừ khi `MODEL_HUB_ALLOW_NO_KEY=1`) |
 | `CVAT_URL` | `http://192.168.1.183:8080` | URL CVAT dùng cho CLI `annotate_cvat.py` |
-| `CVAT_NETWORK` | `cvat_cvat` | Tên mạng Docker đang chạy CVAT & Nuclio |
-| `NUCLIO_TIMEOUT` | `120` | Timeout (giây) mỗi request từ Nuclio sang Model Hub |
+| `CVAT_NETWORK` | `cvat_cvat` | Tên mạng Docker đang chạy CVAT |
 | `MODEL_HUB_MAX_UPLOAD_MB` | `1024` | Giới hạn dung lượng upload tối đa (MB) cho `POST /v1/uploads` |
 | `MODEL_HUB_STAGING_TTL_SECONDS` | `86400` | Thời gian giữ file tạm trong `models/.staging/` trước khi tự dọn (giây, mặc định 24h) |
 | `MODEL_HUB_INSPECT_TIMEOUT_SECONDS` | `120` | Timeout (giây) cho subprocess đọc metadata file weight |
@@ -52,7 +50,6 @@ Mọi thông số (port, GPU, mạng Docker, preload, API key, Nuclio timeout...
 > **Khi muốn đổi `MODEL_HUB_PORT` (vd sang `8082`):**
 > 1. Sửa `MODEL_HUB_PORT=8082` trong `.env`.
 > 2. Chạy `docker compose up -d` (không cần `--build` lại image).
-> 3. Chạy `python3 -m scripts.deploy_cvat_model --all` để các Nuclio proxy cập nhật sang port mới.
 
 ---
 
@@ -99,22 +96,11 @@ python -m scripts.serve
 
 ---
 
-### Bật Nuclio cho CVAT (nếu chưa chạy, không đụng volume hiện có)
-
-```bash
-cd /home/atin/cvat
-docker ps | grep -i nuclio
-# Nếu chưa có container nuclio chạy:
-docker compose -f docker-compose.yml -f components/serverless/docker-compose.serverless.yml up -d nuclio
-```
-
----
-
-## 4. Đăng ký & Deploy model lên CVAT
+## 4. Đăng ký model cho CVAT
 
 > Mọi file weight luôn đặt phẳng trực tiếp trong `/home/atin/cvat/model-hub/models/`.
 >
-> **Cách nhanh nhất (1 lệnh cho cả Annotator & Owner):** dùng `python3 -m scripts.add_model` (tự copy weight, chuẩn hóa tên `<du_an>_model_<loai>_<chuc_nang>`, đăng ký vào Docker container và deploy lên Nuclio). Xem hướng dẫn chi tiết ở [README.md](README.md); với model cũ không theo quy chuẩn tên (vd `model_yolo26_person_detection`), truyền thêm `--allow-custom-name`.
+> **Cách nhanh nhất (1 lệnh cho cả Annotator & Owner):** dùng `python3 -m scripts.add_model` (tự copy weight, chuẩn hóa tên `<du_an>_model_<loai>_<chuc_nang>` và đăng ký vào container). Xem hướng dẫn chi tiết ở [README.md](README.md); với model cũ không theo quy chuẩn tên (vd `model_yolo26_person_detection`), truyền thêm `--allow-custom-name`.
 
 ### A. YOLO Detection / Segmentation (`.pt`)
 ```bash
@@ -124,9 +110,6 @@ cd /home/atin/cvat/model-hub
 docker compose exec model-hub python -m scripts.register_model --name model_yolo26_person_detection --conf 0.35 --device 0
 # Segmentation:
 docker compose exec model-hub python -m scripts.register_model --name my_yolo_seg --conf 0.35 --device 0
-
-# Deploy lên Nuclio / CVAT (tự đọc MODEL_HUB_PORT & CVAT_NETWORK từ .env):
-python3 -m scripts.deploy_cvat_model --model model_yolo26_person_detection
 ```
 
 ### B. ONNX (`.onnx`)
@@ -139,8 +122,6 @@ docker compose exec model-hub python -m scripts.register_model \
   --labels person,vehicle \
   --preset yolo_e2e \
   --imgsz 640 --conf 0.35 --device 0
-
-python3 -m scripts.deploy_cvat_model --model my_onnx_det
 ```
 
 ### C. PyTorch (`.pth` / TorchScript)
@@ -164,8 +145,6 @@ docker compose exec model-hub python -m scripts.register_model \
   --labels defect,ok \
   --preset custom \
   --plugin loaders.custom.my_model
-
-python3 -m scripts.deploy_cvat_model --model my_custom_pth
 ```
 
 ### D. Cập nhật model finetune mới (cùng tên) mà không cần restart container
@@ -194,22 +173,16 @@ Mỗi model có thể đặt `imgsz` riêng (dạng số vuông như `640`, `128
 
 ### Cách 1 (Khuyên dùng): 1 lệnh trọn gói bằng `remove_model.py` (không cần `cd`)
 
-Script sẽ tự động thực hiện đủ 5 bước an toàn theo đúng thứ tự:
-1. Gỡ function khỏi Nuclio (`nuctl delete function ... --platform local`) để model biến mất khỏi menu CVAT.
-2. Xóa Docker image proxy `cvat.modelhub.<slug>:latest` (~300 MB).
-3. Xóa thư mục bundle sinh ra trong `adapters/cvat/nuclio_functions/<slug>`.
-4. Xóa entry khỏi `registry/models.json` (**mặc định giữ nguyên file weight** trong `models/`).
-5. Gọi `POST /v1/models/reload` để xả cache VRAM/RAM trên container `cvat_model_hub`.
+Script sẽ tự động thực hiện an toàn theo đúng thứ tự:
+1. Xóa entry khỏi registry (**mặc định giữ nguyên file weight** trong `models/`).
+2. Gọi `POST /v1/models/reload` để xả cache VRAM/RAM trên AI Engine.
 
 ```bash
 # Chế độ hỏi đáp từng bước (từ bất kỳ thư mục nào sau khi `ssh atin@192.168.1.183`):
 python3 /home/atin/cvat/model-hub/scripts/remove_model.py -i
 
-# Gỡ khỏi CVAT UI + xóa khỏi registry/models.json (GIỮ NGUYÊN file weight trong models/):
+# Gỡ khỏi danh sách registry (GIỮ NGUYÊN file weight trong models/):
 python3 /home/atin/cvat/model-hub/scripts/remove_model.py --model <tên_model>
-
-# Chỉ gỡ khỏi CVAT UI để ẩn bớt, giữ nguyên registry/models.json và file weight:
-python3 /home/atin/cvat/model-hub/scripts/remove_model.py --model <tên_model> --keep-registry
 
 # Xóa SẠCH KỂ CẢ FILE WEIGHT trong models/ (bắt buộc kèm cả --delete-weights và --yes):
 python3 /home/atin/cvat/model-hub/scripts/remove_model.py --model <tên_model> --delete-weights --yes
@@ -227,17 +200,10 @@ python3 /home/atin/cvat/model-hub/scripts/remove_model.py --model <tên_model> -
 ```bash
 cd /home/atin/cvat/model-hub
 
-# 1. Gỡ Nuclio proxy & xóa folder bundle (Nuclio local dùng namespace `nuclio`)
-python3 -m scripts.undeploy_cvat_model --model <tên_model> --namespace nuclio --clean-files
+# 1. Xả model khỏi cache GPU đang chạy
+curl -X POST http://127.0.0.1:8081/v1/models/reload -H "X-API-Key: $MODEL_HUB_API_KEY" -H "Content-Type: application/json" -d '{"model":"<tên_model>"}'
 
-# 2. Xóa image proxy (~300 MB, đổi dấu '_' trong tên model thành '-')
-docker rmi cvat.modelhub.mh-<ten-model-gach-ngang>:latest
-# Ví dụ: docker rmi cvat.modelhub.mh-atin-model-yolo26-person-detection:latest
-
-# 3. Xả model khỏi cache GPU đang chạy
-curl -X POST http://127.0.0.1:8081/v1/models/reload -H "Content-Type: application/json" -d '{"model":"<tên_model>"}'
-
-# 4. Xóa khỏi registry/models.json (mặc định giữ file weight; thêm --delete-weights --yes để xóa luôn file)
+# 2. Xóa khỏi registry (mặc định giữ file weight; thêm --delete-weights --yes để xóa luôn file)
 python3 -m scripts.unregister_model --name <tên_model>
 ```
 
@@ -251,28 +217,22 @@ Mọi request, thời gian suy luận, và traceback lỗi đều ghi xoay vòng
 ```bash
 tail -n 100 -f /home/atin/cvat/model-hub/logs/model-hub.log
 tail -n 100 -f /home/atin/cvat/model-hub/logs/model-hub-error.log
-docker compose logs -f model-hub
+docker compose logs -f ai_engine
 ```
 
-2. **Xem log Nuclio proxy container:**
+2. **Xem log CVAT server / worker:**
 ```bash
-docker ps -a | grep nuclio
-docker logs -n 100 -f nuclio-nuclio-mh-model-yolo26-person-detection
+docker compose logs -n 100 cvat_server | grep -i -E "lambda|ai_engine|error"
+docker compose logs -n 100 cvat_worker_annotation
 ```
 
-3. **Xem log CVAT server / worker:**
+3. **Kiểm tra nhanh kết nối từ container CVAT sang AI Engine:**
 ```bash
-docker logs -n 100 cvat_server | grep -i -E "lambda|nuclio|error"
-docker logs -n 100 cvat_worker_annotation
+docker compose exec cvat_server \
+  python3 -c "import urllib.request; print(urllib.request.urlopen('http://ai-engine:8081/health', timeout=5).read().decode())"
 ```
 
-4. **Kiểm tra nhanh kết nối từ container Nuclio sang Model Hub:**
-```bash
-docker exec nuclio-nuclio-mh-model-yolo26-person-detection \
-  python3 -c "import urllib.request; print(urllib.request.urlopen('http://cvat_model_hub:8081/health', timeout=5).read().decode())"
-```
-
-5. **Nếu gặp lỗi `torch.cuda.is_available(): False` dù `device_count(): 1`:**
+4. **Nếu gặp lỗi `torch.cuda.is_available(): False` dù `device_count(): 1`:**
    - Nghĩa là container đã thấy GPU nhưng bản CUDA của PyTorch trong image mới hơn driver NVIDIA trên host.
    - Kiểm tra nhanh bằng 2 lệnh:
      ```bash
@@ -281,7 +241,7 @@ docker exec nuclio-nuclio-mh-model-yolo26-person-detection \
      ```
    - Đổi `MODEL_HUB_BASE_IMAGE` trong `.env` cho khớp mức CUDA tối đa mà `nvidia-smi` hỗ trợ (vd `pytorch/pytorch:2.5.1-cuda12.1-cudnn9-runtime` hoặc `pytorch/pytorch:2.5.1-cuda11.8-cudnn9-runtime`), rồi chạy lại `docker compose up -d --build`.
 
-6. **Nếu gặp `ModuleNotFoundError: No module named 'registry.manager'` khi chạy `docker exec cvat_model_hub ...`:**
+5. **Nếu gặp `ModuleNotFoundError: No module named 'registry.manager'` khi chạy `docker exec cvat_model_hub ...`:**
    - Xảy ra khi sync code làm xóa/tạo lại thư mục `registry/` (hoặc `models/`) trong lúc container đang chạy khiến bind-mount bị lệch inode.
    - Kiểm tra & gắn lại mount bằng:
      ```bash
@@ -293,7 +253,7 @@ docker exec nuclio-nuclio-mh-model-yolo26-person-detection \
 
 ---
 
-## 7. Auto-annotate Task/Job qua CLI (dự phòng không cần Nuclio)
+## 7. Auto-annotate Task/Job qua CLI (dự phòng)
 
 ```bash
 docker compose exec model-hub python -m scripts.annotate_cvat \
@@ -312,9 +272,8 @@ python3 -m scripts.list_models
 python3 -m scripts.validate_model --all
 docker compose exec model-hub python -m scripts.validate_model --model model_yolo26_person_detection --load
 python3 -m scripts.update_model --name model_yolo26_person_detection --conf 0.40 --display-name "YOLO26 Person"
-python3 -m scripts.remove_model --model old_model              # gỡ trọn gói khỏi CVAT + registry (giữ weight)
+python3 -m scripts.remove_model --model old_model              # gỡ khỏi registry (giữ weight)
 python3 -m scripts.unregister_model --name old_model          # chỉ xóa metadata trong registry
-python3 -m scripts.undeploy_cvat_model --model old_model       # chỉ gỡ khỏi Nuclio
 docker compose exec model-hub python -m scripts.predict --model model_yolo26_person_detection --input /app/outputs --recursive --jsonl
 ```
 

@@ -108,7 +108,7 @@ def test_run_add_model_dry_run_and_non_standard_guard(tmp_path: Path):
     assert not (models_dir / "atin_model_yolo26_person_detection.pt").exists()
 
 
-def test_run_add_model_docker_forwarding_deploy_and_overwrite_reload(tmp_path: Path, monkeypatch):
+def test_run_add_model_docker_forwarding_and_overwrite_reload(tmp_path: Path, monkeypatch):
     src = tmp_path / "raw.onnx"
     src.write_bytes(b"onnx-data")
     labels_txt = tmp_path / "labels.txt"
@@ -122,7 +122,6 @@ def test_run_add_model_docker_forwarding_deploy_and_overwrite_reload(tmp_path: P
     calls: list[tuple[list[str], str | None]] = []
     monkeypatch.setattr(add_model_script, "_is_container_on_network", lambda c, n: True)
     monkeypatch.setattr(add_model_script, "_check_docker_ready", lambda c: (True, ""))
-    monkeypatch.setattr(add_model_script.shutil, "which", lambda cmd: "/usr/local/bin/nuctl")
 
     def fake_run(cmd, cwd=None, check=False):
         calls.append((cmd, cwd))
@@ -172,13 +171,13 @@ def test_run_add_model_docker_forwarding_deploy_and_overwrite_reload(tmp_path: P
         ]
     )
     res = add_model_script.run_add_model(args, models_dir=models_dir)
-    assert res["deploy_status"] == "deployed"
+    assert res["action"] == "copied"
+    assert res["reloaded_status"] == "ok (HTTP 200)"
     assert (models_dir / "atin_model_onnx_vehicle_detection.onnx").is_file()
 
-    assert len(calls) == 2
-    (reg_cmd, reg_cwd), (dep_cmd, dep_cwd) = calls
+    assert len(calls) == 1
+    reg_cmd, reg_cwd = calls[0]
     assert reg_cwd == str(add_model_script._HUB_ROOT)
-    assert dep_cwd == str(add_model_script._HUB_ROOT)
     assert reg_cmd[:8] == [
         "docker",
         "exec",
@@ -196,7 +195,6 @@ def test_run_add_model_docker_forwarding_deploy_and_overwrite_reload(tmp_path: P
     cfg_arg = reg_cmd[reg_cmd.index("--loader-config") + 1]
     assert json.loads(cfg_arg) == {"preset": "yolo_e2e"}
 
-    assert dep_cmd[:4] == [sys.executable, "-m", "scripts.deploy_cvat_model", "--model"]
     assert len(reload_calls) == 1
     assert reload_calls[0].endswith("/v1/models/reload")
 
@@ -226,7 +224,6 @@ def test_run_add_model_rollback_on_register_failure(tmp_path: Path, monkeypatch)
             "yolo26",
             "--purpose",
             "person_detection",
-            "--no-deploy",
         ]
     )
     with pytest.raises(SystemExit):
@@ -246,7 +243,6 @@ def test_run_add_model_rollback_on_register_failure(tmp_path: Path, monkeypatch)
             "--purpose",
             "person_detection",
             "--move",
-            "--no-deploy",
         ]
     )
     with pytest.raises(SystemExit):
@@ -255,7 +251,7 @@ def test_run_add_model_rollback_on_register_failure(tmp_path: Path, monkeypatch)
     assert (models_dir / "atin_model_yolo26_person_detection.pt").is_file()
 
 
-def test_run_add_model_no_deploy_and_allow_custom_name(tmp_path: Path, monkeypatch):
+def test_run_add_model_allow_custom_name(tmp_path: Path, monkeypatch):
     src = tmp_path / "legacy.pt"
     src.write_bytes(b"pt-bytes")
     models_dir = tmp_path / "models"
@@ -276,12 +272,11 @@ def test_run_add_model_no_deploy_and_allow_custom_name(tmp_path: Path, monkeypat
             "--name",
             "legacy_custom_name",
             "--allow-custom-name",
-            "--no-deploy",
         ]
     )
     res = add_model_script.run_add_model(args, models_dir=models_dir)
     assert res["name"] == "legacy_custom_name"
-    assert res["deploy_status"] == "skipped (--no-deploy)"
+    assert res["action"] == "copied"
 
 
 def test_run_add_model_by_absolute_path_from_outside_cwd(tmp_path: Path):
@@ -383,14 +378,12 @@ def test_run_add_model_validates_probs_strips_quotes_and_forwards_container_name
     )
     res = add_model_script.run_add_model(quoted_dry, models_dir=models_dir)
     assert res["dry_run"] is True
-    assert res["deploy_cmd"][:4] == [sys.executable, "-m", "scripts.deploy_cvat_model", "--model"]
-    assert res["deploy_cmd"][-2:] == ["--container-name", "custom_hub_ctr"]
+    assert res["name"] == "atin_model_yolo26_person_detection"
 
 
 @pytest.mark.parametrize(
     "script_name",
     [
-        "deploy_cvat_model.py",
         "list_models.py",
         "validate_model.py",
         "update_model.py",
@@ -399,7 +392,7 @@ def test_run_add_model_validates_probs_strips_quotes_and_forwards_container_name
         "serve.py",
         "predict.py",
         "annotate_cvat.py",
-        "undeploy_cvat_model.py",
+        "remove_model.py",
     ],
 )
 def test_all_scripts_run_help_by_absolute_path_outside_repo(tmp_path: Path, script_name: str):

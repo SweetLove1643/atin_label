@@ -1,0 +1,52 @@
+metadata:
+  name: 'mh-crowd-detection-model-yolo26-person-detection'
+  namespace: 'cvat'
+  annotations:
+    name: 'Person_Detection_v2'
+    type: 'detector'
+    framework: 'ultralytics'
+    spec: |
+      [
+        {
+          "id": 0,
+          "name": "person",
+          "type": "rectangle"
+        },
+        {
+          "id": 1,
+          "name": "shadow",
+          "type": "rectangle"
+        }
+      ]
+spec:
+  description: 'Model Hub proxy for crowd_detection_model_yolo26_person_detection (ultralytics/detection)'
+  runtime: 'python:3.11'
+  handler: 'main:handler'
+  eventTimeout: '120s'
+  env:
+    - name: MODEL_HUB_URL
+      value: 'http://cvat_model_hub:8081'
+    - name: MODEL_HUB_MODEL
+      value: 'crowd_detection_model_yolo26_person_detection'
+    - name: MODEL_HUB_OUTPUT_TYPE
+      value: 'rectangle'
+    - name: MODEL_HUB_TIMEOUT
+      value: '120'
+    - name: MODEL_HUB_API_KEY
+      value: ''
+  build:
+    image: 'cvat.modelhub.mh-crowd-detection-model-yolo26-person-detection'
+    baseImage: 'python:3.11-slim'
+  triggers:
+    myHttpTrigger:
+      numWorkers: 2
+      kind: 'http'
+      workerAvailabilityTimeoutMilliseconds: 10000
+      attributes:
+        maxRequestBodySize: 33554432
+  platform:
+    attributes:
+      restartPolicy:
+        name: 'always'
+        maximumRetryCount: 3
+      network: 'cvat_cvat'
