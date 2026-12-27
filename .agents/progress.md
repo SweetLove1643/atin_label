@@ -10,8 +10,8 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | **Xong** |
 | 2 | Autolabel nhanh, an toàn | Code xong (5/5), còn đo trên GPU |
-| 3 | Quản lý model trên web | Đang làm (1/3 task) |
-| 4 | Giao diện, thống kê | Đang làm (1/3 task) |
+| 3 | Quản lý model trên web | Đang làm (2/3 task) |
+| 4 | Giao diện, thống kê | Đang làm (2/3 task) |
 | 5 | Editor, re-autolabel | Đang làm (1/5 task) |
 | 6 | Chuyển dữ liệu, phát hành | Chưa |
 | 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
@@ -121,3 +121,10 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - **Thao tác trên server:** chạy một container tạm `atinlabel_accuracy` (tự xoá, không mạng, 2 CPU, 3 GB RAM, đỉnh VRAM 194 MB), chỉ đọc file model và image `cvat-model-hub:latest` có sẵn. Danh sách container, giờ khởi động và số lần khởi động lại của mọi dịch vụ khác giống hệt trước và sau; VRAM về lại 5.498 MiB.
 - **11:30 chạy lại toàn bộ test backend trên code đã gộp:** 9/10 nhóm đạt ngay. Một nhóm có 11 lỗi ở phần chuyển dữ liệu task sang cloud storage (`movetasktobackingcs`): từ P5-1 task mới dùng chunk tĩnh, mà code gốc chỉ cho chuyển task không dùng chunk tĩnh. Sửa điều kiện trong test, chạy lại nhóm đó đạt. **Giới hạn cần biết:** muốn dùng tính năng này thì đặt `CVAT_ALLOW_STATIC_CACHE=no` trước khi tạo task; mặc định app không dùng nó.
 - **14:34 máy thiếu RAM, tiến trình theo dõi agy bị dừng:** P3-2 và P4-2 vừa chạy tiếp lúc 14:29 (quota Gemini 25%) thì Claude Code dừng hai script theo dõi. Hai agy bên trong vẫn sống, code không mất. Không khởi động lại để tránh hai agy cùng sửa một thư mục; gắn lại bằng `dev/agy/adopt.py`. RAM trống lúc đó 2,7/15,8 GB nên chưa mở thêm session agy.
+- **15:00–15:40 P4-2 giao diện chung (xong):** thanh bên trái, breadcrumb, sáng/tối, trang "My work". Mở trang Tasks khi AI engine tắt: 5,4 s → 1,7–1,9 s. Lỗi tôi tìm ra khi mở bằng trình duyệt thật và đã sửa:
+  - Cả app sập trước khi biết phiên bản server (kiểm tra kiểu và build không thấy).
+  - Link đặt lại mật khẩu bị đẩy về trang đăng nhập.
+  - Icon đen trên nền đen ở chế độ tối (52 icon).
+  - Lượt mở editor quá 20 s: không phải lỗi app. Mở 48 lần không treo, chậm theo RAM trống của máy (2–7 s khi còn trên 2,9 GB, 5–15 s khi còn khoảng 1,5 GB).
+- **15:20–15:40 P3-2 API quản lý model và preset (xong):** 119 test đạt, preset và hub chạy cả trên PostgreSQL. Thử với engine thật (không GPU) thấy lỗi mọi upload từ trình duyệt bị từ chối 415; đã sửa và thêm test đăng nhập kiểu trình duyệt. Upload 200 MB: server chỉ thêm khoảng 70 MB RAM. Chưa thử đăng ký và chạy một model thật.
+- **15:21–15:30 P6-2 script triển khai (xong, chưa chạy trên server):** đọc toàn bộ script. Sửa: khôi phục database khi rollback bị hỏng nếu bản mới có thêm bảng (đã chứng minh và thử lại trên PostgreSQL thật), chọn nhầm backup khi lùi nhiều bản, đường dẫn dữ liệu trong hướng dẫn nằm ngoài thư mục được phép.

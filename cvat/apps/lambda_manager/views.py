@@ -36,6 +36,7 @@ from drf_spectacular.utils import (
 )
 from PIL import Image
 from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.parsers import BaseParser
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
@@ -1725,6 +1726,18 @@ class RequestViewSet(viewsets.ViewSet):
         rq_job = queue.fetch_job(pk)
         self.check_object_permissions(request, rq_job)
         rq_job.delete()
+
+
+class UnreadBodyParser(BaseParser):
+    """Accepts any body and leaves it unread, so that the view can stream it.
+
+    The CSRF check of session authentication asks for the parsed body before the view runs.
+    """
+
+    media_type = "*/*"
+
+    def parse(self, stream, media_type=None, parser_context=None):
+        return {}
 
 
 @extend_schema(tags=["lambda"])
