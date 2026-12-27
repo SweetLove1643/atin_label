@@ -986,16 +986,20 @@ check_ai_engine_health() {
     compose exec -T ai_engine python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=5).read()" >/dev/null 2>&1
 }
 
+FAILED_SERVICE=""
+
 check_all_services_running() {
     local svc=""
     local cid=""
     local running=""
     for svc in "${EXPECTED_SERVICES[@]}"; do
+        FAILED_SERVICE="${svc}"
         cid="$(compose ps -q "${svc}" 2>/dev/null || true)"
         [[ -n "${cid}" ]] || return 1
-        running="$(docker inspect --format '{{.State.Running}}' "${cid}" 2>/dev/null || true)"
-        [[ "${running}" == "true" ]] || return 1
+        running="$(docker inspect --format '{{.State.Running}} {{.State.Restarting}}' "${cid}" 2>/dev/null || true)"
+        [[ "${running}" == "true false" ]] || return 1
     done
+    FAILED_SERVICE=""
     return 0
 }
 
@@ -1028,6 +1032,10 @@ wait_for_healthy() {
         sleep 5
     done
 
+    if [[ -n "${FAILED_SERVICE}" ]]; then
+        log_err "Service '${FAILED_SERVICE}' is not running or keeps restarting. Its last log lines:"
+        compose logs --tail=10 --no-log-prefix "${FAILED_SERVICE}" >&2 || true
+    fi
     log_err "Health check timed out after ${HEALTH_TIMEOUT_SECONDS}s (services=${services_ok}, db=${db_ok}, server=${server_ok}, ui=${ui_ok}, ai_engine=${ai_ok})"
     log_err "Check status with: docker compose -p atinlabel ps"
     log_err "Check logs with  : docker compose -p atinlabel logs --tail=50"
