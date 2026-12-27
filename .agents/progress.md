@@ -136,3 +136,4 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
   - K3 đạt (engine tắt: báo 503, đủ 5/5 nhãn). K4 đạt phần báo lỗi và giữ nhãn đã lưu; phần hoàn tác chờ P5-3. K9 đạt với thao tác ghi (403); lượt đọc gặp lúc engine đang bật lại, cần thử lại.
   - Để lại trên app mới: tài khoản `atinlabel_qc` (admin) và `atinlabel_qc_user`, 2 task và 1 model tên QC. Sẽ dọn khi nghiệm thu xong.
 - **16:04 Hết quota tuần Gemini** (cấp lại 21:55). P5-3 và P3-3 dừng giữa chừng, code còn nguyên trong worktree. Cùng lúc Claude Code dừng các lệnh nền vì máy thiếu RAM.
+- **17:40–17:55 Trong lúc chờ quota:** đọc hết code dở của P5-3 (thiết kế đạt, 120 test cũ đạt, còn thiếu test mới) và chạy lint cho P3-3 (17 lỗi). Đã ghi hướng dẫn vào `dev/agy/state/feedback.md` trong từng worktree. Tới 21:58 chạy lại cả hai với `--feedback dev/agy/state/feedback.md`.
