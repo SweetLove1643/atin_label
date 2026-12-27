@@ -1346,8 +1346,12 @@ export class Task extends Session {
         return result;
     }
 
-    static async restore(storage: Storage, file: File | string): Promise<string> {
-        const result = await PluginRegistry.apiWrapper.call(this, Task.restore, storage, file);
+    static async restore(
+        storage: Storage,
+        file: File | string,
+        onUpdate?: (percentage: number) => void,
+    ): Promise<string> {
+        const result = await PluginRegistry.apiWrapper.call(this, Task.restore, storage, file, onUpdate);
         return result;
     }
 

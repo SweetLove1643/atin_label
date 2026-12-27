@@ -1153,8 +1153,12 @@ async function backupTask(
     });
 }
 
-async function restoreTask(storage: Storage, file: File | string): Promise<string> {
-    const { backendAPI } = config;
+async function restoreTask(
+    storage: Storage,
+    file: File | string,
+    onUpdate?: (percentage: number) => void,
+): Promise<string> {
+    const { backendAPI, origin } = config;
     // keep current default params to 'freeze" them during this request
     const params: Params = {
         ...enableOrganization(),
@@ -1180,6 +1184,7 @@ async function restoreTask(storage: Storage, file: File | string): Promise<strin
             endpoint: `${origin}${backendAPI}/tasks/backup/`,
             totalSentSize: 0,
             totalSize: (file as File).size,
+            onUpdate,
         };
         await Axios.post(url,
             new FormData(),
@@ -1237,8 +1242,12 @@ async function backupProject(
     });
 }
 
-async function restoreProject(storage: Storage, file: File | string): Promise<string> {
-    const { backendAPI } = config;
+async function restoreProject(
+    storage: Storage,
+    file: File | string,
+    onUpdate?: (percentage: number) => void,
+): Promise<string> {
+    const { backendAPI, origin } = config;
     // keep current default params to 'freeze" them during this request
     const params: Params = {
         ...enableOrganization(),
@@ -1264,6 +1273,7 @@ async function restoreProject(storage: Storage, file: File | string): Promise<st
             endpoint: `${origin}${backendAPI}/projects/backup/`,
             totalSentSize: 0,
             totalSize: (file as File).size,
+            onUpdate,
         };
         await Axios.post(url,
             new FormData(),

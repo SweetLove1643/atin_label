@@ -1065,6 +1065,7 @@ class TaskImporter(_ImporterBase, _TaskBackupBase):
         data = self._manifest.pop("data")
         labels = self._manifest.pop("labels")
         jobs = self._manifest.pop("jobs")
+        legacy_consensus_replicas = self._manifest.pop("consensus_replicas", None)
 
         self._prepare_task_meta(self._manifest)
         self._manifest["owner_id"] = self._user_id
@@ -1133,8 +1134,18 @@ class TaskImporter(_ImporterBase, _TaskBackupBase):
 
         if "initial_replicas" not in self._manifest:
             # NOTE @sosov consensus_replica -> replica backward compatibility: backups created
-            # before initial_replicas was stored, derive it from the job list
-            self._manifest["initial_replicas"] = min(self._collect_replica_counts(jobs))
+            # before initial_replicas was stored may carry legacy consensus_replicas or omit both
+            if legacy_consensus_replicas is not None:
+                if (
+                    isinstance(legacy_consensus_replicas, bool)
+                    or not isinstance(legacy_consensus_replicas, int)
+                    or legacy_consensus_replicas < 0
+                ):
+                    raise ValidationError("Invalid consensus_replicas value in backup manifest")
+                self._manifest["initial_replicas"] = legacy_consensus_replicas
+            else:
+                replica_counts = self._collect_replica_counts(jobs)
+                self._manifest["initial_replicas"] = min(replica_counts) if replica_counts else 0
 
         self._db_task = models.Task.objects.create(**self._manifest, organization_id=self._org_id)
 
