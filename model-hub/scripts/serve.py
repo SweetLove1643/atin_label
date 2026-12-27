@@ -57,6 +57,7 @@ def main() -> None:
         help="Per-process CUDA VRAM cap fraction in (0, 1] (default from .env or 0.4)",
     )
     parser.add_argument("--log-dir", default=get_env_optional_str("MODEL_HUB_LOG_DIR"), help="Directory for rotating log files")
+    parser.add_argument("--registry-file", default=None, help="Path to registry JSON file (default from MODEL_HUB_REGISTRY_FILE or registry/models.json)")
     parser.add_argument("--preload", default=get_env_str("MODEL_HUB_PRELOAD_MODELS", ""), help="Comma-separated model names to preload")
     parser.add_argument("--log-level", default=get_env_str("MODEL_HUB_LOG_LEVEL", DEFAULT_LOG_LEVEL))
     args = parser.parse_args()
@@ -108,6 +109,7 @@ def main() -> None:
         allow_no_key=resolved_allow_no_key,
         idle_unload_seconds=args.idle_unload_seconds,
         vram_fraction=args.vram_fraction,
+        registry_file=args.registry_file,
         preload_models=preload_list,
         log_dir=log_paths["log_dir"],
         cuda_info=cuda_info,

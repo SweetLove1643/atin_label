@@ -19,7 +19,9 @@ x-backend-env: &backend-env
   CVAT_NUM_PROXIES: '${CVAT_NUM_PROXIES:-1}'
   DJANGO_LOG_SERVER_HOST: ''
   PYTHONDONTWRITEBYTECODE: '1'
-  no_proxy: nuclio,opa,${no_proxy:-}
+  no_proxy: opa,ai-engine,${no_proxy:-}
+  AI_ENGINE_URL: '${AI_ENGINE_URL:-http://ai-engine:8081}'
+  AI_ENGINE_API_KEY: '${AI_ENGINE_API_KEY:-${MODEL_HUB_API_KEY:-dev-local-ai-engine-key}}'
   SMOKESCREEN_OPTS: ${SMOKESCREEN_OPTS:-}
 
 x-backend-deps: &backend-deps
@@ -238,6 +240,44 @@ services:
         max-size: 50m
         max-file: "3"
 
+  ai_engine:
+    image: atinlabel/ai-engine:dev-cpu
+    build:
+      context: ./model-hub
+      dockerfile: Dockerfile
+      args:
+        BASE_IMAGE: ${MODEL_HUB_CPU_BASE_IMAGE:-python:3.11-slim}
+        ULTRALYTICS_VERSION: ${ULTRALYTICS_VERSION:-}
+        INSTALL_ONNX: cpu
+    profiles:
+      - ai
+    restart: unless-stopped
+    mem_limit: 2g
+    expose:
+      - "8081"
+    environment:
+      MODEL_HUB_HOST: 0.0.0.0
+      MODEL_HUB_PORT: 8081
+      MODEL_HUB_MAX_MODELS: ${MODEL_HUB_MAX_MODELS:-1}
+      MODEL_HUB_DEVICE: cpu
+      MODEL_HUB_API_KEY: '${MODEL_HUB_API_KEY:-dev-local-ai-engine-key}'
+      MODEL_HUB_ALLOW_NO_KEY: '${MODEL_HUB_ALLOW_NO_KEY:-0}'
+      MODEL_HUB_IDLE_UNLOAD_SECONDS: ${MODEL_HUB_IDLE_UNLOAD_SECONDS:-600}
+      MODEL_HUB_VRAM_FRACTION: ${MODEL_HUB_VRAM_FRACTION:-0.4}
+      MODEL_HUB_LOG_LEVEL: ${MODEL_HUB_LOG_LEVEL:-INFO}
+      MODEL_HUB_LOG_DIR: /app/logs
+      MODEL_HUB_REGISTRY_FILE: /app/data/registry/models.json
+      MODEL_HUB_PRELOAD_MODELS: ${MODEL_HUB_PRELOAD_MODELS:-}
+    volumes:
+      - ai_engine_models:/app/models
+      - ai_engine_registry:/app/data/registry
+      - ai_engine_outputs:/app/outputs
+      - ai_engine_logs:/app/logs
+    networks:
+      atinlabel:
+        aliases:
+          - ai-engine
+
 volumes:
   cvat_db:
   cvat_data:
@@ -245,6 +285,10 @@ volumes:
   cvat_logs:
   cvat_inmem_db:
   cvat_cache_db:
+  ai_engine_models:
+  ai_engine_registry:
+  ai_engine_outputs:
+  ai_engine_logs:
 
 networks:
   atinlabel:

@@ -71,30 +71,36 @@ with open(path) as f:
 
 
 class _LambdaTestCaseBase(ApiTestBase):
+    patch_gateway = True
+
     def setUp(self):
         super().setUp()
 
         self.client = self.client_class(raise_request_exception=False)
 
-        http_patcher = mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway._http",
-            side_effect=self._get_data_from_lambda_manager_http,
-        )
-        self.addCleanup(http_patcher.stop)
-        http_patcher.start()
+        if self.patch_gateway:
+            http_patcher = mock.patch(
+                "cvat.apps.lambda_manager.gateways.AIEngineGateway._request",
+                side_effect=self._get_data_from_ai_engine,
+            )
+            self.addCleanup(http_patcher.stop)
+            http_patcher.start()
 
-        invoke_patcher = mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke", side_effect=self._invoke_function
-        )
-        self.addCleanup(invoke_patcher.stop)
-        invoke_patcher.start()
+            invoke_patcher = mock.patch(
+                "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
+                side_effect=self._invoke_function,
+            )
+            self.addCleanup(invoke_patcher.stop)
+            invoke_patcher.start()
 
-    def _get_data_from_lambda_manager_http(self, **kwargs):
-        url = kwargs["url"]
-        if url == "/api/functions":
-            return functions["positive"]
+    def _get_data_from_ai_engine(self, method, path, **kwargs):
+        if path == "/v1/functions":
+            return {
+                "functions": list(functions["positive"].values()),
+                "count": len(functions["positive"]),
+            }
         else:
-            func_id = url.split("/")[-1]
+            func_id = path.rsplit("/", 1)[-1]
             if func_id in functions["positive"]:
                 if func_id in [id_function_state_building, id_function_state_error]:
                     r = requests.RequestException()
@@ -110,15 +116,15 @@ class _LambdaTestCaseBase(ApiTestBase):
     def _invoke_function(self, func, payload):
         data = []
         func_id = func.id
-        annotations = functions["positive"][func_id]["metadata"]["annotations"]
-        type_function = annotations["type"]
+        func_meta = functions["positive"][func_id]
+        type_function = func_meta["kind"]
         if type_function == "reid":
             if func_id == id_function_reid_with_response_data:
                 data = [0, 1]
             else:
                 data = []
         elif type_function == "tracker":
-            if "supported_shape_types" in annotations:
+            if "supported_shape_types" in func_meta:
                 for shape in payload["shapes"]:
                     self.assertIsInstance(shape, dict)
                     self.assertIn("type", shape)
@@ -251,7 +257,10 @@ class _LambdaTestCaseBase(ApiTestBase):
         return request_status
 
     def _get_payload_image_size(self, payload: dict) -> tuple[int, int]:
-        image_data = base64.b64decode(payload["image"])
+        raw_image = payload["image"]
+        image_data = (
+            raw_image if isinstance(raw_image, (bytes, bytearray)) else base64.b64decode(raw_image)
+        )
         with Image.open(io.BytesIO(image_data)) as image:
             return image.size
 
@@ -300,7 +309,10 @@ class LambdaTestCases(_LambdaTestCaseBase):
         response = self._get_request(LAMBDA_FUNCTIONS_PATH, None)
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    @mock.patch("cvat.apps.lambda_manager.views.LambdaGateway._http", return_value={})
+    @mock.patch(
+        "cvat.apps.lambda_manager.gateways.AIEngineGateway._request",
+        return_value={"functions": [], "count": 0},
+    )
     def test_api_v2_lambda_functions_list_empty(self, mock_http):
         response = self._get_request(LAMBDA_FUNCTIONS_PATH, self.admin)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -314,10 +326,12 @@ class LambdaTestCases(_LambdaTestCaseBase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     @mock.patch(
-        "cvat.apps.lambda_manager.views.LambdaGateway._http",
+        "cvat.apps.lambda_manager.gateways.AIEngineGateway._request",
         return_value={
-            **functions["negative"],
-            id_function_detector: functions["positive"][id_function_detector],
+            "functions": [
+                *functions["negative"].values(),
+                functions["positive"][id_function_detector],
+            ],
         },
     )
     def test_api_v2_lambda_functions_list_negative(self, mock_http):
@@ -370,7 +384,7 @@ class LambdaTestCases(_LambdaTestCaseBase):
             id_function_non_unique_labels,
         ]:
             with mock.patch(
-                "cvat.apps.lambda_manager.views.LambdaGateway._http",
+                "cvat.apps.lambda_manager.gateways.AIEngineGateway._request",
                 return_value=functions["negative"][id_func],
             ):
                 response = self._get_request(f"{LAMBDA_FUNCTIONS_PATH}/{id_func}", self.admin)
@@ -602,7 +616,7 @@ class LambdaTestCases(_LambdaTestCaseBase):
             }
 
             with mock.patch(
-                "cvat.apps.lambda_manager.views.LambdaGateway._http",
+                "cvat.apps.lambda_manager.gateways.AIEngineGateway._request",
                 return_value=functions["negative"][id_func],
             ):
                 response = self._post_request(LAMBDA_REQUESTS_PATH, self.admin, data=data)
@@ -805,7 +819,7 @@ class LambdaTestCases(_LambdaTestCaseBase):
         }
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=invoke_detector_with_roi,
         ):
             response = self._post_request(
@@ -841,7 +855,7 @@ class LambdaTestCases(_LambdaTestCaseBase):
         }
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=invoke_detector_with_roi,
         ) as mock_invoke:
             response = self._post_request(LAMBDA_REQUESTS_PATH, self.admin, data=data)
@@ -872,7 +886,7 @@ class LambdaTestCases(_LambdaTestCaseBase):
             "outside_image": [0, 0, 101, 100],
         }
 
-        with mock.patch("cvat.apps.lambda_manager.views.LambdaGateway.invoke") as mock_invoke:
+        with mock.patch("cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke") as mock_invoke:
             for name, roi in invalid_rois.items():
                 with self.subTest(path="request", roi=name):
                     response = self._post_request(
@@ -1003,7 +1017,7 @@ class LambdaTestCases(_LambdaTestCaseBase):
         }
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=invoke_interactor_with_roi,
         ):
             response = self._post_request(
@@ -1269,7 +1283,7 @@ class LambdaTestCases(_LambdaTestCaseBase):
             id_function_non_unique_labels,
         ]:
             with mock.patch(
-                "cvat.apps.lambda_manager.views.LambdaGateway._http",
+                "cvat.apps.lambda_manager.gateways.AIEngineGateway._request",
                 return_value=functions["negative"][id_func],
             ):
                 response = self._post_request(
@@ -1473,7 +1487,7 @@ class TestComplexFrameSetupCases(_LambdaTestCaseBase):
     def _invoke_function(self, func, payload):
         data = []
         func_id = func.id
-        type_function = functions["positive"][func_id]["metadata"]["annotations"]["type"]
+        type_function = functions["positive"][func_id]["kind"]
         if type_function == "reid":
             if func_id == id_function_reid_with_response_data:
                 data = [0]

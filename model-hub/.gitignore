@@ -24,7 +24,6 @@ models/.trash/
 models/.versions/
 registry/*.lock
 
-# Inference outputs, logs & generated Nuclio build bundles
+# Inference outputs and logs
 outputs/
 logs/
-adapters/cvat/nuclio_functions/

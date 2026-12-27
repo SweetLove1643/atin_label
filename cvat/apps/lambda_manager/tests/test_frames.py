@@ -33,6 +33,7 @@ from cvat.apps.engine.media_io.media_chunks import BufferChunkLoader, FileChunkL
 from cvat.apps.engine.models import DataChoice, Task
 from cvat.apps.engine.tests.utils import ForceLogin, get_paginated_collection
 from cvat.apps.lambda_manager.execution import get_autolabel_concurrency, run_detector
+from cvat.apps.lambda_manager.gateways import AIEngineGateway
 from cvat.apps.lambda_manager.tests.test_lambda import (
     LAMBDA_FUNCTIONS_PATH,
     LAMBDA_REQUESTS_PATH,
@@ -46,7 +47,6 @@ from cvat.apps.lambda_manager.views import (
     DetectionResultCollector,
     DetectionResultConverter,
     LambdaFunction,
-    LambdaGateway,
     PreparedInvocation,
 )
 
@@ -298,7 +298,7 @@ class FrameProviderReuseTests(_LambdaTestCaseBase):
                         LambdaFunction, "prepare", autospec=True, side_effect=track_prepare
                     ),
                     mock.patch(
-                        "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+                        "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
                         side_effect=fail_at_frame,
                     ),
                 ):
@@ -330,7 +330,7 @@ class FrameProviderReuseTests(_LambdaTestCaseBase):
             owner=self.owner,
         )
         db_task = Task.objects.select_related("data").get(pk=task["id"])
-        lambda_func = LambdaGateway().get(id_function_detector)
+        lambda_func = AIEngineGateway().get(id_function_detector)
         converter = DetectionResultConverter(db_task)
 
         b64_direct = lambda_func._get_image(db_task, 0)
@@ -358,7 +358,7 @@ class FrameProviderReuseTests(_LambdaTestCaseBase):
             owner=self.owner,
         )
         db_task = Task.objects.select_related("data").get(pk=task["id"])
-        lambda_func = LambdaGateway().get(id_function_detector)
+        lambda_func = AIEngineGateway().get(id_function_detector)
         converter = DetectionResultConverter(db_task)
         collector = DetectionResultCollector(db_task, None)
 
@@ -433,7 +433,7 @@ class VideoFrameJpegEncodingTests(_LambdaTestCaseBase):
             ]
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=capture_invoke,
         ):
             full_resp = self._post_request(
@@ -450,7 +450,8 @@ class VideoFrameJpegEncodingTests(_LambdaTestCaseBase):
             )
             self.assertEqual(roi_resp.status_code, status.HTTP_200_OK)
 
-        full_bytes = base64.b64decode(captured_payloads[0]["image"])
+        full_bytes = captured_payloads[0]["image"]
+        self.assertIsInstance(full_bytes, bytes)
         self.assertTrue(full_bytes.startswith(b"\xff\xd8\xff"))
         with Image.open(io.BytesIO(full_bytes)) as jpg_img:
             self.assertEqual(jpg_img.format, "JPEG")
@@ -461,7 +462,8 @@ class VideoFrameJpegEncodingTests(_LambdaTestCaseBase):
         psnr = float("inf") if mse == 0.0 else 10.0 * math.log10((255.0 ** 2) / mse)
         self.assertGreaterEqual(psnr, 35.0)
 
-        roi_bytes = base64.b64decode(captured_payloads[1]["image"])
+        roi_bytes = captured_payloads[1]["image"]
+        self.assertIsInstance(roi_bytes, bytes)
         self.assertTrue(roi_bytes.startswith(b"\xff\xd8\xff"))
         with Image.open(io.BytesIO(roi_bytes)) as roi_img:
             self.assertEqual(roi_img.format, "JPEG")
@@ -495,7 +497,7 @@ class VideoFrameJpegEncodingTests(_LambdaTestCaseBase):
             return {"shapes": [[5.0, 5.0, 20.0, 20.0]], "states": [{"ok": True}]}
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=capture_non_detector,
         ):
             interactor_resp = self._post_request(
@@ -569,11 +571,12 @@ class VideoFrameJpegEncodingTests(_LambdaTestCaseBase):
         captured_images: list[bytes] = []
 
         def capture_invoke(func, payload):
-            captured_images.append(base64.b64decode(payload["image"]))
+            self.assertIsInstance(payload["image"], bytes)
+            captured_images.append(payload["image"])
             return []
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=capture_invoke,
         ):
             for frame_idx in (0, 1):
@@ -707,7 +710,7 @@ class PipelinedExecutionTests(_LambdaTestCaseBase):
                 DetectionResultCollector, "submit", autospec=True, side_effect=spy_submit
             ),
             mock.patch(
-                "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+                "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
                 side_effect=slow_gateway_invoke,
             ),
         ):
@@ -768,19 +771,21 @@ class PipelinedExecutionTests(_LambdaTestCaseBase):
 
         # Extend detector metadata with the color attribute for this test.
         custom_func_meta = {
-            "metadata": {
-                "name": id_function_detector,
-                "annotations": {
-                    "name": "YOLO test",
-                    "type": "detector",
-                    "spec": (
-                        '[{"id": 0, "name": "car", "attributes": '
-                        '[{"name": "color", "input_type": "select", "values": ["red", "blue"]}]}]'
-                    ),
-                },
-            },
-            "spec": {"description": "Detector with attribute"},
-            "status": {"state": "ready", "httpPort": 49155},
+            "id": id_function_detector,
+            "name": "YOLO test",
+            "kind": "detector",
+            "version": 1,
+            "description": "Detector with attribute",
+            "labels": [
+                {
+                    "id": 0,
+                    "name": "car",
+                    "type": "any",
+                    "attributes": [
+                        {"name": "color", "input_type": "select", "values": ["red", "blue"]}
+                    ],
+                }
+            ],
         }
 
         def run_with_concurrency(concurrency: int, *, fail_frame: int | None):
@@ -822,14 +827,14 @@ class PipelinedExecutionTests(_LambdaTestCaseBase):
             with (
                 override_settings(AUTOLABEL_CONCURRENCY=concurrency),
                 mock.patch(
-                    "cvat.apps.lambda_manager.views.LambdaGateway._http",
+                    "cvat.apps.lambda_manager.gateways.AIEngineGateway._request",
                     return_value=custom_func_meta,
                 ),
                 mock.patch.object(
                     LambdaFunction, "prepare", autospec=True, side_effect=track_prepare
                 ),
                 mock.patch(
-                    "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+                    "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
                     side_effect=out_of_order_gateway,
                 ),
             ):
@@ -913,7 +918,7 @@ class PipelinedExecutionTests(_LambdaTestCaseBase):
             override_settings(AUTOLABEL_CONCURRENCY=3),
             mock.patch.object(LambdaFunction, "prepare", autospec=True, side_effect=spy_prepare),
             mock.patch(
-                "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+                "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
                 side_effect=slow_invoke,
             ),
         ):

@@ -382,19 +382,17 @@ RQ_QUEUES = {
     },
 }
 
-NUCLIO = {
-    "SCHEME": os.getenv("CVAT_NUCLIO_SCHEME", "http"),
-    "HOST": os.getenv("CVAT_NUCLIO_HOST", "localhost"),
-    "PORT": int(os.getenv("CVAT_NUCLIO_PORT", 8070)),
-    "DEFAULT_TIMEOUT": int(os.getenv("CVAT_NUCLIO_DEFAULT_TIMEOUT", 120)),
-    "FUNCTION_NAMESPACE": os.getenv("CVAT_NUCLIO_FUNCTION_NAMESPACE", "nuclio"),
-    "INVOKE_METHOD": os.getenv(
-        "CVAT_NUCLIO_INVOKE_METHOD",
-        default="dashboard" if "KUBERNETES_SERVICE_HOST" in os.environ else "direct",
-    ),
-}
+AI_ENGINE_URL = os.getenv("AI_ENGINE_URL", "http://ai-engine:8081").rstrip("/")
+AI_ENGINE_API_KEY = os.getenv("AI_ENGINE_API_KEY", "").strip()
+AI_ENGINE_CONNECT_TIMEOUT = float(os.getenv("AI_ENGINE_CONNECT_TIMEOUT", "5"))
+AI_ENGINE_READ_TIMEOUT = float(
+    os.getenv("AI_ENGINE_READ_TIMEOUT", os.getenv("AI_ENGINE_TIMEOUT", "120"))
+)
+AI_ENGINE_LIST_TIMEOUT = float(os.getenv("AI_ENGINE_LIST_TIMEOUT", "10"))
 
-assert NUCLIO["INVOKE_METHOD"] in {"dashboard", "direct"}
+assert AI_ENGINE_CONNECT_TIMEOUT > 0
+assert AI_ENGINE_READ_TIMEOUT > 0
+assert AI_ENGINE_LIST_TIMEOUT > 0
 
 AUTOLABEL_CONCURRENCY = int(os.getenv("CVAT_AUTOLABEL_CONCURRENCY", 3))
 assert AUTOLABEL_CONCURRENCY >= 1

@@ -10,7 +10,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Callable
 
-from registry.manager import _UNSET, normalize_imgsz
+from registry.manager import (
+    _UNSET,
+    ensure_registry_file,
+    get_default_registry_file,
+    normalize_imgsz,
+)
 from service.config import (
     DEFAULT_IDLE_UNLOAD_SECONDS,
     DEFAULT_INSPECT_MEMORY_MB,
@@ -457,22 +462,27 @@ def create_app(
 
     vram_status = configure_vram_fraction(resolved_vram_fraction, device=resolved_device)
 
+    resolved_registry_file = (
+        Path(registry_file) if registry_file is not None else get_default_registry_file()
+    )
+    ensure_registry_file(resolved_registry_file)
+
     cache = ModelCache(
         max_models=resolved_max,
-        registry_file=registry_file,
+        registry_file=resolved_registry_file,
         models_dir=models_dir,
         idle_unload_seconds=resolved_idle_unload,
     )
     svc = PredictionService(
         cache,
         default_device=resolved_device,
-        registry_file=registry_file,
+        registry_file=resolved_registry_file,
         log_dir=resolved_log_dir,
         cuda_info=cuda_info,
     )
     manager = ModelManager(
         cache,
-        registry_file=registry_file,
+        registry_file=resolved_registry_file,
         models_dir=models_dir,
         max_upload_mb=resolved_max_upload_mb,
         staging_ttl_seconds=resolved_staging_ttl,
@@ -499,6 +509,7 @@ def create_app(
         cache.close()
 
     app = FastAPI(title="CVAT Model Hub API", version="1.0.0", lifespan=lifespan)
+    app.state.registry_file = resolved_registry_file
     app.state.model_cache = cache
     app.state.prediction_service = svc
     app.state.model_manager = manager
