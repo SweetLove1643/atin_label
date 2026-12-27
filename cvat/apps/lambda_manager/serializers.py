@@ -72,8 +72,26 @@ class FunctionCallSerializer(serializers.Serializer):
     function = FunctionCallParamsSerializer()
     status = serializers.CharField(allow_null=True)
     progress = serializers.IntegerField(default=0, allow_null=True)
+    processed_frames = serializers.IntegerField(
+        default=0, min_value=0, required=False, help_text="Number of processed frames"
+    )
+    total_frames = serializers.IntegerField(
+        min_value=0,
+        required=False,
+        allow_null=True,
+        help_text="Total number of frames to process",
+    )
     failed_frames = serializers.ListField(
         child=serializers.IntegerField(), required=False, default=list
+    )
+    failed_frames_count = serializers.IntegerField(
+        default=0, min_value=0, required=False, help_text="Number of failed frames"
+    )
+    speed = serializers.FloatField(
+        min_value=0.0,
+        required=False,
+        allow_null=True,
+        help_text="Processing speed in frames per second",
     )
     enqueued = serializers.DateTimeField(allow_null=True)
     started = serializers.DateTimeField(allow_null=True)

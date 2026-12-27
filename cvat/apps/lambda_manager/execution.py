@@ -25,6 +25,7 @@ MAX_CONSECUTIVE_FAILURES = 10
 SUBMIT_BATCH_SIZE = 100
 RETRY_BACKOFF_SECONDS = (0.5, 1.0)
 DEFAULT_AUTOLABEL_CONCURRENCY = 3
+SPEED_WINDOW_SIZE = 20
 
 _T = TypeVar("_T")
 
@@ -119,7 +120,7 @@ def run_detector(
     frame_set: Sequence[int] | Iterable[int],
     collector: Any,
     converter: Any,
-    update_progress: Callable[[float, list[int]], Any],
+    update_progress: Callable[..., Any],
     delete_existing: Callable[[], None],
     concurrency: int | None = None,
 ) -> int:
@@ -148,12 +149,15 @@ def run_detector(
 
     try:
         probed_first: tuple[int, dict[str, Any]] | None = None
+        probe_elapsed = 0.0
         if cleanup and valid_frames:
+            probe_start = time.monotonic()
             first_frame = valid_frames[0]
             prepared_first = prepare_frame(first_frame)
             raw_first = infer_prepared(prepared_first)
             first_annotations = function.postprocess(prepared_first, raw_first)
             del prepared_first, raw_first
+            probe_elapsed = max(0.0, time.monotonic() - probe_start)
             probed_first = (first_frame, first_annotations)
 
         create_snapshot(db_task.id, db_job.id if db_job else None)
@@ -162,7 +166,7 @@ def run_detector(
             delete_existing()
 
         if not valid_frames:
-            update_progress(1.0, [])
+            update_progress(1.0, [], processed_frames=0, total_frames=0, speed=None)
             return 0
 
         total_frames = len(valid_frames)
@@ -170,8 +174,30 @@ def run_detector(
         invocation_count = 0
         failed_frames: list[int] = []
         consecutive_failures = 0
+        speed_samples: deque[tuple[float, int]] = deque([(0.0, 0)], maxlen=SPEED_WINDOW_SIZE + 1)
+        loop_start: float | None = None
 
-        if not update_progress(0.0, failed_frames):
+        def current_elapsed() -> float:
+            if loop_start is None:
+                return probe_elapsed
+            return probe_elapsed + max(0.0, time.monotonic() - loop_start)
+
+        def record_speed(elapsed_seconds: float, completed_count: int) -> float | None:
+            speed_samples.append((elapsed_seconds, completed_count))
+            oldest_elapsed, oldest_count = speed_samples[0]
+            dt = elapsed_seconds - oldest_elapsed
+            df = completed_count - oldest_count
+            if dt <= 0.0 or df <= 0:
+                return None
+            return df / dt
+
+        if not update_progress(
+            0.0,
+            failed_frames,
+            processed_frames=0,
+            total_frames=total_frames,
+            speed=None,
+        ):
             return 0
 
         def record_success(prepared: Any, raw_response: Any) -> bool:
@@ -182,7 +208,14 @@ def run_detector(
             collector.add(annotations)
             processed_frames += 1
 
-            if not update_progress(processed_frames / total_frames, failed_frames):
+            speed = record_speed(current_elapsed(), processed_frames)
+            if not update_progress(
+                processed_frames / total_frames,
+                failed_frames,
+                processed_frames=processed_frames,
+                total_frames=total_frames,
+                speed=speed,
+            ):
                 return False
 
             if processed_frames % SUBMIT_BATCH_SIZE == 0:
@@ -207,7 +240,14 @@ def run_detector(
                 exc,
             )
 
-            keep_going = update_progress(processed_frames / total_frames, failed_frames)
+            speed = record_speed(current_elapsed(), processed_frames)
+            keep_going = update_progress(
+                processed_frames / total_frames,
+                failed_frames,
+                processed_frames=processed_frames,
+                total_frames=total_frames,
+                speed=speed,
+            )
             if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
                 collector.submit()
                 raise AutoAnnotationAbortedError(
@@ -229,7 +269,14 @@ def run_detector(
             processed_frames += 1
             probed_first = None
 
-            if not update_progress(processed_frames / total_frames, failed_frames):
+            speed = record_speed(current_elapsed(), processed_frames)
+            if not update_progress(
+                processed_frames / total_frames,
+                failed_frames,
+                processed_frames=processed_frames,
+                total_frames=total_frames,
+                speed=speed,
+            ):
                 collector.submit()
                 return invocation_count
 
@@ -239,6 +286,8 @@ def run_detector(
             remaining_frames = valid_frames[1:]
         else:
             remaining_frames = valid_frames
+
+        loop_start = time.monotonic()
 
         if window_size == 1 or not remaining_frames:
             for frame in remaining_frames:

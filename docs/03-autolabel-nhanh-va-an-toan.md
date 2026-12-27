@@ -22,7 +22,7 @@ Việc chụp nhãn áp dụng cho **mọi** lượt chạy, kể cả khi khôn
 **Nghiệm thu:** test đếm số lần `read_chunk`: 72 frame liên tiếp, chunk 36 thì đúng 2 lần.
 
 ## 3.3 Bỏ PNG cho frame video (A2)
-- Với detector: frame là `av.VideoFrame` thì mã hoá JPEG quality 95. Ảnh gốc giữ nguyên byte, **không** nén lại.
+- Với detector: frame là `av.VideoFrame` thì gửi BMP: không mất dữ liệu và gần như không tốn công nén (JPEG 95 làm lệch 4,2% số khung trên model thật, PNG mất khoảng 100 ms/frame). Ảnh gốc giữ nguyên byte, **không** nén lại.
 - Không đổi `_av_frame_to_png_bytes` dùng chung (export và API đang dùng). Thêm lựa chọn riêng cho lambda.
 
 **Nghiệm thu:** trên T2, số box chênh ≤ 1% và IoU trung bình của các cặp box khớp ≥ 0,98 so với PNG. Không đạt thì tăng quality hoặc dùng PNG mức nén 1, và ghi số đo.

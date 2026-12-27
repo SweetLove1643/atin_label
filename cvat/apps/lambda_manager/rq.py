@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from django.db.models import Model
@@ -21,6 +22,22 @@ if TYPE_CHECKING:
 
 
 FAILED_FRAMES_META_FIELD = "failed_frames"
+PROCESSED_FRAMES_META_FIELD = "processed_frames"
+TOTAL_FRAMES_META_FIELD = "total_frames"
+SPEED_META_FIELD = "speed"
+
+
+def _is_non_negative_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _is_non_negative_finite_number(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
+    )
 
 
 class LambdaRQMeta(BaseRQMeta):
@@ -37,10 +54,24 @@ class LambdaRQMeta(BaseRQMeta):
         and all(isinstance(f, int) and not isinstance(f, bool) for f in x),
         optional=True,
     )
+    processed_frames: int | None = MutableRQMetaAttribute(
+        PROCESSED_FRAMES_META_FIELD, validator=_is_non_negative_int, optional=True
+    )
+    total_frames: int | None = MutableRQMetaAttribute(
+        TOTAL_FRAMES_META_FIELD, validator=_is_non_negative_int, optional=True
+    )
+    speed: float | None = MutableRQMetaAttribute(
+        SPEED_META_FIELD, validator=_is_non_negative_finite_number, optional=True
+    )
 
     @staticmethod
     def _get_resettable_fields() -> list[str]:
-        return BaseRQMeta._get_resettable_fields() + [FAILED_FRAMES_META_FIELD]
+        return BaseRQMeta._get_resettable_fields() + [
+            FAILED_FRAMES_META_FIELD,
+            PROCESSED_FRAMES_META_FIELD,
+            TOTAL_FRAMES_META_FIELD,
+            SPEED_META_FIELD,
+        ]
 
     @classmethod
     def build_for(
@@ -50,6 +81,7 @@ class LambdaRQMeta(BaseRQMeta):
         request_manager_cls: type[AbstractRequestManager],
         instance: Model,
         function_id: str,
+        total_frames: int | None = None,
     ):
         base_meta = BaseRQMeta.build_from_instance(
             request=request,
@@ -62,4 +94,7 @@ class LambdaRQMeta(BaseRQMeta):
             RQJobMetaField.LAMBDA: True,
             RQJobMetaField.PROGRESS: 0,
             FAILED_FRAMES_META_FIELD: [],
+            PROCESSED_FRAMES_META_FIELD: 0,
+            TOTAL_FRAMES_META_FIELD: total_frames,
+            SPEED_META_FIELD: None,
         }

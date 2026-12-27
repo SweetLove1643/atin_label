@@ -9,10 +9,10 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | **Xong** |
-| 2 | Autolabel nhanh, an toàn | Đang làm (4/5 task) |
+| 2 | Autolabel nhanh, an toàn | Code xong (5/5), còn đo trên GPU |
 | 3 | Quản lý model trên web | Đang làm (1/3 task) |
 | 4 | Giao diện, thống kê | Đang làm (1/3 task) |
-| 5 | Editor, re-autolabel | Chưa |
+| 5 | Editor, re-autolabel | Đang làm (1/5 task) |
 | 6 | Chuyển dữ liệu, phát hành | Chưa |
 | 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | Chưa |
 
@@ -106,3 +106,18 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | Một test engine lỗi 1 lần rồi đạt 7 lần sau | Chưa rõ; không lưu được tên test lần lỗi | **Chưa giải quyết.** Từ nay lưu toàn bộ kết quả để bắt lại |
 
 - 10:05 nhóm Claude/GPT trong agy hết quota **tuần**, reset 02/01–03/01/2027. Từ giờ chỉ còn Gemini.
+- **P5-1 tải ảnh nhanh: xong (11:05).** Không gzip ảnh/zip; task mới dùng chunk tĩnh; tải trước theo hướng đi, huỷ khi nhảy xa. Đo bằng Chrome (`dev/smoke/frames.py`), task T4, đi qua 200 frame, mạng giả lập 100 Mbit/s: bản cũ khựng 5 lần (7,6 giây), bản mới 0 lần. Trên localhost với cache server đã ấm: 1–2 lần (dưới 0,5 giây) so với 0. Tốc độ mỗi bước không đổi. Nhảy ngẫu nhiên 50 lần không sai frame, không treo. Bộ nhớ trình duyệt 2,9 GB so với 2,7 GB, không tăng dần.
+- **P2-5 tiến độ autolabel: xong (11:12).** Hiện số frame xong, tốc độ, số frame lỗi; hỏi trạng thái mỗi 2 giây, mất mạng thì giãn dần. 112 test (5 bỏ qua có sẵn), type check và lint đạt. Chưa xem bằng mắt trên app chạy model thật.
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| Canvas có thể không hiện ảnh khi công cụ khác cùng xin frame đó (bản của agy) | Yêu cầu mới từ chối cả frame đã có sẵn | Trả frame có sẵn trước khi xét yêu cầu mới |
+| Có thể mất frame video khi giải mã (bản của agy) | Dựa vào thứ tự ảnh hoàn thành | Đếm số ảnh thay vì dựa thứ tự |
+| Tab Chrome sập một lần khi đo | Khả năng cao do máy thiếu RAM; chạy lại 240 lượt nhảy không sập | Theo dõi tiếp |
+
+- 10:37 quota Gemini 5 giờ hết, reset 14:28. P3-2 và P4-2 tự chạy tiếp.
+- **11:20 đo trên GPU server, JPEG so với PNG:** 120 ảnh 1080p cắt từ 2 ảnh mẫu của Ultralytics, model `crowd_detection_model_yolo26_person_detection`, ngưỡng 0,35. JPEG 95 cho 91 khung, PNG 95 khung (lệch 4,2%, giới hạn 1%); IoU trung bình 0,984. **Không đạt, bỏ JPEG.** Suy luận khoảng 25 ms mỗi ảnh.
+- **Đổi sang BMP cho frame video:** không mất dữ liệu (test so từng điểm ảnh với PNG). Mã hoá + giải mã một ảnh 1080p: BMP 12 ms, JPEG 25 ms, PNG 132 ms; mỗi frame khoảng 6 MB trong mạng Docker nội bộ. lambda_manager 112 test, 3D 12 test, dữ liệu task 19 test đều đạt.
+- **Thao tác trên server:** chạy một container tạm `atinlabel_accuracy` (tự xoá, không mạng, 2 CPU, 3 GB RAM, đỉnh VRAM 194 MB), chỉ đọc file model và image `cvat-model-hub:latest` có sẵn. Danh sách container, giờ khởi động và số lần khởi động lại của mọi dịch vụ khác giống hệt trước và sau; VRAM về lại 5.498 MiB.
+- **11:30 chạy lại toàn bộ test backend trên code đã gộp:** 9/10 nhóm đạt ngay. Một nhóm có 11 lỗi ở phần chuyển dữ liệu task sang cloud storage (`movetasktobackingcs`): từ P5-1 task mới dùng chunk tĩnh, mà code gốc chỉ cho chuyển task không dùng chunk tĩnh. Sửa điều kiện trong test, chạy lại nhóm đó đạt. **Giới hạn cần biết:** muốn dùng tính năng này thì đặt `CVAT_ALLOW_STATIC_CACHE=no` trước khi tạo task; mặc định app không dùng nó.
+- **14:34 máy thiếu RAM, tiến trình theo dõi agy bị dừng:** P3-2 và P4-2 vừa chạy tiếp lúc 14:29 (quota Gemini 25%) thì Claude Code dừng hai script theo dõi. Hai agy bên trong vẫn sống, code không mất. Không khởi động lại để tránh hai agy cùng sửa một thư mục; gắn lại bằng `dev/agy/adopt.py`. RAM trống lúc đó 2,7/15,8 GB nên chưa mở thêm session agy.

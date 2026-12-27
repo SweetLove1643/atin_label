@@ -132,9 +132,8 @@ AnyFrame: TypeAlias = Frame2d | Frame3d
 class IFrameProvider(IMediaProvider, metaclass=ABCMeta):
     VIDEO_FRAME_EXT = ".PNG"
     VIDEO_FRAME_MIME = "image/png"
-    VIDEO_FRAME_JPEG_EXT = ".jpg"
-    VIDEO_FRAME_JPEG_MIME = "image/jpeg"
-    DEFAULT_VIDEO_JPEG_QUALITY = 95
+    VIDEO_FRAME_BMP_EXT = ".bmp"
+    VIDEO_FRAME_BMP_MIME = "image/bmp"
 
     @classmethod
     def _av_frame_to_png_bytes(cls, av_frame: av.VideoFrame) -> BytesIO:
@@ -146,23 +145,12 @@ class IFrameProvider(IMediaProvider, metaclass=ABCMeta):
         return BytesIO(result.tobytes())
 
     @classmethod
-    def _av_frame_to_jpeg_bytes(
-        cls, av_frame: av.VideoFrame, *, jpeg_quality: int = DEFAULT_VIDEO_JPEG_QUALITY
-    ) -> BytesIO:
-        if (
-            isinstance(jpeg_quality, bool)
-            or not isinstance(jpeg_quality, int)
-            or not 1 <= jpeg_quality <= 100
-        ):
-            raise ValueError(f"jpeg_quality must be an int in [1, 100], got {jpeg_quality!r}")
-
-        ext = cls.VIDEO_FRAME_JPEG_EXT
+    def _av_frame_to_bmp_bytes(cls, av_frame: av.VideoFrame) -> BytesIO:
+        # Lossless like PNG, but there is nothing to compress. For AI models on the same host.
         image = av_frame.to_ndarray(format="bgr24")
-        success, result = cv2.imencode(
-            ext, image, [int(cv2.IMWRITE_JPEG_QUALITY), jpeg_quality]
-        )
+        success, result = cv2.imencode(cls.VIDEO_FRAME_BMP_EXT, image)
         if not success:
-            raise RuntimeError(f"Failed to encode image to '{ext}' format")
+            raise RuntimeError("Failed to encode image to BMP format")
         return BytesIO(result.tobytes())
 
     def _convert_frame(
@@ -170,14 +158,12 @@ class IFrameProvider(IMediaProvider, metaclass=ABCMeta):
         frame: Any,
         out_type: FrameOutputType,
         *,
-        video_jpeg_quality: int | None = None,
+        video_as_bmp: bool = False,
     ) -> AnyFrame:
         if out_type == FrameOutputType.BUFFER:
             if isinstance(frame, av.VideoFrame):
-                if video_jpeg_quality is not None:
-                    return self._av_frame_to_jpeg_bytes(
-                        frame, jpeg_quality=video_jpeg_quality
-                    )
+                if video_as_bmp:
+                    return self._av_frame_to_bmp_bytes(frame)
                 return self._av_frame_to_png_bytes(frame)
             return frame
         elif out_type == FrameOutputType.PIL:
@@ -214,7 +200,7 @@ class IFrameProvider(IMediaProvider, metaclass=ABCMeta):
         *,
         quality: models.FrameQuality = models.FrameQuality.ORIGINAL,
         out_type: FrameOutputType = FrameOutputType.BUFFER,
-        video_jpeg_quality: int | None = None,
+        video_as_bmp: bool = False,
     ) -> DataWithMeta[AnyFrame]: ...
 
     @abstractmethod
@@ -388,13 +374,13 @@ class TaskFrameProvider(IFrameProvider):
         *,
         quality: models.FrameQuality = models.FrameQuality.ORIGINAL,
         out_type: FrameOutputType = FrameOutputType.BUFFER,
-        video_jpeg_quality: int | None = None,
+        video_as_bmp: bool = False,
     ) -> DataWithMeta[AnyFrame]:
         return self._get_segment_frame_provider(frame_number).get_frame(
             frame_number,
             quality=quality,
             out_type=out_type,
-            video_jpeg_quality=video_jpeg_quality,
+            video_as_bmp=video_as_bmp,
         )
 
     def get_frame_context_images_chunk(
@@ -644,22 +630,22 @@ class SegmentFrameProvider(IFrameProvider):
         *,
         quality: models.FrameQuality = models.FrameQuality.ORIGINAL,
         out_type: FrameOutputType = FrameOutputType.BUFFER,
-        video_jpeg_quality: int | None = None,
+        video_as_bmp: bool = False,
     ) -> DataWithMeta[AnyFrame]:
         return_type = DataWithMeta[AnyFrame]
 
         frame, frame_name = self._get_raw_frame(frame_number, quality=quality)
 
         if isinstance(frame, av.VideoFrame):
-            if out_type == FrameOutputType.BUFFER and video_jpeg_quality is not None:
-                mime = self.VIDEO_FRAME_JPEG_MIME
+            if out_type == FrameOutputType.BUFFER and video_as_bmp:
+                mime = self.VIDEO_FRAME_BMP_MIME
             else:
                 mime = self.VIDEO_FRAME_MIME
         else:
             mime = mimetypes.guess_type(frame_name)[0]
 
         frame = self._convert_frame(
-            frame, out_type, video_jpeg_quality=video_jpeg_quality
+            frame, out_type, video_as_bmp=video_as_bmp
         )
 
         return return_type(frame, mime=mime)

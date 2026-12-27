@@ -14,6 +14,37 @@ import { SerializedChapterMetaData, SerializedFramesMetaData } from './server-re
 import { ArgumentError } from './exceptions';
 import { FieldUpdateTrigger } from './common';
 import config from './config';
+import {
+    chooseNextPrefetchChunk,
+    computeMaxPrefetchAhead,
+    inferNavigationDirection,
+    NavigationDirection,
+    PrefetchSelectionInput,
+    shouldAbortPrefetch,
+} from './frames-prefetch';
+
+export {
+    chooseNextPrefetchChunk,
+    computeMaxPrefetchAhead,
+    inferNavigationDirection,
+    shouldAbortPrefetch,
+};
+export type { NavigationDirection, PrefetchSelectionInput };
+
+interface DemandRequestState {
+    chunkIndex: number;
+    controller: AbortController;
+    aborted: boolean;
+    error: unknown;
+    promise: Promise<void>;
+}
+
+interface PrefetchRequestState {
+    chunkIndex: number;
+    controller: AbortController;
+    aborted: boolean;
+    promise: Promise<void>;
+}
 
 // frame storage by job id
 const frameDataCache: Record<string, {
@@ -25,10 +56,13 @@ const frameDataCache: Record<string, {
     forwardStep: number;
     latestFrameDecodeRequest: number | null;
     latestContextImagesRequest: number | null;
+    lastRequestedFrame: number | null;
+    currentChunkIndex: number | null;
+    direction: NavigationDirection;
     provider: FrameDecoder;
-    prefetchAnalyzer: PrefetchAnalyzer;
     decodedBlocksCacheSize: number;
-    activeChunkRequest: Promise<void> | null;
+    activeDemandRequest: DemandRequestState | null;
+    activePrefetchRequest: PrefetchRequestState | null;
     activeContextRequest: Promise<Record<number, ImageBitmap>> | null;
     segmentFrameNumbers: number[];
     contextCache: Record<number, {
@@ -36,7 +70,7 @@ const frameDataCache: Record<string, {
         timestamp: number;
         size: number;
     }>;
-    getChunk: (chunkIndex: number, quality: ChunkQuality) => Promise<ArrayBuffer>;
+    getChunk: (chunkIndex: number, quality: ChunkQuality, signal?: AbortSignal) => Promise<ArrayBuffer>;
     getMeta: () => Promise<FramesMetaData>;
 }> = {};
 
@@ -405,253 +439,373 @@ export class FrameData {
     }
 }
 
-class PrefetchAnalyzer {
-    #requestedFrames: number[];
-    #meta: FramesMetaData;
-    #getDataFrameNumber: (frameNumber: number) => number;
+function isAbortError(error: unknown): boolean {
+    return error instanceof Error && error.name === 'AbortError';
+}
 
-    constructor(meta: FramesMetaData, dataFrameNumberGetter: (frameNumber: number) => number) {
-        this.#requestedFrames = [];
-        this.#meta = meta;
-        this.#getDataFrameNumber = dataFrameNumberGetter;
+function cancelPrefetch(jobID: number): void {
+    const cache = frameDataCache[jobID];
+    if (!cache?.activePrefetchRequest) {
+        return;
     }
 
-    shouldPrefetchNext(current: number, isPlaying: boolean, isChunkCached: (chunk) => boolean): boolean {
-        if (isPlaying) {
-            return true;
-        }
+    const request = cache.activePrefetchRequest;
+    cache.activePrefetchRequest = null;
+    request.aborted = true;
+    request.controller.abort();
+}
 
-        const currentDataFrameNumber = this.#getDataFrameNumber(current);
-        const currentChunk = this.#meta.getFrameChunkIndex(currentDataFrameNumber);
-        const { length } = this.#requestedFrames;
-        const isIncreasingOrder = this.#requestedFrames
-            .every((val, index) => index === 0 || val > this.#requestedFrames[index - 1]);
+function cancelDemand(jobID: number): void {
+    const cache = frameDataCache[jobID];
+    if (!cache?.activeDemandRequest) {
+        return;
+    }
+
+    const request = cache.activeDemandRequest;
+    cache.activeDemandRequest = null;
+    request.aborted = true;
+    request.controller.abort();
+}
+
+function schedulePrefetch(jobID: number, meta: FramesMetaData): void {
+    const cache = frameDataCache[jobID];
+    if (
+        !cache ||
+        cache.currentChunkIndex === null ||
+        cache.activeDemandRequest !== null ||
+        cache.decodedBlocksCacheSize <= 1
+    ) {
+        return;
+    }
+
+    const { currentChunkIndex } = cache;
+    const cachedChunks = new Set<number>(cache.provider.cachedChunks(false));
+    let currentFrameIndex: number | undefined;
+    if (cache.lastRequestedFrame !== null) {
+        try {
+            const dataFrameNumber = meta.getDataFrameNumber(cache.lastRequestedFrame - cache.jobStartFrame);
+            currentFrameIndex = meta.getFrameIndex(dataFrameNumber);
+        } catch {
+            currentFrameIndex = undefined;
+        }
+    }
+
+    const desiredChunk = chooseNextPrefetchChunk({
+        currentChunkIndex,
+        chunkCount: meta.chunkCount,
+        direction: cache.direction,
+        decodedBlocksCacheSize: cache.decodedBlocksCacheSize,
+        cachedChunks,
+        isPlaying: cache.decodeForward,
+        forwardStep: cache.forwardStep,
+        chunkSize: cache.chunkSize,
+        currentFrameIndex,
+    });
+
+    if (
+        shouldAbortPrefetch(
+            cache.activePrefetchRequest?.chunkIndex ?? null,
+            currentChunkIndex,
+            true,
+            desiredChunk,
+        )
+    ) {
+        cancelPrefetch(jobID);
+    }
+
+    if (cache.activePrefetchRequest !== null || desiredChunk === null || desiredChunk === currentChunkIndex) {
+        return;
+    }
+
+    const controller = new AbortController();
+    let resolvePrefetch!: () => void;
+    const promise = new Promise<void>((resolvePromise) => {
+        resolvePrefetch = resolvePromise;
+    });
+
+    const prefetchState: PrefetchRequestState = {
+        chunkIndex: desiredChunk,
+        controller,
+        aborted: false,
+        promise,
+    };
+    cache.activePrefetchRequest = prefetchState;
+
+    const releasePrefetch = (chainNext: boolean): void => {
+        if (cache.activePrefetchRequest === prefetchState) {
+            cache.activePrefetchRequest = null;
+        }
+        resolvePrefetch();
         if (
-            length && (isIncreasingOrder && current > this.#requestedFrames[length - 1]) &&
-            (
-                this.#meta.getFrameIndex(currentDataFrameNumber) % this.#meta.chunkSize
-            ) >= Math.ceil(this.#meta.chunkSize / 2) &&
-            !isChunkCached(currentChunk + 1)
+            chainNext &&
+            !prefetchState.aborted &&
+            frameDataCache[jobID] === cache &&
+            cache.activeDemandRequest === null
         ) {
-            // is increasing order including the current frame
-            // if current is in the middle+ of the chunk
-            // if the next chunk was not cached yet
-            return true;
+            schedulePrefetch(jobID, meta);
+        }
+    };
+
+    cache.getChunk(desiredChunk, ChunkQuality.COMPRESSED, controller.signal).then((chunk: ArrayBuffer) => {
+        if (
+            prefetchState.aborted ||
+            frameDataCache[jobID] !== cache ||
+            cache.activePrefetchRequest !== prefetchState ||
+            cache.activeDemandRequest !== null ||
+            cache.decodedBlocksCacheSize <= 1 ||
+            cache.provider.isChunkCached(desiredChunk)
+        ) {
+            releasePrefetch(false);
+            return;
         }
 
-        return false;
-    }
-
-    addRequested(frame: number): void {
-        // latest requested frame is bubbling (array is unique)
-        const indexOf = this.#requestedFrames.indexOf(frame);
-        if (indexOf !== -1) {
-            this.#requestedFrames.splice(indexOf, 1);
+        if (cache.currentChunkIndex !== null) {
+            cache.provider.setProtectedChunk(cache.currentChunkIndex);
         }
 
-        this.#requestedFrames.push(frame);
-
-        // only half of chunk size is considered in this logic
-        const limit = Math.ceil(this.#meta.chunkSize / 2);
-        if (this.#requestedFrames.length > limit) {
-            this.#requestedFrames.shift();
+        const chunkFrameNumbers = cache.segmentFrameNumbers.slice(
+            desiredChunk * cache.chunkSize,
+            (desiredChunk + 1) * cache.chunkSize,
+        );
+        if (!chunkFrameNumbers.length) {
+            releasePrefetch(false);
+            return;
         }
-    }
+
+        cache.provider.requestDecodeBlock(
+            chunk,
+            desiredChunk,
+            chunkFrameNumbers,
+            () => {},
+            () => {
+                releasePrefetch(true);
+            },
+            () => {
+                releasePrefetch(false);
+            },
+        );
+    }).catch(() => {
+        releasePrefetch(false);
+    });
 }
 
 Object.defineProperty(FrameData.prototype.data, 'implementation', {
     async value(this: FrameData, onServerRequest) {
-        const {
-            provider, prefetchAnalyzer, chunkSize, jobStartFrame,
-            decodeForward, forwardStep, decodedBlocksCacheSize, segmentFrameNumbers,
-        } = frameDataCache[this.jobID];
-        const meta = await frameDataCache[this.jobID].getMeta();
+        const cache = frameDataCache[this.jobID];
+        if (!cache) {
+            return Promise.reject(this.number);
+        }
+
+        const requestId = +_.uniqueId();
+        cache.latestFrameDecodeRequest = requestId;
+        const meta = await cache.getMeta();
+        if (frameDataCache[this.jobID] !== cache) {
+            return Promise.reject(this.number);
+        }
+
+        if (cache.latestFrameDecodeRequest !== requestId) {
+            // A newer request must not take away a frame that is ready:
+            // the canvas and a tool often ask for the same frame at the same time.
+            const readyFrame = cache.provider.frame(this.number);
+            if (readyFrame) {
+                return { renderWidth: this.width, renderHeight: this.height, imageData: readyFrame };
+            }
+            return Promise.reject(this.number);
+        }
+
+        const requestedDataFrameNumber = meta.getDataFrameNumber(this.number - cache.jobStartFrame);
+        const chunkIndex = meta.getFrameChunkIndex(requestedDataFrameNumber);
+
+        cache.direction = inferNavigationDirection(
+            cache.lastRequestedFrame,
+            this.number,
+            cache.direction,
+        );
+        cache.lastRequestedFrame = this.number;
+        cache.currentChunkIndex = chunkIndex;
+        cache.provider.setProtectedChunk(chunkIndex);
+
+        const cachedFrame = cache.provider.frame(this.number);
+        if (cachedFrame) {
+            if (cache.activeDemandRequest && cache.activeDemandRequest.chunkIndex !== chunkIndex) {
+                cancelDemand(this.jobID);
+            }
+            schedulePrefetch(this.jobID, meta);
+            return {
+                renderWidth: this.width,
+                renderHeight: this.height,
+                imageData: cachedFrame,
+            };
+        }
+
+        onServerRequest();
+
+        if (shouldAbortPrefetch(cache.activePrefetchRequest?.chunkIndex ?? null, chunkIndex, false)) {
+            cancelPrefetch(this.jobID);
+        }
+
+        if (cache.activeDemandRequest && cache.activeDemandRequest.chunkIndex !== chunkIndex) {
+            cancelDemand(this.jobID);
+        }
+
+        if (cache.activePrefetchRequest && cache.activePrefetchRequest.chunkIndex === chunkIndex) {
+            await cache.activePrefetchRequest.promise;
+            if (frameDataCache[this.jobID] !== cache || cache.latestFrameDecodeRequest !== requestId) {
+                throw this.number;
+            }
+
+            const prefetchedFrame = cache.provider.frame(this.number);
+            if (prefetchedFrame) {
+                schedulePrefetch(this.jobID, meta);
+                return {
+                    renderWidth: this.width,
+                    renderHeight: this.height,
+                    imageData: prefetchedFrame,
+                };
+            }
+        }
+
+        if (cache.activeDemandRequest && cache.activeDemandRequest.chunkIndex === chunkIndex) {
+            const existingDemand = cache.activeDemandRequest;
+            await existingDemand.promise;
+            if (frameDataCache[this.jobID] !== cache || cache.latestFrameDecodeRequest !== requestId) {
+                throw this.number;
+            }
+
+            const demandFrame = cache.provider.frame(this.number);
+            if (demandFrame) {
+                schedulePrefetch(this.jobID, meta);
+                return {
+                    renderWidth: this.width,
+                    renderHeight: this.height,
+                    imageData: demandFrame,
+                };
+            }
+
+            if (existingDemand.error && !existingDemand.aborted && !isAbortError(existingDemand.error)) {
+                throw existingDemand.error;
+            }
+        }
+
+        const controller = new AbortController();
+        let resolveDemandPromise!: () => void;
+        const demandPromise = new Promise<void>((resolvePromise) => {
+            resolveDemandPromise = resolvePromise;
+        });
+
+        const demandState: DemandRequestState = {
+            chunkIndex,
+            controller,
+            aborted: false,
+            error: null,
+            promise: demandPromise,
+        };
+        cache.activeDemandRequest = demandState;
 
         return new Promise<{
             renderWidth: number;
             renderHeight: number;
             imageData: ImageBitmap | Blob;
         }>((resolve, reject) => {
-            const requestId = +_.uniqueId();
-            const requestedDataFrameNumber = meta.getDataFrameNumber(this.number - jobStartFrame);
-            const chunkIndex = meta.getFrameChunkIndex(requestedDataFrameNumber);
-            const frame = provider.frame(this.number);
+            let wasResolved = false;
 
-            function findTheNextNotDecodedChunk(currentFrameIndex: number): number | null {
-                const { chunkCount } = meta;
-                let nextFrameIndex = currentFrameIndex + forwardStep;
-                let nextChunkIndex = Math.floor(nextFrameIndex / chunkSize);
-                while (nextChunkIndex === chunkIndex) {
-                    nextFrameIndex += forwardStep;
-                    nextChunkIndex = Math.floor(nextFrameIndex / chunkSize);
+            const finishDemand = (): void => {
+                if (cache.activeDemandRequest === demandState) {
+                    cache.activeDemandRequest = null;
                 }
+                resolveDemandPromise();
+            };
 
-                if (nextChunkIndex < 0 || chunkCount <= nextChunkIndex) {
-                    return null;
-                }
-
-                if (provider.isChunkCached(nextChunkIndex)) {
-                    return findTheNextNotDecodedChunk(nextFrameIndex);
-                }
-
-                return nextChunkIndex;
-            }
-
-            if (frame) {
+            const failDemand = (error: unknown): void => {
+                demandState.error = error;
+                finishDemand();
                 if (
-                    prefetchAnalyzer.shouldPrefetchNext(
-                        this.number,
-                        decodeForward,
-                        (chunk) => provider.isChunkCached(chunk),
-                    ) && decodedBlocksCacheSize > 1 && !frameDataCache[this.jobID].activeChunkRequest
+                    demandState.aborted ||
+                    isAbortError(error) ||
+                    error instanceof RequestOutdatedError ||
+                    frameDataCache[this.jobID] !== cache ||
+                    cache.latestFrameDecodeRequest !== requestId
                 ) {
-                    const nextChunkIndex = findTheNextNotDecodedChunk(
-                        meta.getFrameIndex(requestedDataFrameNumber),
-                    );
-                    const predecodeChunksMax = Math.floor(decodedBlocksCacheSize / 2);
-                    if (nextChunkIndex !== null &&
-                        nextChunkIndex <= chunkIndex + predecodeChunksMax
-                    ) {
-                        frameDataCache[this.jobID].activeChunkRequest = new Promise((resolveForward) => {
-                            const releasePromise = (): void => {
-                                resolveForward();
-                                frameDataCache[this.jobID].activeChunkRequest = null;
-                            };
-
-                            frameDataCache[this.jobID].getChunk(
-                                nextChunkIndex, ChunkQuality.COMPRESSED,
-                            ).then((chunk: ArrayBuffer) => {
-                                if (!(this.jobID in frameDataCache)) {
-                                    // check if frameDataCache still exist
-                                    // as it may be released during chunk request
-                                    resolveForward();
-                                    return;
-                                }
-
-                                provider.cleanup(1);
-                                provider.requestDecodeBlock(
-                                    chunk,
-                                    nextChunkIndex,
-                                    segmentFrameNumbers.slice(
-                                        nextChunkIndex * chunkSize,
-                                        (nextChunkIndex + 1) * chunkSize,
-                                    ),
-                                    () => {},
-                                    releasePromise,
-                                    releasePromise,
-                                );
-                            }).catch(() => {
-                                releasePromise();
-                            });
-                        });
-                    }
+                    reject(this.number);
+                } else {
+                    reject(error);
                 }
+            };
 
-                resolve({
-                    renderWidth: this.width,
-                    renderHeight: this.height,
-                    imageData: frame,
-                });
-                prefetchAnalyzer.addRequested(this.number);
-                return;
-            }
-
-            onServerRequest();
-            frameDataCache[this.jobID].latestFrameDecodeRequest = requestId;
-            (frameDataCache[this.jobID].activeChunkRequest || Promise.resolve()).finally(() => {
-                if (frameDataCache[this.jobID]?.latestFrameDecodeRequest !== requestId) {
-                    // not relevant request anymore
+            cache.getChunk(chunkIndex, ChunkQuality.COMPRESSED, controller.signal).then((chunk: ArrayBuffer) => {
+                if (
+                    demandState.aborted ||
+                    frameDataCache[this.jobID] !== cache ||
+                    cache.latestFrameDecodeRequest !== requestId
+                ) {
+                    finishDemand();
                     reject(this.number);
                     return;
                 }
 
-                // it might appear during previous decoding, so, check again
-                const currentFrame = provider.frame(this.number);
-                if (currentFrame) {
-                    resolve({
-                        renderWidth: this.width,
-                        renderHeight: this.height,
-                        imageData: currentFrame,
-                    });
-                    prefetchAnalyzer.addRequested(this.number);
-                    return;
-                }
+                const chunkFrameNumbers = cache.segmentFrameNumbers.slice(
+                    chunkIndex * cache.chunkSize,
+                    (chunkIndex + 1) * cache.chunkSize,
+                );
 
-                frameDataCache[this.jobID].activeChunkRequest = new Promise<void>((
-                    resolveLoadAndDecode,
-                ) => {
-                    let wasResolved = false;
-                    frameDataCache[this.jobID].getChunk(
-                        chunkIndex, ChunkQuality.COMPRESSED,
-                    ).then((chunk: ArrayBuffer) => {
-                        try {
-                            if (!(this.jobID in frameDataCache)) {
-                                // check if frameDataCache still exist
-                                // as it may be released during chunk request
-                                resolveLoadAndDecode();
-                                reject(this.number);
-                                return;
-                            }
-
-                            provider
-                                .requestDecodeBlock(
-                                    chunk,
-                                    chunkIndex,
-                                    segmentFrameNumbers.slice(
-                                        chunkIndex * chunkSize,
-                                        (chunkIndex + 1) * chunkSize,
-                                    ),
-                                    (_frame: number, bitmap: ImageBitmap | Blob) => {
-                                        if (decodeForward) {
-                                            // resolve immediately only if is not playing
-                                            return;
-                                        }
-
-                                        if (frameDataCache[this.jobID].latestFrameDecodeRequest === requestId &&
-                                            this.number === _frame
-                                        ) {
-                                            wasResolved = true;
-                                            resolve({
-                                                renderWidth: this.width,
-                                                renderHeight: this.height,
-                                                imageData: bitmap,
-                                            });
-                                            prefetchAnalyzer.addRequested(this.number);
-                                        }
-                                    },
-                                    () => {
-                                        frameDataCache[this.jobID].activeChunkRequest = null;
-                                        resolveLoadAndDecode();
-                                        const decodedFrame = provider.frame(this.number);
-                                        if (decodeForward) {
-                                            // resolve after decoding everything if playing
-                                            resolve({
-                                                renderWidth: this.width,
-                                                renderHeight: this.height,
-                                                imageData: decodedFrame,
-                                            });
-                                        } else if (!wasResolved) {
-                                            reject(this.number);
-                                        }
-                                    },
-                                    (error: Error | RequestOutdatedError) => {
-                                        frameDataCache[this.jobID].activeChunkRequest = null;
-                                        resolveLoadAndDecode();
-                                        if (error instanceof RequestOutdatedError) {
-                                            reject(this.number);
-                                        } else {
-                                            reject(error);
-                                        }
-                                    },
-                                );
-                        } catch (error) {
-                            reject(error);
+                cache.provider.requestDecodeBlock(
+                    chunk,
+                    chunkIndex,
+                    chunkFrameNumbers,
+                    (_frame: number, bitmap: ImageBitmap | Blob) => {
+                        if (cache.decodeForward || demandState.aborted) {
+                            // resolve immediately only if is not playing
+                            return;
                         }
-                    }).catch((error) => {
-                        reject(error);
-                        resolveLoadAndDecode(error);
-                    });
-                });
+
+                        if (
+                            frameDataCache[this.jobID] === cache &&
+                            cache.latestFrameDecodeRequest === requestId &&
+                            this.number === _frame
+                        ) {
+                            wasResolved = true;
+                            resolve({
+                                renderWidth: this.width,
+                                renderHeight: this.height,
+                                imageData: bitmap,
+                            });
+                        }
+                    },
+                    () => {
+                        finishDemand();
+                        if (demandState.aborted || frameDataCache[this.jobID] !== cache) {
+                            if (!wasResolved) {
+                                reject(this.number);
+                            }
+                            return;
+                        }
+
+                        if (cache.latestFrameDecodeRequest === requestId && !wasResolved) {
+                            const decodedFrame = cache.provider.frame(this.number);
+                            if (decodedFrame) {
+                                wasResolved = true;
+                                resolve({
+                                    renderWidth: this.width,
+                                    renderHeight: this.height,
+                                    imageData: decodedFrame,
+                                });
+                            } else {
+                                reject(this.number);
+                            }
+                        } else if (!wasResolved) {
+                            reject(this.number);
+                        }
+
+                        if (cache.currentChunkIndex !== null) {
+                            schedulePrefetch(this.jobID, meta);
+                        }
+                    },
+                    (error: Error | RequestOutdatedError) => {
+                        failDemand(error);
+                    },
+                );
+            }).catch((error: unknown) => {
+                failDemand(error);
             });
         });
     },
@@ -914,7 +1068,7 @@ export async function getFrame(
     isPlaying: boolean,
     step: number,
     dimension: DimensionType,
-    getChunk: (chunkIndex: number, quality: ChunkQuality) => Promise<ArrayBuffer>,
+    getChunk: (chunkIndex: number, quality: ChunkQuality, signal?: AbortSignal) => Promise<ArrayBuffer>,
 ): Promise<FrameData> {
     const dataCacheExists = jobID in frameDataCache;
 
@@ -943,8 +1097,11 @@ export async function getFrame(
             mode,
             jobStartFrame,
             segmentFrameNumbers: meta.getSegmentFrameNumbers(jobStartFrame),
-            decodeForward: isPlaying,
-            forwardStep: step,
+            decodeForward: Boolean(isPlaying),
+            forwardStep: step || 1,
+            lastRequestedFrame: null,
+            currentChunkIndex: null,
+            direction: 1,
             provider: new FrameDecoder(
                 blockType,
                 decodedBlocksCacheSize,
@@ -953,9 +1110,9 @@ export async function getFrame(
                 ),
                 dimension,
             ),
-            prefetchAnalyzer: new PrefetchAnalyzer(meta, dataFrameNumberGetter),
             decodedBlocksCacheSize,
-            activeChunkRequest: null,
+            activeDemandRequest: null,
+            activePrefetchRequest: null,
             activeContextRequest: null,
             latestFrameDecodeRequest: null,
             latestContextImagesRequest: null,
@@ -992,8 +1149,8 @@ export async function getFrame(
     const frameIndex = framesMetaData.getFrameIndex(dataFrameNumber);
     const frameMeta = framesMetaData.frames[frameIndex];
     frameDataCache[jobID].provider.setRenderSize(frameMeta.width, frameMeta.height);
-    frameDataCache[jobID].decodeForward = isPlaying;
-    frameDataCache[jobID].forwardStep = step;
+    frameDataCache[jobID].decodeForward = Boolean(isPlaying);
+    frameDataCache[jobID].forwardStep = step || 1;
 
     const meta = await frameDataCache[jobID].getMeta();
 
@@ -1094,6 +1251,8 @@ export async function getJobFrameNumbers(jobID: number): Promise<number[]> {
 
 export function clear(jobID: number): void {
     if (jobID in frameDataCache) {
+        cancelPrefetch(jobID);
+        cancelDemand(jobID);
         frameDataCache[jobID].provider.close();
         for (const contextImagesByFrame of Object.values(frameDataCache[jobID].contextCache)) {
             for (const image of Object.values(contextImagesByFrame.data)) {

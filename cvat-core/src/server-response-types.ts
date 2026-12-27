@@ -531,9 +531,16 @@ export interface SerializedFunctionRequest {
     ended: string | null;
     exc_info: string;
     progress: number | null;
+    processed_frames?: number;
+    total_frames?: number | null;
+    failed_frames?: number[];
+    failed_frames_count?: number;
+    speed?: number | null;
     function: {
         id: number | string;
         task: number;
+        job?: number;
+        threshold?: number | null;
     };
 }
 
