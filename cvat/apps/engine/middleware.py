@@ -6,7 +6,65 @@ from typing import Protocol
 from uuid import uuid4
 
 from django.conf import settings
+from django.middleware.gzip import GZipMiddleware
 from django.utils.timezone import now
+
+
+class SelectiveGZipMiddleware(GZipMiddleware):
+    """Skip gzip for already-compressed media and HTTP 206 range responses."""
+
+    _COMPRESSIBLE_MEDIA_TYPES = frozenset(
+        {
+            "image/svg+xml",
+            "image/bmp",
+            "image/x-ms-bmp",
+            "image/x.point-cloud-data",
+            "audio/wav",
+            "audio/x-wav",
+            "audio/wave",
+        }
+    )
+    _SKIP_CONTENT_TYPE_PREFIXES = ("image/", "video/", "audio/")
+    _SKIP_CONTENT_TYPES = frozenset(
+        {
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/gzip",
+            "application/x-gzip",
+            "application/x-bzip",
+            "application/x-bzip2",
+            "application/x-xz",
+            "application/zstd",
+            "application/x-7z-compressed",
+            "application/x-rar-compressed",
+            "application/vnd.rar",
+            "application/pdf",
+            "application/x-tar",
+        }
+    )
+
+    @classmethod
+    def _should_skip_compression(cls, response) -> bool:
+        if response.status_code == 206 or response.has_header("Content-Range"):
+            return True
+
+        raw_content_type = response.headers.get("Content-Type", "")
+        media_type = raw_content_type.split(";", 1)[0].strip().lower()
+        if not media_type:
+            return False
+
+        if media_type in cls._COMPRESSIBLE_MEDIA_TYPES:
+            return False
+
+        return media_type in cls._SKIP_CONTENT_TYPES or media_type.startswith(
+            cls._SKIP_CONTENT_TYPE_PREFIXES
+        )
+
+    def process_response(self, request, response):
+        if self._should_skip_compression(response):
+            return response
+
+        return super().process_response(request, response)
 
 
 class WithUUID(Protocol):

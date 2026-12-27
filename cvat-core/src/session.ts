@@ -347,12 +347,13 @@ function buildDuplicatedAPI(prototype): void {
                     );
                     return result;
                 },
-                async chunk(chunkIndex, quality) {
+                async chunk(chunkIndex, quality, signal) {
                     const result = await PluginRegistry.apiWrapper.call(
                         this,
                         prototype.frames.chunk,
                         chunkIndex,
                         quality,
+                        signal,
                     );
                     return result;
                 },
@@ -546,7 +547,7 @@ export class Session {
             frameFrom: number,
             frameTo: number,
         ) => Promise<number | null>;
-        chunk: (chunk: number, quality: ChunkQuality) => Promise<ArrayBuffer>;
+        chunk: (chunk: number, quality: ChunkQuality, signal?: AbortSignal) => Promise<ArrayBuffer>;
         hasUnsavedChanges: () => boolean;
     };
 
