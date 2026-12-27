@@ -241,7 +241,7 @@
                 .ant-select-selector {
                     border-color: rgba(0, 0, 0, 12%);
                     border-radius: $border-radius-base;
-                    background: rgba(255, 255, 255, 72%);
+                    background: var(--cvat-color-bg-container, #ffffff);
                 }
             }
         }
@@ -600,7 +600,7 @@
                 margin-right: $grid-unit-size * 0.5;
                 padding: 0 $grid-unit-size * 0.5;
                 border-radius: $border-radius-base;
-                background: rgba(255, 255, 255, 72%);
+                background: var(--cvat-color-bg-container, #ffffff);
                 color: $text-color;
                 font-weight: 600;
                 line-height: $grid-unit-size * 2.5;

@@ -47,7 +47,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
 
     return {
         job,
-        serverVersion: server.version as string,
+        serverVersion: server?.version ?? 'unknown',
         uiVersion: packageVersion.ui,
     };
 }

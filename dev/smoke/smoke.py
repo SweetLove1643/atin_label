@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 parser = argparse.ArgumentParser()
 parser.add_argument("out", type=Path)
 parser.add_argument("--url", default="http://127.0.0.1:8088")
+parser.add_argument("--theme", choices=["light", "dark"], default="light")
 opts = parser.parse_args()
 opts.out.mkdir(parents=True, exist_ok=True)
 sys.stdout.reconfigure(encoding="utf-8")
@@ -23,11 +24,14 @@ sys.stdout.reconfigure(encoding="utf-8")
 problems = []
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome", headless=True)
-    page = browser.new_page(viewport={"width": 1366, "height": 768})
+    page = browser.new_page(viewport={"width": 1366, "height": 768}, color_scheme=opts.theme)
     page.set_default_timeout(20000)
     page.on("console", lambda m: m.type == "error" and problems.append(f"console: {m.text[:300]}"))
     page.on("pageerror", lambda e: problems.append(f"exception: {str(e)[:300]}"))
     page.on("response", lambda r: r.status >= 400 and problems.append(f"HTTP {r.status} {r.request.method} {r.url[:160]}"))
+
+    page.on("request", lambda r: r.url.startswith("http") and not r.url.startswith(opts.url)
+            and problems.append(f"outside request: {r.url[:160]}"))
 
     def visit(name, path, selector):
         problems.clear()
@@ -41,6 +45,9 @@ with sync_playwright() as p:
             problems.append(str(exc).splitlines()[0])
         took = time.perf_counter() - start
         page.wait_for_timeout(1500)
+        extra = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        if extra > 0:
+            problems.append(f"page is {extra}px wider than the window")
         page.screenshot(path=opts.out / f"{name}.png")
         print(f"{state} {name} {took:.1f}s {page.url}")
         for line in dict.fromkeys(problems):
@@ -55,6 +62,7 @@ with sync_playwright() as p:
     by_task = {}
     for job in jobs:
         by_task.setdefault(job["task_id"], job["id"])
+    visit("home", "/", ".cvat-my-work-page")
     visit("tasks", "/tasks", ".cvat-tasks-list-item, .cvat-empty-tasks-list")
     visit("projects", "/projects", ".cvat-projects-page")
     visit("jobs", "/jobs", ".cvat-jobs-page")

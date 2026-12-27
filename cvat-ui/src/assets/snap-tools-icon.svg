@@ -5,9 +5,9 @@
     <path d="M1 0H5V13C5 16.866 8.13401 20 12 20C15.866 20 19 16.866 19 13V0H23V13C23 19.6274 17.6274 25 12 25C5.37258 25 1 19.6274 1 13V0Z" fill="currentColor"/>
     
     <!-- North pole cap - white with black border, positioned on left arm, longer -->
-    <rect x="1" y="-2" width="4" height="4" rx="0.5" fill="white" stroke="black" stroke-width="0.5"/>
+    <rect x="1" y="-2" width="4" height="4" rx="0.5" fill="white" stroke="currentColor" stroke-width="0.5"/>
     
     <!-- South pole cap - white with black border, positioned on right arm, longer -->
-    <rect x="19" y="-2" width="4" height="4" rx="0.5" fill="white" stroke="black" stroke-width="0.5"/>
+    <rect x="19" y="-2" width="4" height="4" rx="0.5" fill="white" stroke="currentColor" stroke-width="0.5"/>
   </g>
 </svg>

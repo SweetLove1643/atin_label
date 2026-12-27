@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="25" viewBox="0 0 40 40"
-    fill="none" stroke="#303030" stroke-width="1.6">
+    fill="none" stroke="currentColor" stroke-width="1.6">
     <defs>
         <mask id="polygon-minus-badge-space" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40">
             <rect width="40" height="40" fill="white" stroke="none"/>
