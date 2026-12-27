@@ -86,7 +86,7 @@ module.exports = (env, argv = {}) => {
             proxy: [{
                 context: (param) =>
                     param.match(
-                        /\/api\/.*|analytics\/.*|static\/.*|admin(?:\/(.*))?.*|profiler(?:\/(.*))?.*|documentation\/.*|django-rq(?:\/(.*))?/gm,
+                        /\/api\/.*|static\/.*|admin(?:\/(.*))?.*|profiler(?:\/(.*))?.*|documentation\/.*|django-rq(?:\/(.*))?/gm,
                     ),
                 target: env && env.API_URL,
                 secure: false,
@@ -237,6 +237,7 @@ module.exports = (env, argv = {}) => {
                     {
                         from: 'plugins/**/assets/*.(onnx|js|png)',
                         to  : 'assets/[name][ext]',
+                        noErrorOnMissing: true,
                     },
                 ],
             }),

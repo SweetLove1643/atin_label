@@ -54,7 +54,6 @@ interface StateToProps {
     shortcutsModalVisible: boolean;
     changePasswordDialogShown: boolean;
     logoutFetching: boolean;
-    isAnalyticsPluginActive: boolean;
     organizationFetching: boolean;
     currentOrganization: any | null;
     organizationsList: Organization[];
@@ -95,7 +94,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
             fetching: logoutFetching,
             showChangePasswordDialog: changePasswordDialogShown,
         },
-        plugins: { list },
         about,
         shortcuts: { normalizedKeyMap, keyMap, visibleShortcutsHelp: shortcutsModalVisible },
         settings: { showDialog: settingsModalVisible },
@@ -120,7 +118,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         shortcutsModalVisible,
         changePasswordDialogShown,
         logoutFetching,
-        isAnalyticsPluginActive: list.ANALYTICS,
         organizationFetching,
         currentOrganization,
         organizationsList,
@@ -161,7 +158,6 @@ function HeaderComponent(props: Props): JSX.Element {
         settingsModalVisible,
         shortcutsModalVisible,
         switchSettingsShortcut,
-        isAnalyticsPluginActive,
         organizationFetching,
         currentOrganization,
         organizationsList,
@@ -279,7 +275,7 @@ function HeaderComponent(props: Props): JSX.Element {
 
     const resetOrganization = (): void => {
         localStorage.removeItem('currentOrganization');
-        if (/(webhooks)|(\d+)/.test(window.location.pathname)) {
+        if (/\d+/.test(window.location.pathname)) {
             window.location.pathname = '/';
         } else {
             window.location.reload();
@@ -488,19 +484,6 @@ function HeaderComponent(props: Props): JSX.Element {
                 >
                     Models
                 </Button>
-                {isAnalyticsPluginActive && user.hasAnalyticsAccess ? (
-                    <Button
-                        className={getButtonClassName('analytics', false)}
-                        type='link'
-                        href='/analytics'
-                        onClick={(event: React.MouseEvent): void => {
-                            event.preventDefault();
-                            window.open('/analytics', '_blank');
-                        }}
-                    >
-                        Analytics
-                    </Button>
-                ) : null}
             </div>
             <div className='cvat-right-header'>
                 {repository ? (

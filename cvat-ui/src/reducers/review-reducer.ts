@@ -7,15 +7,13 @@ import config from 'config';
 import { AnnotationActionTypes } from 'actions/annotation-actions';
 import { ReviewActionTypes } from 'actions/review-actions';
 import { AuthActionTypes } from 'actions/auth-actions';
-import { QualityConflict, DimensionType } from 'cvat-core-wrapper';
+import { DimensionType } from 'cvat-core-wrapper';
 import { ReviewState } from '.';
 
 const defaultState: ReviewState = {
     issues: [],
     latestComments: [],
     frameIssues: [],
-    conflicts: [],
-    frameConflicts: [],
     newIssue: {
         position: null,
         source: null,
@@ -39,19 +37,15 @@ export default function (state: ReviewState = defaultState, action: any): Review
 
             const {
                 issues,
-                conflicts,
                 frameData: { number: frame },
             } = action.payload;
 
             const frameIssues = issues.filter((issue: any): boolean => issue.frame === frame);
-            const frameConflicts = conflicts.filter((conflict: QualityConflict): boolean => conflict.frame === frame);
 
             return {
                 ...state,
                 issues,
                 frameIssues,
-                conflicts,
-                frameConflicts,
             };
         }
         case AnnotationActionTypes.CHANGE_FRAME:
@@ -87,15 +81,10 @@ export default function (state: ReviewState = defaultState, action: any): Review
         }
         case AnnotationActionTypes.CHANGE_FRAME_SUCCESS: {
             const { number: frame } = action.payload;
-            let frameConflicts: QualityConflict[] = [];
-            if (state.conflicts.length) {
-                frameConflicts = state.conflicts.filter((conflict) => conflict.frame === frame);
-            }
 
             return {
                 ...state,
                 frameIssues: state.issues.filter((issue: any): boolean => issue.frame === frame),
-                frameConflicts,
             };
         }
         case ReviewActionTypes.START_ISSUE: {

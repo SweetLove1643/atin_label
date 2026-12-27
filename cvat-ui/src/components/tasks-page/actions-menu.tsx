@@ -10,7 +10,7 @@ import Modal from 'antd/lib/modal';
 import Dropdown from 'antd/lib/dropdown';
 
 import {
-    RQStatus, Task, User, Organization, DimensionType,
+    RQStatus, Task, User, Organization,
 } from 'cvat-core-wrapper';
 import { useDropdownEditField, usePlugins } from 'utils/hooks';
 
@@ -18,7 +18,6 @@ import { CombinedState } from 'reducers';
 import { exportActions } from 'actions/export-actions';
 import { importActions } from 'actions/import-actions';
 import { modelsActions } from 'actions/models-actions';
-import { mergeConsensusJobsAsync } from 'actions/consensus-actions';
 
 import {
     deleteTaskAsync, getTasksAsync, switchMoveTaskModalVisible, updateTaskAsync,
@@ -48,14 +47,12 @@ function TaskActionsComponent(props: Readonly<Props>): JSX.Element {
     const pluginActions = usePlugins((state: CombinedState) => state.plugins.components.taskActions.items, props);
     const {
         activeInference,
-        mergingConsensus,
         currentOrganization,
         selectedIds,
         currentTasks,
         tasksQuery,
     } = useSelector((state: CombinedState) => ({
         activeInference: state.models.inferences[taskInstance.id],
-        mergingConsensus: state.consensus.actions.merging,
         currentOrganization: state.organizations.current as Organization | null,
         selectedIds: state.tasks.selected,
         currentTasks: state.tasks.current,
@@ -83,22 +80,6 @@ function TaskActionsComponent(props: Readonly<Props>): JSX.Element {
             window.open(taskInstance.bugTracker, '_blank', 'noopener noreferrer');
         }
     }, [taskInstance.bugTracker]);
-
-    const onMergeConsensusJobs = useCallback(() => {
-        Modal.confirm({
-            title: 'The replica jobs will be merged',
-            content: 'Existing annotations in parent jobs will be updated. Continue?',
-            className: 'cvat-modal-confirm-consensus-merge-task',
-            onOk: () => {
-                dispatch(mergeConsensusJobsAsync(taskInstance));
-            },
-            okButtonProps: {
-                type: 'primary',
-                danger: true,
-            },
-            okText: 'Merge',
-        });
-    }, [taskInstance]);
 
     const onExportDataset = useCallback(() => {
         dispatch(exportActions.openExportDatasetModal(taskInstance));
@@ -254,15 +235,12 @@ function TaskActionsComponent(props: Readonly<Props>): JSX.Element {
     } else {
         menuItems = TaskActionsItems({
             startEditField,
-            taskId: taskInstance.id,
             projectId: taskInstance.projectId,
             isAutomaticAnnotationEnabled: (
                 activeInference &&
                 ![RQStatus.FAILED, RQStatus.FINISHED].includes(activeInference.status)
             ),
-            isMergingConsensusEnabled: mergingConsensus[`task_${taskInstance.id}`],
             pluginActions,
-            onMergeConsensusJobs,
             onOpenBugTracker: taskInstance.bugTracker ? onOpenBugTracker : null,
             onUploadAnnotations,
             onExportDataset,
@@ -272,7 +250,6 @@ function TaskActionsComponent(props: Readonly<Props>): JSX.Element {
             onDeleteTask,
             selectedIds,
             isExportDatasetDisabled,
-            isQualityControlDisabled: taskInstance.dimension === DimensionType.DIMENSION_1D,
         }, props);
     }
 

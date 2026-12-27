@@ -903,11 +903,6 @@ export class Job extends Session {
         return result;
     }
 
-    async mergeConsensusJobs(): Promise<string> {
-        const result = await PluginRegistry.apiWrapper.call(this, Job.prototype.mergeConsensusJobs);
-        return result;
-    }
-
     async statistics(): Promise<ResourceStatistics> {
         const result = await PluginRegistry.apiWrapper.call(this, Job.prototype.statistics);
         return result;
@@ -1325,11 +1320,6 @@ export class Task extends Session {
 
     async delete(): Promise<void> {
         const result = await PluginRegistry.apiWrapper.call(this, Task.prototype.delete);
-        return result;
-    }
-
-    async mergeConsensusJobs(): Promise<string> {
-        const result = await PluginRegistry.apiWrapper.call(this, Task.prototype.mergeConsensusJobs);
         return result;
     }
 

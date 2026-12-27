@@ -9,11 +9,11 @@ import {
 } from 'cvat-canvas-wrapper';
 import { OrientationVisibility } from 'cvat-canvas3d-wrapper';
 import {
-    Webhook, MLModel, Organization, Job, Task, Project, Label, User,
-    QualityConflict, QualityConflictRequirement, FramesMetaData, RQStatus, Event, Invitation, SerializedAPISchema,
-    Request, JobValidationLayout, QualitySettings, TaskValidationLayout, ObjectState,
-    ConsensusSettings, AboutData, ShapeType, ObjectType, ApiToken, AudioIntervalState,
-    Membership, AnnotationFormats, CloudStorage, UserGrowthData,
+    MLModel, Organization, Job, Task, Project, Label, User,
+    FramesMetaData, RQStatus, Event, Invitation, SerializedAPISchema,
+    Request, JobValidationLayout, ObjectState,
+    AboutData, ShapeType, ObjectType, ApiToken, AudioIntervalState,
+    Membership, AnnotationFormats, CloudStorage,
 } from 'cvat-core-wrapper';
 
 import type { IntelligentScissors, OpenCVTracker } from 'utils/opencv-wrapper/opencv-wrapper';
@@ -72,12 +72,6 @@ export interface AuthState {
         current: ApiToken[];
         count: number;
     };
-}
-
-export interface GrowthState {
-    data: UserGrowthData | null;
-    fetching: boolean;
-    initialized: boolean;
 }
 
 export interface ChangePasswordData {
@@ -259,18 +253,6 @@ export interface ImportState {
     instanceType: 'project' | 'task' | 'job' | null;
 }
 
-export interface ConsensusState {
-    fetching: boolean;
-    consensusSettings: ConsensusSettings | null;
-    taskInstance: Task | null;
-    jobInstance: Job | null;
-    actions: {
-        merging: {
-            [instanceKey: string]: boolean;
-        };
-    }
-}
-
 export interface FormatsState {
     annotationFormats: AnnotationFormats | null;
     fetching: boolean;
@@ -343,7 +325,6 @@ export enum SelectedResourceType {
     JOBS = 'jobs',
     REQUESTS = 'requests',
     MEMBERS = 'members',
-    WEBHOOKS = 'webhooks',
     CLOUD_STORAGES = 'cloudStorages',
     MODELS = 'models',
 }
@@ -354,13 +335,7 @@ export interface BulkActionsState {
     cancelled: boolean;
 }
 
-export enum SupportedPlugins {
-    ANALYTICS = 'ANALYTICS',
-}
-
-export type PluginsList = {
-    [name in SupportedPlugins]: boolean;
-};
+export type PluginsList = Record<string, boolean>;
 
 export type CallbackReturnType = Promise<undefined | { preventJobStatusChange: boolean }>;
 
@@ -404,57 +379,9 @@ export interface PluginsState {
             header: {
                 saveAnnotationButton: (() => JSX.Element)[];
             };
-            conflictRequirement: ((props: {
-                job: Job;
-                requirement: QualityConflictRequirement;
-            }) => JSX.Element)[];
-        };
-        qualityControlPage: {
-            task: {
-                requirementsTab: ((props: {
-                    instance: Task;
-                    qualitySettings: {
-                        settings: QualitySettings | null;
-                        childrenSettings: QualitySettings[] | null;
-                    };
-                }) => JSX.Element)[];
-
-                allocationTable: ((
-                    props: {
-                        task: Task;
-                        gtJobId: number;
-                        gtJobMeta: FramesMetaData;
-                        qualitySettings: QualitySettings;
-                        validationLayout: TaskValidationLayout;
-                        onDeleteFrames: (frames: number[]) => void;
-                        onRestoreFrames: (frames: number[]) => void;
-                    }) => JSX.Element)[];
-            }
-            project : {
-                requirementsTab: ((props: {
-                    instance: Project;
-                    qualitySettings: {
-                        settings: QualitySettings | null;
-                        childrenSettings: QualitySettings[] | null;
-                    };
-                }) => JSX.Element)[];
-            }
-        };
-        analyticsReportPage: {
-            content: ((
-                props: {
-                    resource: Project | Task | Job;
-                    timePeriod: { startDate: string; endDate: string; } | null;
-                },
-            ) => JSX.Element)[];
         };
     },
     components: {
-        qualityControlPage: {
-            tabs: {
-                items: PluginComponent[];
-            };
-        };
         header: {
             userMenu: {
                 items: PluginComponent[];
@@ -670,7 +597,6 @@ export interface NotificationsState {
             exporting: null | ErrorState;
             importing: null | ErrorState;
             moving: null | ErrorState;
-            mergingConsensus: null | ErrorState;
         };
         jobs: {
             updating: null | ErrorState;
@@ -766,17 +692,6 @@ export interface NotificationsState {
             removingMembership: null | ErrorState;
             deletingInvitation: null | ErrorState;
         };
-        webhooks: {
-            fetching: null | ErrorState;
-            creating: null | ErrorState;
-            updating: null | ErrorState;
-            deleting: null | ErrorState;
-        };
-        analytics: {
-            fetching: null | ErrorState;
-            fetchingSettings: null | ErrorState;
-            updatingSettings: null | ErrorState;
-        };
         invitations: {
             fetching: null | ErrorState;
             acceptingInvitation: null | ErrorState;
@@ -797,7 +712,6 @@ export interface NotificationsState {
             loadingDone: null | NotificationState;
             importingDone: null | NotificationState;
             movingDone: null | NotificationState;
-            mergingConsensusDone: null | NotificationState;
         };
         models: {
             inferenceDone: null | NotificationState;
@@ -981,7 +895,6 @@ export interface AnnotationState {
         activatedElementID: number | null;
         activatedAttributeID: number | null;
         selectedStatesID: number[];
-        highlightedConflict: QualityConflict | null;
         collapsed: Record<number, boolean>;
         collapsedAll: boolean;
         states: any[];
@@ -1099,7 +1012,6 @@ export interface WorkspaceSettingsState {
     controlPointsSize: number;
     textPosition: 'auto' | 'center';
     textContent: string;
-    showConflictRequirements: boolean;
     showTagsOnFrame: boolean;
 }
 
@@ -1151,8 +1063,6 @@ export interface ReviewState {
     }
     issuesHidden: boolean;
     issuesResolvedHidden: boolean;
-    conflicts: QualityConflict[];
-    frameConflicts: QualityConflict[];
     fetching: {
         jobId: number | null;
         issueId: number | null;
@@ -1200,29 +1110,6 @@ export interface OrganizationState {
     membersQuery: OrganizationMembersQuery;
 }
 
-export interface WebhooksQuery {
-    page: number;
-    pageSize: number;
-    id: number | null;
-    search: string | null;
-    filter: string | null;
-    sort: string | null;
-    projectId: number | null;
-}
-
-export interface WebhooksState {
-    current: Webhook[],
-    selected: number[];
-    totalCount: number;
-    fetching: boolean;
-    query: WebhooksQuery;
-    activities: {
-        deletes: {
-            [webhookId: number]: boolean; // deleted (deleting if in dictionary)
-        };
-    }
-}
-
 export interface InvitationsQuery {
     page: number;
     pageSize: number;
@@ -1256,7 +1143,6 @@ export interface NavigationState {
 
 export interface CombinedState {
     auth: AuthState;
-    growth: GrowthState;
     projects: ProjectsState;
     jobs: JobsState;
     tasks: TasksState;
@@ -1273,11 +1159,9 @@ export interface CombinedState {
     review: ReviewState;
     export: ExportState;
     import: ImportState;
-    consensus: ConsensusState;
     cloudStorages: CloudStoragesState;
     organizations: OrganizationState;
     invitations: InvitationsState;
-    webhooks: WebhooksState;
     requests: RequestsState;
     bulkActions: BulkActionsState;
     serverAPI: ServerAPIState;

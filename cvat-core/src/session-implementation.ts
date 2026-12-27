@@ -715,14 +715,6 @@ export function implementJob(Job: typeof JobClass): typeof JobClass {
         },
     });
 
-    Object.defineProperty(Job.prototype.mergeConsensusJobs, 'implementation', {
-        value: function mergeConsensusJobsImplementation(
-            this: JobClass,
-        ): ReturnType<typeof JobClass.prototype.mergeConsensusJobs> {
-            return serverProxy.jobs.mergeConsensusJobs(this.id, 'job');
-        },
-    });
-
     Object.defineProperty(Job.prototype.statistics, 'implementation', {
         value: async function statisticsImplementation(
             this: JobClass,
@@ -958,14 +950,6 @@ export function implementTask(Task: typeof TaskClass): typeof TaskClass {
             this: TaskClass,
         ): ReturnType<typeof TaskClass.prototype.delete> {
             return serverProxy.tasks.delete(this.id);
-        },
-    });
-
-    Object.defineProperty(Task.prototype.mergeConsensusJobs, 'implementation', {
-        value: function mergeConsensusJobsImplementation(
-            this: TaskClass,
-        ): ReturnType<typeof TaskClass.prototype.mergeConsensusJobs> {
-            return serverProxy.tasks.mergeConsensusJobs(this.id, 'task');
         },
     });
 

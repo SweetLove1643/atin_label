@@ -15,5 +15,7 @@ RUN printf '%s\n' '#!/bin/bash' \
     'opa run --server --addr=127.0.0.1:8181 --log-level=error --ignore="*test*" $(ls -d /opt/cvat/cvat/apps/*/rules) >/tmp/opa.log 2>&1 &' \
     'for i in $(seq 50); do curl -sf localhost:8181/health >/dev/null && break; sleep 0.1; done' \
     'exec python manage.py test --noinput "$@"' > /usr/local/bin/run-tests && chmod +x /usr/local/bin/run-tests
+# Some tests create temporary folders in the working directory.
+RUN chown 1000:1000 /opt/cvat
 USER 1000:1000
 ENTRYPOINT ["run-tests"]

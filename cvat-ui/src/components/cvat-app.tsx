@@ -51,10 +51,6 @@ import OrganizationPage from 'components/organization-page/organization-page';
 import CreateOrganizationComponent from 'components/create-organization-page/create-organization-page';
 import { ShortcutsContextProvider } from 'components/shortcuts.context';
 
-import WebhooksPage from 'components/webhooks-page/webhooks-page';
-import CreateWebhookPage from 'components/setup-webhook-pages/create-webhook-page';
-import UpdateWebhookPage from 'components/setup-webhook-pages/update-webhook-page';
-
 import AnnotationGuidePage from 'components/md-guide/annotation-guide-page';
 
 import InvitationsPage from 'components/invitations-page/invitations-page';
@@ -62,9 +58,9 @@ import InvitationsPage from 'components/invitations-page/invitations-page';
 import RequestsPage from 'components/requests-page/requests-page';
 
 import AnnotationPageContainer from 'containers/annotation-page/annotation-page';
-import { Organization, getCore, UserGrowthDataModifiableFields } from 'cvat-core-wrapper';
+import { Organization, getCore } from 'cvat-core-wrapper';
 import {
-    ErrorState, GrowthState, NotificationState, NotificationsState, PluginsState,
+    ErrorState, NotificationState, NotificationsState, PluginsState,
 } from 'reducers';
 import showPlatformNotification, {
     platformInfo,
@@ -81,15 +77,11 @@ import EmailConfirmationPage from './email-confirmation-pages/email-confirmed';
 import EmailVerificationSentPage from './email-confirmation-pages/email-verification-sent';
 import IncorrectEmailConfirmationPage from './email-confirmation-pages/incorrect-email-confirmation';
 import CreateJobPage from './create-job-page/create-job-page';
-import QualityControlPage from './quality-control/quality-control-page';
-import AnalyticsReportPage from './analytics-report/analytics-report-page';
-import ConsensusManagementPage from './consensus-management-page/consensus-management-page';
 import InvitationWatcher from './invitation-watcher/invitation-watcher';
 import SelectOrganizationModal from './select-organization-modal/select-organization-modal';
 import BulkProgress from './bulk-progress';
 import ProfilePageComponent from './profile-page/profile-page';
 import ServerUnavailableComponent from './server-unavailable/server-unavailable';
-import GitHubStarModal from './github-star-prompt/github-star-modal';
 
 interface CVATAppProps {
     loadFormats: () => void;
@@ -104,8 +96,6 @@ interface CVATAppProps {
     initInvitations: () => void;
     initRequests: () => void;
     loadServerAPISchema: () => void;
-    loadGrowthData: () => void;
-    updateGrowthData: (fields: UserGrowthDataModifiableFields) => void;
     onChangeLocation: (from: string, to: string) => void;
     userInitialized: boolean;
     userFetching: boolean;
@@ -123,7 +113,6 @@ interface CVATAppProps {
     userAgreementsInitialized: boolean;
     notifications: NotificationsState;
     user: any;
-    growth: GrowthState;
     pluginComponents: PluginsState['components'];
     invitationsFetching: boolean;
     invitationsInitialized: boolean;
@@ -139,7 +128,6 @@ interface CVATAppState {
     healthIinitialized: boolean;
     backendIsHealthy: boolean;
     healthCheckError: string | null;
-    githubStarPromptVisible: boolean;
 }
 class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentProps, CVATAppState> {
     constructor(props: CVATAppProps & RouteComponentProps) {
@@ -149,7 +137,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             healthIinitialized: false,
             backendIsHealthy: false,
             healthCheckError: null,
-            githubStarPromptVisible: false,
         };
     }
 
@@ -323,8 +310,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             history,
             serverAPISchemaFetching,
             serverAPISchemaInitialized,
-            growth,
-            loadGrowthData,
         } = this.props;
 
         const { backendIsHealthy } = this.state;
@@ -347,10 +332,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             } else {
                 EventRecorder.cancelSave();
             }
-        }
-
-        if (user?.id !== prevProps.user?.id && this.state.githubStarPromptVisible) {
-            this.setState({ githubStarPromptVisible: false });
         }
 
         if (!userAgreementsInitialized && !userAgreementsFetching) {
@@ -390,19 +371,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
 
         if (!invitationsInitialized && !invitationsFetching && history.location.pathname !== '/invitations') {
             initInvitations();
-        }
-
-        if (user && user.isVerified && !growth.initialized && !growth.fetching) {
-            loadGrowthData();
-            return;
-        }
-
-        if (
-            growth.data?.githubPromptEnabled &&
-            !prevProps.growth.data?.githubPromptEnabled &&
-            !this.state.githubStarPromptVisible
-        ) {
-            this.setState({ githubStarPromptVisible: true });
         }
 
         if (!pluginsInitialized && !pluginsFetching) {
@@ -497,17 +465,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
         resetMessages();
     }
 
-    private markGitHubStarPromptShown = (): void => {
-        const { updateGrowthData } = this.props;
-        updateGrowthData({ githubPromptShown: true });
-    };
-
-    private supportCVAT = (): void => {
-        const { updateGrowthData } = this.props;
-        updateGrowthData({ githubPromptSupportClicked: true });
-        window.open(appConfig.GITHUB_URL, '_blank', 'noopener,noreferrer');
-    };
-
     // Where you go depends on your URL
     public render(): JSX.Element {
         const {
@@ -521,7 +478,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             serverAPISchemaInitialized,
             pluginComponents,
             user,
-            growth,
             location,
             isPasswordResetEnabled,
             isRegistrationEnabled,
@@ -562,20 +518,13 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                         <Route exact path='/projects' component={ProjectsPageComponent} />
                                         <Route exact path='/projects/create' component={CreateProjectPageComponent} />
                                         <Route exact path='/projects/:id' component={ProjectPageComponent} />
-                                        <Route exact path='/projects/:id/webhooks' component={WebhooksPage} />
                                         <Route exact path='/projects/:id/guide' component={AnnotationGuidePage} />
-                                        <Route exact path='/projects/:pid/quality-control' component={QualityControlPage} />
-                                        <Route exact path='/projects/:pid/analytics' component={AnalyticsReportPage} />
                                         <Route exact path='/tasks' component={TasksPageContainer} />
                                         <Route exact path='/tasks/create' component={CreateTaskPageContainer} />
                                         <Route exact path='/tasks/:id' component={TaskPageComponent} />
-                                        <Route exact path='/tasks/:tid/quality-control' component={QualityControlPage} />
-                                        <Route exact path='/tasks/:tid/analytics' component={AnalyticsReportPage} />
-                                        <Route exact path='/tasks/:tid/consensus' component={ConsensusManagementPage} />
                                         <Route exact path='/tasks/:id/jobs/create' component={CreateJobPage} />
                                         <Route exact path='/tasks/:id/guide' component={AnnotationGuidePage} />
                                         <Route exact path='/tasks/:tid/jobs/:jid' component={AnnotationPageContainer} />
-                                        <Route exact path='/tasks/:tid/jobs/:jid/analytics' component={AnalyticsReportPage} />
                                         <Route exact path='/jobs' component={JobsPageComponent} />
                                         <Route exact path='/cloudstorages' component={CloudStoragesPageComponent} />
                                         <Route
@@ -593,9 +542,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                             path='/organizations/create'
                                             component={CreateOrganizationComponent}
                                         />
-                                        <Route exact path='/organization/webhooks' component={WebhooksPage} />
-                                        <Route exact path='/webhooks/create' component={CreateWebhookPage} />
-                                        <Route exact path='/webhooks/update/:id' component={UpdateWebhookPage} />
                                         <Route exact path='/invitations' component={InvitationsPage} />
                                         <Route exact path='/organization' component={OrganizationPage} />
                                         <Route exact path='/requests' component={RequestsPage} />
@@ -625,15 +571,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                     <SelectCSUpdatingSchemeModal />
                                     <SelectOrganizationModal />
                                     <BulkProgress />
-                                    {this.state.githubStarPromptVisible &&
-                                        growth.data ? (
-                                            <GitHubStarModal
-                                                open
-                                                onShown={this.markGitHubStarPromptShown}
-                                                onSupport={this.supportCVAT}
-                                                onClose={() => this.setState({ githubStarPromptVisible: false })}
-                                            />
-                                        ) : null}
                                     {/* eslint-disable-next-line */}
                                     <a id='downloadAnchor' target='_blank' style={{ display: 'none' }} download />
                                 </Layout.Content>

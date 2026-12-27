@@ -40,21 +40,11 @@ export interface SerializedUser {
     last_login?: string;
     date_joined?: string;
     email_verification_required: boolean;
-    has_analytics_access: boolean;
     cvat_usage_reason?: string;
     primary_role?: string;
     planned_activities?: string[];
     data_types?: string[];
     discovery_source?: string;
-}
-
-export interface SerializedUserGrowthData {
-    id: number;
-    owner: SerializedUser;
-    github_prompt_shown: boolean;
-    github_prompt_support_clicked: boolean;
-    github_prompt_enabled: boolean;
-    promotion_notifications_allowed: boolean;
 }
 
 interface SerializedStorage {
@@ -341,15 +331,6 @@ export interface SerializedOrganization {
     updated_date?: string;
     owner?: any;
     contact?: SerializedOrganizationContact;
-}
-
-export * from './quality/server-response-types';
-
-export interface SerializedConsensusSettingsData {
-    id?: number;
-    task?: number;
-    iou_threshold?: number;
-    descriptions?: Record<string, string>;
 }
 
 export interface SerializedInvitationData {

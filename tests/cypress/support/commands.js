@@ -2110,35 +2110,3 @@ Cypress.Commands.add('applyActionToSliders', (wrapper, slidersClassNames, action
     });
     cy.get('.ant-tooltip').invoke('hide');
 });
-
-Cypress.Commands.add('mergeConsensusTask', (status = 202) => {
-    cy.intercept('POST', '/api/consensus/merges**').as('mergeTask');
-
-    cy.get('.cvat-task-details-wrapper').should('be.visible');
-    cy.contains('button', 'Actions').click();
-    cy.contains('Merge consensus jobs').should('be.visible').click();
-    cy.get('.cvat-modal-confirm-consensus-merge-task')
-        .contains('button', 'Merge')
-        .click();
-
-    cy.wait('@mergeTask').its('response.statusCode').should('eq', status);
-});
-
-Cypress.Commands.add('mergeConsensusJob', (jobId, status = 202) => {
-    const getJobItemMoreButton = () => cy.get('.cvat-job-item')
-        .filter(':has(.cvat-tag-parent)')
-        .filter(`:contains("Job #${jobId}")`)
-        .find('.cvat-job-item-more-button').first();
-    cy.intercept('POST', '/api/consensus/merges**').as('mergeJob');
-    getJobItemMoreButton().scrollIntoView();
-    getJobItemMoreButton().click();
-
-    cy.get('.cvat-job-item-menu').should('exist').and('be.visible');
-    cy.contains('li', 'Merge consensus job').should('exist').and('be.visible')
-        .click({ scrollBehavior: false });
-    cy.get('.cvat-modal-confirm-consensus-merge-job')
-        .contains('button', 'Merge')
-        .click({ scrollBehavior: false });
-
-    cy.wait('@mergeJob').its('response.statusCode').should('eq', status);
-});

@@ -25,6 +25,7 @@ from django.db.models import (
     Exists,
     F,
     FloatField,
+    Func,
     Max,
     OuterRef,
     Q,
@@ -1350,20 +1351,7 @@ def _compute_ai_quality(scope_ctx: _StatsScope, sources: dict[str, int]) -> dict
     }
 
 
-def _compute_sizes(scope_ctx: _StatsScope) -> dict[str, Any]:
-    rects_qs = _exclude_deleted_frames(
-        models.LabeledShape.objects.filter(
-            job__in=scope_ctx.jobs_qs,
-            parent__isnull=True,
-            outside=False,
-            type=models.ShapeType.RECTANGLE.value,
-        ),
-        data_deleted_field="job__segment__task__data__deleted_frames",
-        any_deleted_frames=scope_ctx.any_deleted_frames,
-        single_deleted_frames=scope_ctx.single_deleted_frames,
-    )
-
-    pts = Cast(F("points"), output_field=TextField())
+def _annotate_box_area_portable(rects_qs: QuerySet, pts: Any) -> QuerySet:
     c1 = StrIndex(pts, Value(","))
     rem1 = Substr(pts, c1 + 1)
     c2 = StrIndex(rem1, Value(","))
@@ -1378,7 +1366,7 @@ def _compute_sizes(scope_ctx: _StatsScope) -> dict[str, Any]:
     y1 = Cast(rem3, output_field=FloatField())
     area_expr = Abs(x1 - x0) * Abs(y1 - y0)
 
-    size_agg = (
+    return (
         rects_qs.annotate(
             _c1=c1,
             _c2=c2,
@@ -1400,23 +1388,57 @@ def _compute_sizes(scope_ctx: _StatsScope) -> dict[str, Any]:
                 output_field=FloatField(),
             )
         )
-        .aggregate(
-            small=Count("id", filter=Q(_box_area__lt=BOX_AREA_SMALL_MAX)),
-            medium=Count(
-                "id",
-                filter=Q(
-                    _box_area__gte=BOX_AREA_SMALL_MAX,
-                    _box_area__lt=BOX_AREA_MEDIUM_MAX,
-                ),
-            ),
-            large=Count("id", filter=Q(_box_area__gte=BOX_AREA_MEDIUM_MAX)),
-        )
     )
 
+
+def _compute_sizes(scope_ctx: _StatsScope) -> dict[str, Any]:
+    rects_qs = _exclude_deleted_frames(
+        models.LabeledShape.objects.filter(
+            job__in=scope_ctx.jobs_qs,
+            parent__isnull=True,
+            outside=False,
+            type=models.ShapeType.RECTANGLE.value,
+        ),
+        data_deleted_field="job__segment__task__data__deleted_frames",
+        any_deleted_frames=scope_ctx.any_deleted_frames,
+        single_deleted_frames=scope_ctx.single_deleted_frames,
+    )
+
+    pts = Cast(F("points"), output_field=TextField())
+    if connection.vendor == "postgresql":
+        # Native splitting: the portable expression below repeats nested substrings for every box.
+        parts = [
+            Func(pts, Value(","), Value(i), function="SPLIT_PART", output_field=TextField())
+            for i in range(1, 6)
+        ]
+        x0, y0, x1, y1 = (Cast(part, output_field=FloatField()) for part in parts[:4])
+        sized_qs = rects_qs.annotate(_p4=parts[3], _p5=parts[4]).annotate(
+            _box_area=Case(
+                When(~Q(_p4="") & Q(_p5=""), then=Abs(x1 - x0) * Abs(y1 - y0)),
+                default=Value(None),
+                output_field=FloatField(),
+            )
+        )
+    else:
+        sized_qs = _annotate_box_area_portable(rects_qs, pts)
+
+    # Grouped into one class per box instead of one filtered count per class, which repeats the area.
+    size_class = Case(
+        When(_box_area__lt=BOX_AREA_SMALL_MAX, then=Value("small")),
+        When(_box_area__lt=BOX_AREA_MEDIUM_MAX, then=Value("medium")),
+        When(_box_area__gte=BOX_AREA_MEDIUM_MAX, then=Value("large")),
+        default=Value(None),
+        output_field=CharField(),
+    )
+    size_agg = {
+        row["_size"]: row["count"]
+        for row in sized_qs.values(_size=size_class).annotate(count=Count("id")).order_by()
+    }
+
     return {
-        "small": int(size_agg["small"] or 0),
-        "medium": int(size_agg["medium"] or 0),
-        "large": int(size_agg["large"] or 0),
+        "small": int(size_agg.get("small", 0)),
+        "medium": int(size_agg.get("medium", 0)),
+        "large": int(size_agg.get("large", 0)),
         "thresholds": {
             "small_max": BOX_AREA_SMALL_MAX,
             "medium_max": BOX_AREA_MEDIUM_MAX,

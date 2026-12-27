@@ -396,6 +396,9 @@ NUCLIO = {
 
 assert NUCLIO["INVOKE_METHOD"] in {"dashboard", "direct"}
 
+AUTOLABEL_CONCURRENCY = int(os.getenv("CVAT_AUTOLABEL_CONCURRENCY", 3))
+assert AUTOLABEL_CONCURRENCY >= 1
+
 RQ_SHOW_ADMIN_LINK = True
 RQ_EXCEPTION_HANDLERS = [
     "cvat.apps.engine.views.rq_exception_handler",

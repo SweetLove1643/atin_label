@@ -19,7 +19,7 @@ import {
     ActiveControl, CombinedState,
 } from 'reducers';
 import {
-    Label, ObjectState, ObjectType, ShapeType, Source,
+    Label, ObjectState, ObjectType, ShapeType,
 } from 'cvat-core-wrapper';
 import { Canvas } from 'cvat-canvas-wrapper';
 import { ThunkDispatch } from 'utils/redux';
@@ -515,9 +515,6 @@ export default function SelectionContextMenu(): JSX.Element | null {
                     attributes={selectionAttributeState.attributes}
                     changeSize={(): void => {}}
                     sizeParams={null}
-                    source={selectedStates[0]?.source || Source.MANUAL}
-                    score={selectedStates[0]?.score || 0}
-                    votes={selectedStates[0]?.votes || 0}
                     textContent=''
                 />
             ) : null}
