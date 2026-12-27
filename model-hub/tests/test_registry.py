@@ -9,6 +9,9 @@ from pathlib import Path
 import pytest
 
 from registry.manager import (
+    REGISTRY_FILE,
+    ensure_registry_file,
+    get_default_registry_file,
     get_model,
     get_model_defaults,
     imgsz_to_hw,
@@ -372,3 +375,50 @@ def test_registry_enabled_version_validation_and_move_to_trash(tmp_path: Path):
     trashed = list((models_dir / ".trash").glob("*_m_trash.pt"))
     assert len(trashed) == 1
     assert trashed[0].read_bytes() == b"pt-bytes"
+
+
+def test_env_registry_file_default_override_and_ensure(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("MODEL_HUB_REGISTRY_FILE", raising=False)
+    assert get_default_registry_file() == REGISTRY_FILE
+
+    monkeypatch.setenv("MODEL_HUB_REGISTRY_FILE", "   ")
+    assert get_default_registry_file() == REGISTRY_FILE
+
+    custom_reg = tmp_path / "persistent" / "registry" / "models.json"
+    monkeypatch.setenv("MODEL_HUB_REGISTRY_FILE", str(custom_reg))
+    assert get_default_registry_file() == custom_reg
+
+    created_path = ensure_registry_file()
+    assert created_path == custom_reg
+    assert custom_reg.is_file()
+    assert read_registry() == {"models": []}
+
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+    w = models_dir / "env_model.pt"
+    w.write_bytes(b"pt-data")
+
+    register_model(
+        name="env_model",
+        weights=w,
+        framework="ultralytics",
+        task="detection",
+        labels={"0": "person"},
+        models_dir=models_dir,
+    )
+    assert [m["name"] for m in list_models()] == ["env_model"]
+
+    # Calling ensure_registry_file again must NOT overwrite existing models
+    ensure_registry_file()
+    assert get_model("env_model")["name"] == "env_model"
+
+    update_model("env_model", display_name="Env Model")
+    assert get_model("env_model")["display_name"] == "Env Model"
+
+    unregister_model("env_model", models_dir=models_dir)
+    assert list_models() == []
+
+    dir_path = tmp_path / "dir_as_registry"
+    dir_path.mkdir()
+    with pytest.raises(IsADirectoryError):
+        ensure_registry_file(dir_path)

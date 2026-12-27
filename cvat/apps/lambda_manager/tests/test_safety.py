@@ -264,7 +264,7 @@ class AutoAnnotationSnapshotAndSafetyTests(_SafetyTestBase):
         ):
             with self.subTest(case=case_name):
                 with mock.patch(
-                    "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+                    "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
                     side_effect=exc,
                 ):
                     req = self._run_request(
@@ -302,7 +302,7 @@ class AutoAnnotationSnapshotAndSafetyTests(_SafetyTestBase):
             raise _make_http_error(400)
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=fail_on_first_valid,
         ):
             req = self._run_request(
@@ -372,7 +372,7 @@ class AutoAnnotationSnapshotAndSafetyTests(_SafetyTestBase):
             ]
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=fail_on_frame_2,
         ):
             req = self._run_request(
@@ -439,7 +439,7 @@ class AutoAnnotationSnapshotAndSafetyTests(_SafetyTestBase):
             ]
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=fail_on_second_job_frame,
         ):
             req = self._run_request(
@@ -552,7 +552,7 @@ class AutoAnnotationRetryAndErrorTests(_SafetyTestBase):
         return (
             mock.patch.object(LambdaFunction, "prepare", autospec=True, side_effect=track_frame),
             mock.patch(
-                "cvat.apps.lambda_manager.views.LambdaGateway.invoke", side_effect=dispatch
+                "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke", side_effect=dispatch
             ),
         )
 
@@ -583,7 +583,7 @@ class AutoAnnotationRetryAndErrorTests(_SafetyTestBase):
             ]
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=flaky_then_ok,
         ):
             req = self._run_request(
@@ -946,11 +946,10 @@ class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
         db_job = Job.objects.create(segment=db_segment)
 
         # Fetch the detector LambdaFunction via the existing gateway mock.
-        from cvat.apps.lambda_manager.views import LambdaGateway
+        from cvat.apps.lambda_manager.gateways import AIEngineGateway
 
-        lambda_func = LambdaGateway().get(id_function_detector)
+        lambda_func = AIEngineGateway().get(id_function_detector)
 
-        dummy_b64 = base64.b64encode(b"fake-image-bytes").decode("ascii")
         processed_frames_seen = []
         recorded_progress = []
         submit_at_processed_counts = []
@@ -983,10 +982,14 @@ class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
             return orig_submit(collector_self)
 
         with (
-            mock.patch.object(lambda_func, "_get_image", return_value=dummy_b64),
+            mock.patch.object(
+                lambda_func,
+                "_get_image_bytes",
+                return_value=(b"fake-image-bytes", "image/jpeg"),
+            ),
             mock.patch.object(lambda_func, "postprocess", side_effect=spy_postprocess),
             mock.patch(
-                "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+                "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
                 side_effect=fake_invoke,
             ),
             mock.patch.object(LambdaJob, "_update_progress", side_effect=record_progress),
@@ -1057,7 +1060,7 @@ class AutoAnnotationJobQueueAndProgressTests(_SafetyTestBase):
             ]
 
         with mock.patch(
-            "cvat.apps.lambda_manager.views.LambdaGateway.invoke",
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke",
             side_effect=capture_payload,
         ):
             online_resp = self._post_request(

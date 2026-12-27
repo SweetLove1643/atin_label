@@ -21,9 +21,16 @@ from typing import Any, Callable, Iterator
 
 from PIL import Image, ImageOps
 
-from adapters.cvat.converter import prediction_to_cvat_nuclio
+from adapters.cvat.converter import prediction_to_cvat_detections
 from inference.engine import InferenceEngine
-from registry.manager import MODELS_DIR, REGISTRY_FILE, get_model, get_model_defaults, list_models
+from registry.manager import (
+    MODELS_DIR,
+    REGISTRY_FILE,
+    get_default_registry_file,
+    get_model,
+    get_model_defaults,
+    list_models,
+)
 from service.config import DEFAULT_IDLE_UNLOAD_SECONDS, DEFAULT_VRAM_FRACTION
 from service.functions import build_cvat_function_metadata
 
@@ -314,7 +321,11 @@ class ModelCache:
             self.start_idle_reaper()
 
     def _resolved_registry_file(self) -> Path:
-        return Path(self.registry_file) if self.registry_file is not None else REGISTRY_FILE
+        return (
+            Path(self.registry_file)
+            if self.registry_file is not None
+            else get_default_registry_file()
+        )
 
     def _resolved_models_dir(self) -> Path:
         return Path(self.models_dir) if self.models_dir is not None else MODELS_DIR
@@ -1161,7 +1172,7 @@ class PredictionService:
         if fmt == "standard":
             return prediction
         if fmt == "cvat":
-            return prediction_to_cvat_nuclio(
+            return prediction_to_cvat_detections(
                 prediction,
                 output_type=cvat_output_type,
                 fallback_to_bbox=True,

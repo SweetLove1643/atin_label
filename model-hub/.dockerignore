@@ -6,7 +6,7 @@ __pycache__/
 .env
 *.tmp
 
-# Weights, outputs, logs, and generated Nuclio bundles are mounted at runtime
+# Weights, outputs, and logs are mounted at runtime
 models/*.pt
 models/*.pth
 models/*.onnx
@@ -19,5 +19,4 @@ models/.versions/
 registry/*.lock
 outputs/
 logs/
-adapters/cvat/nuclio_functions/
 *.md

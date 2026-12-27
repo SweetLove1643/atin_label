@@ -22,7 +22,9 @@ x-backend-env: &backend-env
   CVAT_NUM_PROXIES: '${CVAT_NUM_PROXIES:-1}'
   DJANGO_SECRET_KEY: '${DJANGO_SECRET_KEY:-}'
   DJANGO_LOG_SERVER_HOST: ''
-  no_proxy: opa,ai_engine,nuclio,${no_proxy:-}
+  no_proxy: opa,ai-engine,${no_proxy:-}
+  AI_ENGINE_URL: '${AI_ENGINE_URL:-http://ai-engine:8081}'
+  AI_ENGINE_API_KEY: '${AI_ENGINE_API_KEY:-${MODEL_HUB_API_KEY:-}}'
   SMOKESCREEN_OPTS: ${SMOKESCREEN_OPTS:-}
 
 x-backend-deps: &backend-deps
@@ -253,6 +255,7 @@ services:
       MODEL_HUB_VRAM_FRACTION: ${MODEL_HUB_VRAM_FRACTION:-0.4}
       MODEL_HUB_LOG_LEVEL: ${MODEL_HUB_LOG_LEVEL:-INFO}
       MODEL_HUB_LOG_DIR: /app/logs
+      MODEL_HUB_REGISTRY_FILE: /app/data/registry/models.json
       MODEL_HUB_PRELOAD_MODELS: ${MODEL_HUB_PRELOAD_MODELS:-}
       NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-all}
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
@@ -260,6 +263,7 @@ services:
       # Do not bind-mount /app/registry or /app/loaders/custom: model-hub/Dockerfile
       # bundles Python modules there, and write_registry() uses atomic Path.replace().
       - ${ATINLABEL_DATA_DIR:?}/ai_engine/models:/app/models
+      - ${ATINLABEL_DATA_DIR:?}/ai_engine/registry:/app/data/registry
       - ${ATINLABEL_DATA_DIR:?}/ai_engine/outputs:/app/outputs
       - ${ATINLABEL_DATA_DIR:?}/ai_engine/logs:/app/logs
     deploy:
@@ -275,7 +279,9 @@ services:
         max-size: "20m"
         max-file: "5"
     networks:
-      - atinlabel
+      atinlabel:
+        aliases:
+          - ai-engine
 
 networks:
   atinlabel:

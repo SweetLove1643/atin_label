@@ -44,7 +44,7 @@ COPY service/ /app/service/
 COPY adapters/ /app/adapters/
 COPY scripts/ /app/scripts/
 
-RUN mkdir -p /app/models /app/outputs /app/logs
+RUN mkdir -p /app/models /app/outputs /app/logs /app/data/registry
 
 EXPOSE 8081
 

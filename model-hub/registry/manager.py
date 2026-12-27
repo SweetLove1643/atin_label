@@ -120,8 +120,31 @@ def registry_lock(registry_file: Path | str | None = None) -> Iterator[None]:
                     fobj.close()
 
 
+def get_default_registry_file() -> Path:
+    """Return the configured registry JSON path, falling back to REGISTRY_FILE."""
+    raw = os.getenv("MODEL_HUB_REGISTRY_FILE")
+    if raw is not None and raw.strip():
+        return Path(raw.strip())
+    return REGISTRY_FILE
+
+
 def _resolve_registry_file(registry_file: Path | str | None = None) -> Path:
-    return Path(registry_file) if registry_file is not None else REGISTRY_FILE
+    return Path(registry_file) if registry_file is not None else get_default_registry_file()
+
+
+def ensure_registry_file(registry_file: Path | str | None = None) -> Path:
+    """Create an empty registry JSON file and parent directory if missing."""
+    target = _resolve_registry_file(registry_file)
+    if target.is_dir():
+        raise IsADirectoryError(f"Registry path is a directory: {target}")
+    if target.exists():
+        return target
+    with registry_lock(target):
+        if target.is_dir():
+            raise IsADirectoryError(f"Registry path is a directory: {target}")
+        if not target.exists():
+            write_registry({"models": []}, registry_file=target)
+    return target
 
 
 def _resolve_models_dir(models_dir: Path | str | None = None) -> Path:

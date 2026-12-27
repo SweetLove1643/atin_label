@@ -130,24 +130,20 @@ python3 /home/atin/cvat/model-hub/scripts/add_model.py -i
 | `--display-name` | Tên hiển thị đẹp trên menu CVAT |
 | `--move` | Di chuyển file vào `models/` thay vì copy giữ file gốc |
 | `--overwrite` | Ghi đè nếu model đã tồn tại + tự reload cache server |
-| `--no-deploy` | Chỉ copy & đăng ký, chưa đẩy lên Nuclio/CVAT |
 | `--dry-run` | Chạy thử để kiểm tra tên model & lệnh sẽ chạy mà không sửa file nào |
 
 ---
 
 ## Phần 3 — Xóa / gỡ model khi không còn dùng (không cần `cd`)
 
-Script `remove_model.py` sẽ tự gỡ model khỏi giao diện CVAT, xóa container/image proxy dư thừa và xóa khỏi danh sách quản lý (**mặc định vẫn giữ lại file weight** để an toàn):
+Script `remove_model.py` sẽ tự gỡ model khỏi danh sách quản lý của AI Engine (**mặc định vẫn giữ lại file weight** để an toàn):
 
 ```bash
 # Cách dễ nhất: xem danh sách model đang có và chọn để gỡ/xóa
 python3 /home/atin/cvat/model-hub/scripts/remove_model.py -i
 
-# Gỡ khỏi CVAT UI + xóa khỏi danh sách (GIỮ NGUYÊN file weight gốc):
+# Gỡ khỏi danh sách (GIỮ NGUYÊN file weight gốc):
 python3 /home/atin/cvat/model-hub/scripts/remove_model.py --model <ten_model>
-
-# Chỉ ẩn tạm khỏi menu CVAT UI (giữ nguyên danh sách & file weight):
-python3 /home/atin/cvat/model-hub/scripts/remove_model.py --model <ten_model> --keep-registry
 
 # Chạy thử xem trước không xóa thật:
 python3 /home/atin/cvat/model-hub/scripts/remove_model.py --model <ten_model> --dry-run

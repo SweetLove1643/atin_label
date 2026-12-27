@@ -1,12 +1,9 @@
-"""Owner 1-command CLI to undeploy and remove a model safely from CVAT & Model Hub."""
+"""Owner 1-command CLI to remove a model safely from Model Hub."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import shlex
-import shutil
-import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -16,23 +13,20 @@ _HUB_ROOT = Path(__file__).resolve().parents[1]
 if str(_HUB_ROOT) not in sys.path:
     sys.path.insert(0, str(_HUB_ROOT))
 
-from adapters.cvat.nuclio_generator import slugify_nuclio_name  # noqa: E402
 from registry.manager import (  # noqa: E402
     MODELS_DIR,
-    REGISTRY_FILE,
+    get_default_registry_file,
     get_model,
     list_models,
     unregister_model,
 )
 from service.config import (  # noqa: E402
     DEFAULT_HUB_PORT,
-    DEFAULT_NUCLIO_BIN,
     get_env_int,
     get_env_str,
     load_env_file,
 )
 
-DEFAULT_NUCLIO_ROOT = _HUB_ROOT / "adapters" / "cvat" / "nuclio_functions"
 _HTTP_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -54,47 +48,6 @@ def _reload_hub_cache(model_name: str) -> tuple[bool, str]:
             return True, f"HTTP {resp.status}"
     except Exception as exc:
         return False, str(exc)
-
-
-def _delete_nuclio_function(nuctl_bin: str, slug: str, namespace: str) -> str:
-    if shutil.which(nuctl_bin) is None:
-        return f"skipped ('{nuctl_bin}' not found on PATH)"
-
-    namespaces = ["nuclio", "cvat"] if namespace == "auto" else [namespace]
-    last_rc = 1
-    for ns in namespaces:
-        cmd = [
-            nuctl_bin,
-            "delete",
-            "function",
-            slug,
-            "--namespace",
-            ns,
-            "--platform",
-            "local",
-        ]
-        print("$ " + shlex.join(cmd))
-        proc = subprocess.run(cmd, cwd=str(_HUB_ROOT), capture_output=True, text=True, check=False)
-        last_rc = proc.returncode
-        if last_rc == 0:
-            return f"deleted (namespace={ns})"
-
-    print(
-        f"[WARN] nuctl delete function '{slug}' exited with {last_rc} "
-        f"(co the function chua duoc deploy hoac da xoa truoc do)."
-    )
-    return f"not found / exit {last_rc}"
-
-
-def _delete_proxy_image(image_name: str) -> str:
-    if shutil.which("docker") is None:
-        return "skipped ('docker' not found on PATH)"
-    cmd = ["docker", "rmi", image_name]
-    print("$ " + shlex.join(cmd))
-    proc = subprocess.run(cmd, cwd=str(_HUB_ROOT), capture_output=True, text=True, check=False)
-    if proc.returncode == 0:
-        return f"removed ({image_name})"
-    return f"not found / skipped ({image_name})"
 
 
 def _strip_surrogates(text: str) -> tuple[str, bool]:
@@ -161,7 +114,7 @@ def _prompt_interactive(
     _configure_interactive_stdin()
     models = list_models(registry_file=registry_file)
     if not models:
-        raise SystemExit("Khong co model nao dang ky trong registry/models.json.")
+        raise SystemExit("Khong co model nao dang ky trong registry.")
 
     print("\n=== DANH SACH MODEL HIEN CO ===")
     for idx, m in enumerate(models, start=1):
@@ -182,17 +135,10 @@ def _prompt_interactive(
                 break
             print("  -> Lua chon khong hop le, vui long thu lai.")
     elif not any(m["name"] == args.model for m in models):
-        raise SystemExit(f"[ERROR] Model '{args.model}' khong co trong registry/models.json.")
+        raise SystemExit(f"[ERROR] Model '{args.model}' khong co trong registry.")
 
     print(f"\nDa chon model: {args.model}")
-    if not args.keep_registry:
-        only_ui = _safe_input(
-            "Chi go khoi CVAT UI (giu lai trong registry/models.json)? [y/N]: "
-        ).lower()
-        if only_ui in ("y", "yes"):
-            args.keep_registry = True
-
-    if not args.keep_registry and not args.delete_weights:
+    if not args.delete_weights:
         del_w = _safe_input(
             "Co XOA VINH VIEN file weight (.pt/.onnx/.pth) trong models/ khong? [y/N]: "
         ).lower()
@@ -206,7 +152,7 @@ def _prompt_interactive(
             args.yes = True
 
     if not args.yes:
-        ok = _safe_input(f"Xac nhan thuc hien go/xoa '{args.model}'? [y/N]: ").lower()
+        ok = _safe_input(f"Xac nhan thuc hien xoa '{args.model}'? [y/N]: ").lower()
         if ok not in ("y", "yes"):
             raise SystemExit("Da huy thao tac.")
         args.yes = True
@@ -219,90 +165,64 @@ def run_remove_model(
     *,
     registry_file: Path | str | None = None,
     models_dir: Path | str | None = None,
-    nuclio_root: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Safely undeploy Nuclio stub, remove proxy image, reload cache, and unregister model."""
+    """Safely unregister model from registry, reload cache, and optionally delete weights."""
     load_env_file()
 
     if not args.model:
         raise ValueError("Missing --model <name> (or run with -i for interactive mode)")
 
-    if args.delete_weights and not args.keep_registry and not args.yes and not args.dry_run:
+    if args.delete_weights and not args.yes and not args.dry_run:
         raise SystemExit(
             "Refusing to delete weights without --yes confirmation. "
-            "Omit --delete-weights to remove metadata & CVAT function only."
+            "Omit --delete-weights to remove metadata only."
         )
 
     model_name = str(args.model).strip()
     resolved_registry = (
         registry_file if registry_file is not None else getattr(args, "registry_file", None)
     )
-    reg_target = Path(resolved_registry) if resolved_registry is not None else REGISTRY_FILE
+    reg_target = (
+        Path(resolved_registry) if resolved_registry is not None else get_default_registry_file()
+    )
     models_target = Path(models_dir) if models_dir is not None else MODELS_DIR
-    bundle_root = Path(nuclio_root) if nuclio_root is not None else DEFAULT_NUCLIO_ROOT
 
     record = get_model(model_name, registry_file=reg_target)
-    slug = slugify_nuclio_name(model_name)
-    image_name = f"cvat.modelhub.{slug}:latest"
-    bundle_dir = bundle_root / slug
     weights_path = (models_target / str(record.get("weights", ""))).resolve()
-    nuctl_bin = args.nuctl or get_env_str("NUCLIO_BIN", DEFAULT_NUCLIO_BIN)
 
     if args.dry_run:
         print("[DRY-RUN] Chuan bi go/xoa model:")
         print(f"  Model         : {model_name}")
-        print(f"  Nuclio slug   : {slug} (namespace={args.namespace})")
-        print(f"  Proxy image   : {image_name} ({'keep' if args.keep_image else 'remove'})")
-        print(f"  Bundle dir    : {bundle_dir} ({'keep' if args.keep_files else 'remove'})")
-        print(f"  Registry      : {'keep' if args.keep_registry else 'remove'}")
+        print(f"  Registry      : {reg_target} (remove)")
         print(
             f"  Weight file   : {weights_path} "
-            f"({'DELETE' if (args.delete_weights and not args.keep_registry) else 'keep'})"
+            f"({'DELETE' if args.delete_weights else 'keep'})"
         )
         return {
             "dry_run": True,
             "model": model_name,
-            "slug": slug,
-            "image_name": image_name,
-            "delete_weights": bool(args.delete_weights and not args.keep_registry),
+            "registry_file": str(reg_target),
+            "delete_weights": bool(args.delete_weights),
         }
 
-    nuclio_status = _delete_nuclio_function(nuctl_bin, slug, args.namespace)
-    image_status = "kept (--keep-image)" if args.keep_image else _delete_proxy_image(image_name)
-
-    if args.keep_files:
-        bundle_status = "kept (--keep-files)"
-    elif bundle_dir.exists():
-        shutil.rmtree(bundle_dir)
-        bundle_status = f"removed ({bundle_dir})"
-    else:
-        bundle_status = "not found"
-
-    if args.keep_registry:
-        registry_status = "kept (--keep-registry)"
-        weights_status = f"kept ({weights_path})"
-    else:
-        unregister_model(
-            model_name,
-            delete_weights=bool(args.delete_weights),
-            registry_file=reg_target,
-            models_dir=models_target,
-        )
-        registry_status = "removed"
-        weights_status = (
-            f"DELETED ({weights_path})"
-            if args.delete_weights
-            else f"kept ({weights_path})"
-        )
+    unregister_model(
+        model_name,
+        delete_weights=bool(args.delete_weights),
+        registry_file=reg_target,
+        models_dir=models_target,
+    )
+    registry_status = "removed"
+    weights_status = (
+        f"DELETED ({weights_path})"
+        if args.delete_weights
+        else f"kept ({weights_path})"
+    )
 
     ok_reload, msg_reload = _reload_hub_cache(model_name)
     cache_status = f"unloaded ({msg_reload})" if ok_reload else f"skipped ({msg_reload})"
 
     print("\n===== REMOVE MODEL SUMMARY =====")
     print(f"Model       : {model_name}")
-    print(f"Nuclio      : {nuclio_status}")
-    print(f"Proxy Image : {image_status}")
-    print(f"Bundle Dir  : {bundle_status}")
     print(f"GPU Cache   : {cache_status}")
     print(f"Registry    : {registry_status}")
     print(f"Weight File : {weights_status}")
@@ -311,10 +231,6 @@ def run_remove_model(
     return {
         "dry_run": False,
         "model": model_name,
-        "slug": slug,
-        "nuclio_status": nuclio_status,
-        "image_status": image_status,
-        "bundle_status": bundle_status,
         "cache_status": cache_status,
         "registry_status": registry_status,
         "weights_status": weights_status,
@@ -323,7 +239,7 @@ def run_remove_model(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Safely undeploy and remove a model from CVAT & Model Hub"
+        description="Safely unregister and remove a model from Model Hub"
     )
     parser.add_argument("--model", default=None, help="Registered model name to remove")
     parser.add_argument(
@@ -337,23 +253,10 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Confirm non-interactive deletion (required with --delete-weights)",
     )
-    parser.add_argument("--keep-image", action="store_true", help="Keep Docker proxy image")
-    parser.add_argument("--keep-files", action="store_true", help="Keep generated Nuclio bundle dir")
-    parser.add_argument(
-        "--keep-registry",
-        action="store_true",
-        help="Only undeploy from CVAT UI; keep registry entry and weights",
-    )
-    parser.add_argument(
-        "--namespace",
-        default="auto",
-        help="Nuclio namespace (default auto: tries 'nuclio' then 'cvat')",
-    )
-    parser.add_argument("--nuctl", default=None, help="Path to nuctl binary")
     parser.add_argument(
         "--registry-file",
         default=None,
-        help="Path to registry JSON file (default: registry/models.json)",
+        help="Path to registry JSON file (default from MODEL_HUB_REGISTRY_FILE or registry/models.json)",
     )
     parser.add_argument("--dry-run", action="store_true", help="Preview actions without deleting anything")
     parser.add_argument("-i", "--interactive", action="store_true", help="Interactive deletion wizard")
