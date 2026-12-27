@@ -97,12 +97,13 @@ services:
     cpus: 1.0
     volumes:
       - ${ATINLABEL_DATA_DIR:?}/redis_ondisk:/var/lib/kvrocks
+      - ./deploy/kvrocks.conf:/etc/kvrocks.conf:ro
+    # The user of the app image, which owns the data folder
+    user: "1000:1000"
+    entrypoint: ["kvrocks", "-c", "/etc/kvrocks.conf"]
     logging: *default-logging
     networks:
       - atinlabel
-    command: [
-      "--compact-cron", "0 3 * * *",
-    ]
 
   cvat_opa:
     image: openpolicyagent/opa:1.12.2
