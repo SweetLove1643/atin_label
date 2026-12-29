@@ -5,19 +5,18 @@
 
 import { Canvas3d } from 'cvat-canvas3d/src/typescript/canvas3d';
 import {
-    Canvas, RectDrawingMethod, CuboidDrawingMethod, RenderData, CanvasHistorySource,
+    Canvas, RectDrawingMethod, RenderData, CanvasHistorySource,
 } from 'cvat-canvas-wrapper';
 import { OrientationVisibility } from 'cvat-canvas3d-wrapper';
 import {
     MLModel, Organization, Job, Task, Project, Label, User,
     FramesMetaData, RQStatus, Event, Invitation, SerializedAPISchema,
-    Request, JobValidationLayout, ObjectState,
+    Request, ObjectState,
     AboutData, ShapeType, ObjectType, ApiToken, AudioIntervalState,
     Membership, AnnotationFormats, CloudStorage,
     HubModelRecord, HubSystemInfo,
 } from 'cvat-core-wrapper';
 
-import type { IntelligentScissors, OpenCVTracker } from 'utils/opencv-wrapper/opencv-wrapper';
 import { KeyMap, KeyMapItem } from 'utils/mousetrap-react';
 import { ImageFilter } from 'utils/image-processing';
 import { AudioRegionsOrdering } from 'audio/components/annotation-page/audio-workspace/utils/audio-interval';
@@ -487,8 +486,6 @@ export interface ModelsQuery {
     sort: string | null;
 }
 
-export type OpenCVTool = IntelligentScissors | OpenCVTracker;
-
 export interface ActiveInference {
     status: RQStatus;
     progress: number;
@@ -649,7 +646,6 @@ export interface NotificationsState {
             creating: null | ErrorState;
             merging: null | ErrorState;
             grouping: null | ErrorState;
-            joining: null | ErrorState;
             slicing: null | ErrorState;
             splitting: null | ErrorState;
             removing: null | ErrorState;
@@ -671,11 +667,9 @@ export interface NotificationsState {
             resetError: null | ErrorState;
         };
         review: {
-            finishingIssue: null | ErrorState;
             resolvingIssue: null | ErrorState;
             reopeningIssue: null | ErrorState;
             commentingIssue: null | ErrorState;
-            submittingReview: null | ErrorState;
             deletingIssue: null | ErrorState;
         };
         exporting: {
@@ -774,13 +768,10 @@ export enum ActiveControl {
     PASTE_SELECTION = 'paste_selection',
     GROUP = 'group',
     MERGE = 'merge',
-    JOIN = 'join',
     SPLIT = 'split',
     SLICE = 'slice',
     EDIT = 'edit',
-    OPEN_ISSUE = 'open_issue',
     AI_TOOLS = 'ai_tools',
-    OPENCV_TOOLS = 'opencv_tools',
     AUDIO_REGION_CREATE = 'audio_region_create',
     AUDIO_REGION_RECORD = 'audio_region_record',
 }
@@ -806,7 +797,6 @@ export enum Rotation {
 
 export enum NavigationType {
     REGULAR = 'regular',
-    FILTERED = 'filtered',
     EMPTY = 'empty',
     CHAPTER = 'chapter',
     LOW_CONFIDENCE = 'low_confidence',
@@ -858,15 +848,7 @@ export interface AnnotationState {
         frameNumbers: number[];
         queryParameters: {
             initialOpenGuide: boolean;
-            defaultLabel: string | null;
-            defaultPointsCount: number | null;
-            defaultRotated: boolean;
         };
-        groundTruthInfo: {
-            validationLayout: JobValidationLayout | null;
-            groundTruthJobFramesMeta: FramesMetaData | null;
-            groundTruthInstance: Job | null;
-        },
         attributes: Record<number, any[]>;
         fetching: boolean;
         saving: boolean;
@@ -890,14 +872,13 @@ export interface AnnotationState {
         hoveredChapter: number | null;
     };
     drawing: {
-        activeInteractor?: MLModel | OpenCVTool;
+        activeInteractor?: MLModel;
         activeInteractorParameters: Partial<{
             command: Parameters<Canvas['interact']>[0]['command'];
             settings: Parameters<Canvas['interact']>[0]['settings'];
         }>;
         activeShapeType: ShapeType | null;
         activeRectDrawingMethod?: RectDrawingMethod;
-        activeCuboidDrawingMethod?: CuboidDrawingMethod;
         activeNumOfPoints?: number;
         activeLabelID: number | null;
         activeObjectType: ObjectType;
@@ -915,7 +896,6 @@ export interface AnnotationState {
         collapsed: Record<number, boolean>;
         collapsedAll: boolean;
         states: any[];
-        filters: object[];
         renderData: RenderData;
         resetGroupFlag: boolean;
         initialized: boolean;
@@ -955,7 +935,6 @@ export interface AnnotationState {
         originalPoints: number[] | null;
     };
     colors: any[];
-    filtersPanelVisible: boolean;
     sidebarCollapsed: boolean;
     appearanceCollapsed: boolean;
     workspace: Workspace;
@@ -964,10 +943,6 @@ export interface AnnotationState {
 export enum Workspace {
     STANDARD3D = 'Standard 3D',
     STANDARD = 'Standard',
-    ATTRIBUTES = 'Attribute annotation',
-    SINGLE_SHAPE = 'Single shape',
-    TAGS = 'Tag annotation',
-    REVIEW = 'Review',
     AUDIO = 'Audio annotation',
 }
 
@@ -1042,7 +1017,6 @@ export interface ShapesSettingsState {
     outlineColor: string;
     showBitmap: boolean;
     showProjections: boolean;
-    showGroundTruth: boolean;
     orientationVisibility: OrientationVisibility;
 }
 
@@ -1061,29 +1035,12 @@ export interface ShortcutsState {
     defaultState: Record<string, KeyMapItem>
 }
 
-export enum ReviewStatus {
-    ACCEPTED = 'accepted',
-    REJECTED = 'rejected',
-    REVIEW_FURTHER = 'review_further',
-}
-
-export enum NewIssueSource {
-    ISSUE_TOOL = 'tool',
-    QUICK_ISSUE = 'quick_issue',
-}
-
 export interface ReviewState {
     issues: any[];
     frameIssues: any[];
-    latestComments: string[];
-    newIssue: {
-        position: number[] | null;
-        source: NewIssueSource | null;
-    }
     issuesHidden: boolean;
     issuesResolvedHidden: boolean;
     fetching: {
-        jobId: number | null;
         issueId: number | null;
     };
 }

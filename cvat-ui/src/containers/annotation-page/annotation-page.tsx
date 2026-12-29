@@ -67,28 +67,10 @@ function mapDispatchToProps(dispatch: any, own: OwnProps): DispatchToProps {
     const taskID = +params.tid;
     const jobID = +params.jid;
     const searchParams = new URLSearchParams(window.location.search);
-    const initialFilters: object[] = [];
     const initialOpenGuide = searchParams.has('openGuide');
-
-    const parsedPointsCount = +(searchParams.get('defaultPointsCount') || 'NaN');
-    const defaultLabel = searchParams.get('defaultLabel') || null;
-    const defaultPointsCount = Number.isInteger(parsedPointsCount) && parsedPointsCount >= 1 ? parsedPointsCount : null;
-    const defaultRotated = searchParams.get('rotated') === 'true';
-    const defaultWorkspace = searchParams.get('defaultWorkspace')?.toUpperCase();
-    const initialWorkspace = Object.entries(Workspace).find(([key]) => (key === defaultWorkspace)) ?? null;
 
     const parsedFrame = +(searchParams.get('frame') || 'NaN');
     const initialFrame = Number.isInteger(parsedFrame) && parsedFrame >= 0 ? parsedFrame : null;
-
-    if (searchParams.has('serverID') && searchParams.has('type')) {
-        const serverID = searchParams.get('serverID');
-        const type = searchParams.get('type');
-        if (serverID && !Number.isNaN(+serverID)) {
-            initialFilters.push({
-                and: [{ '==': [{ var: 'serverID' }, serverID] }, { '==': [{ var: 'type' }, type] }],
-            });
-        }
-    }
 
     const initialSize = searchParams.size;
     searchParams.delete('frame');
@@ -106,13 +88,8 @@ function mapDispatchToProps(dispatch: any, own: OwnProps): DispatchToProps {
                 taskID,
                 jobID,
                 initialFrame,
-                initialFilters,
                 queryParameters: {
                     initialOpenGuide,
-                    defaultLabel,
-                    defaultPointsCount,
-                    defaultRotated,
-                    ...(initialWorkspace ? { initialWorkspace: initialWorkspace[1] } : { initialWorkspace: null }),
                 },
             }));
         },

@@ -98,7 +98,6 @@ registerComponentShortcuts(componentShortcuts);
 
 interface StateToProps {
     intervals: AudioIntervalState[];
-    filtersActive: boolean;
     ordering: AudioRegionsOrdering;
     activeIntervalID: number | null;
     hoveredIntervalID: number | null;
@@ -129,10 +128,8 @@ interface DispatchToProps {
 function mapStateToProps(state: CombinedState): StateToProps {
     const { player } = state.audio;
     const { labels } = state.annotation.job;
-    const { filters } = state.annotation.annotations;
     return {
         intervals: player.intervals,
-        filtersActive: filters.length > 0,
         ordering: player.intervalsOrdering,
         activeIntervalID: player.activeIntervalID,
         hoveredIntervalID: player.hoveredIntervalID,
@@ -195,7 +192,7 @@ type Props = StateToProps & DispatchToProps;
 
 function AudioRegionsListContainer(props: Props): JSX.Element {
     const {
-        intervals, filtersActive, ordering, activeIntervalID, hoveredIntervalID, labels, colorBy,
+        intervals, ordering, activeIntervalID, hoveredIntervalID, labels, colorBy,
         activeControl,
         keyMap, normalizedKeyMap,
         onSetActiveInterval, onSetHoveredInterval, onChangeOrdering, onPlayIntervalOnce,
@@ -293,7 +290,6 @@ function AudioRegionsListContainer(props: Props): JSX.Element {
             <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
             <AudioRegionsList
                 intervals={intervals}
-                filtersActive={filtersActive}
                 ordering={ordering}
                 activeIntervalID={activeIntervalID}
                 hoveredIntervalID={hoveredIntervalID}

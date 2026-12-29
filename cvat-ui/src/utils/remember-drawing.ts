@@ -9,12 +9,26 @@ export interface RememberedDrawing {
     shapeType: ShapeType;
 }
 
+export const ALLOWED_2D_DRAW_SHAPES: readonly ShapeType[] = [
+    ShapeType.RECTANGLE,
+    ShapeType.POLYGON,
+    ShapeType.POLYLINE,
+];
+
+export function isAllowed2DDrawShape(shapeType: ShapeType | null | undefined): shapeType is ShapeType {
+    return !!shapeType && ALLOWED_2D_DRAW_SHAPES.includes(shapeType);
+}
+
 // labels belong to a project or to a task without a project, so the latest drawing is remembered for them
 function getKey(job: Job): string {
     return job.projectId ? `latestDrawingProject${job.projectId}` : `latestDrawingTask${job.taskId}`;
 }
 
 export function writeLatestDrawing(job: Job, drawing: RememberedDrawing): void {
+    if (!isAllowed2DDrawShape(drawing.shapeType)) {
+        return;
+    }
+
     try {
         localStorage.setItem(getKey(job), JSON.stringify(drawing));
     } catch {
@@ -26,9 +40,8 @@ export function readLatestDrawing(job: Job): RememberedDrawing | null {
     try {
         const drawing = JSON.parse(localStorage.getItem(getKey(job)) ?? 'null');
         const label = job.labels.find((_label: Label) => _label.id === drawing?.labelID);
-        const shapeIsApplicable = Object.values(ShapeType).includes(drawing?.shapeType) &&
-            label && ['any', drawing.shapeType].includes(label.type) &&
-            (drawing.shapeType !== ShapeType.SKELETON || label.type === 'skeleton');
+        const shapeIsApplicable = isAllowed2DDrawShape(drawing?.shapeType) &&
+            label && ['any', drawing.shapeType].includes(label.type);
         return shapeIsApplicable ? { labelID: drawing.labelID, shapeType: drawing.shapeType } : null;
     } catch {
         return null;

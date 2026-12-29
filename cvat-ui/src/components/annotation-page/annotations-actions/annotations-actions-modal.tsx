@@ -705,7 +705,7 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                                     actionParameters[activeAction.name],
                                     currentFrameAction ? currentFrame : frameFrom,
                                     currentFrameAction ? currentFrame : frameTo,
-                                    storage.getState().annotation.annotations.filters,
+                                    [],
                                     updateProgressWrapper,
                                     () => cancellationRef.current,
                                 );

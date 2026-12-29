@@ -12,11 +12,3 @@ export function shift<T>(array: Array<T>, k: number): Array<T> {
     }
     return array;
 }
-
-export function rotatePoint(x: number, y: number, angle: number, cx = 0, cy = 0): number[] {
-    const sin = Math.sin((angle * Math.PI) / 180);
-    const cos = Math.cos((angle * Math.PI) / 180);
-    const rotX = (x - cx) * cos - (y - cy) * sin + cx;
-    const rotY = (y - cy) * cos + (x - cx) * sin + cy;
-    return [rotX, rotY];
-}

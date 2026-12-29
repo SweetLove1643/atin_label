@@ -12,11 +12,10 @@ import Text from 'antd/lib/typography/Text';
 import Modal from 'antd/lib/modal/Modal';
 import Button from 'antd/lib/button';
 import notification from 'antd/lib/notification';
-import { PlayCircleOutlined, LaptopOutlined, BuildOutlined } from '@ant-design/icons';
+import { LaptopOutlined, BuildOutlined } from '@ant-design/icons';
 
 import { restoreSettingsAsync, updateCachedSettings } from 'actions/settings-actions';
-import WorkspaceSettingsContainer from 'containers/header/settings-modal/workspace-settings';
-import PlayerSettingsContainer from 'containers/header/settings-modal/player-settings';
+import GeneralSettingsContainer from 'containers/header/settings-modal/general-settings';
 import ShortcutsSettingsContainer from 'containers/header/settings-modal/shortcuts-settings';
 import { CombinedState } from 'reducers';
 
@@ -56,16 +55,10 @@ function SettingsModal(props: SettingsModalProps): JSX.Element {
 
     const tabItems = [
         {
-            key: 'player',
-            label: <Text>Player</Text>,
-            icon: <PlayCircleOutlined />,
-            children: <PlayerSettingsContainer />,
-        },
-        {
-            key: 'workspace',
-            label: <Text>Workspace</Text>,
+            key: 'general',
+            label: <Text>General</Text>,
             icon: <LaptopOutlined />,
-            children: <WorkspaceSettingsContainer />,
+            children: <GeneralSettingsContainer />,
         },
         {
             key: 'shortcuts',
@@ -89,7 +82,7 @@ function SettingsModal(props: SettingsModalProps): JSX.Element {
             )}
         >
             <div className='cvat-settings-tabs'>
-                <Tabs defaultActiveKey='player' type='card' items={tabItems} />
+                <Tabs defaultActiveKey='general' type='card' items={tabItems} />
             </div>
         </Modal>
     );

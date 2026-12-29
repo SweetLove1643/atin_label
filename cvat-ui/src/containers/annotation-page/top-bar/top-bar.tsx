@@ -11,7 +11,6 @@ import message from 'antd/lib/message';
 
 import {
     changeFrameAsync,
-    changeWorkspaceAsync,
     setHoveredChapter as setHoveredChapterAction,
     collectStatisticsAsync,
     deleteFrameAsync,
@@ -24,7 +23,6 @@ import {
     isCanvasBusy,
     setForceExitAnnotationFlag as setForceExitAnnotationFlagAction,
     setNavigationType as setNavigationTypeAction,
-    showFilters as showFiltersAction,
     showStatistics as showStatisticsAction,
     switchNavigationBlocked as switchNavigationBlockedAction,
     switchPlay,
@@ -38,7 +36,7 @@ import {
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
 import { FramesMetaData, Job } from 'cvat-core-wrapper';
 import {
-    ActiveControl, CombinedState, FrameSpeed, NavigationType, Workspace,
+    ActiveControl, CombinedState, FrameSpeed, NavigationType,
 } from 'reducers';
 import { isAbleToChangeFrame, jobHasUnsavedChanges } from 'utils/annotation';
 import { KeyMap } from 'utils/mousetrap-react';
@@ -69,7 +67,6 @@ interface StateToProps {
     autoSave: boolean;
     autoSaveInterval: number;
     showDeletedFrames: boolean;
-    workspace: Workspace;
     keyMap: KeyMap;
     normalizedKeyMap: Record<string, string>;
     canvasInstance: Canvas | Canvas3d;
@@ -77,7 +74,6 @@ interface StateToProps {
     ranges: string;
     activeControl: ActiveControl;
     rectDrawingMethod?: RectDrawingMethod;
-    annotationFilters: object[];
     initialOpenGuide: boolean;
     navigationType: NavigationType;
     showSearchFrameByName: boolean;
@@ -89,16 +85,12 @@ interface DispatchToProps {
     switchShowSearchPallet(visible: boolean): void;
     onSaveAnnotation(): void;
     showStatistics(sessionInstance: Job): void;
-    showFilters(): void;
     undo(): void;
     redo(): void;
-    searchAnnotations(
-        sessionInstance: Job,
+    searchEmptyFrame(
+        sessionInstance: NonNullable<CombinedState['annotation']['job']['instance']>,
         frameFrom: number,
         frameTo: number,
-        generalFilters?: {
-            isEmptyFrame: boolean;
-        },
     ): void;
     searchChapters(
         sessionInstance: Job,
@@ -111,7 +103,6 @@ interface DispatchToProps {
         frameTo: number,
     ): void;
     setForceExitAnnotationFlag(forceExit: boolean): void;
-    changeWorkspace(workspace: Workspace): void;
     setHoveredChapter(id: number | null): void;
     deleteFrame(frame: number): void;
     restoreFrame(frame: number): void;
@@ -138,7 +129,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
             annotations: {
                 saving: { uploading: saving, forceExit },
                 history,
-                filters: annotationFilters,
             },
             job: { instance: jobInstance, queryParameters: { initialOpenGuide }, meta },
             canvas: {
@@ -152,7 +142,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
                 },
             },
             drawing: { activeRectDrawingMethod: rectDrawingMethod },
-            workspace,
         },
         settings: {
             player: { frameSpeed, frameStep, showDeletedFrames },
@@ -196,7 +185,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         autoSave,
         autoSaveInterval,
         showDeletedFrames,
-        workspace,
         keyMap,
         normalizedKeyMap,
         canvasInstance: canvasInstance as NonNullable<typeof canvasInstance>,
@@ -204,7 +192,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         activeControl,
         rectDrawingMethod,
         ranges,
-        annotationFilters,
         initialOpenGuide,
         navigationType,
         showSearchFrameByName,
@@ -227,9 +214,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
             dispatch(collectStatisticsAsync(sessionInstance));
             dispatch(showStatisticsAction(true));
         },
-        showFilters(): void {
-            dispatch(showFiltersAction(true));
-        },
         switchShowSearchPallet(visible: boolean): void {
             dispatch(switchShowSearchFramesModalAction(visible));
         },
@@ -239,15 +223,14 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         redo(): void {
             dispatch(redoActionAsync());
         },
-        searchAnnotations(
-            sessionInstance: Job,
+        searchEmptyFrame(
+            sessionInstance: NonNullable<CombinedState['annotation']['job']['instance']>,
             frameFrom: number,
             frameTo: number,
-            generalFilters?: {
-                isEmptyFrame: boolean;
-            },
         ): void {
-            dispatch(searchAnnotationsAsync(sessionInstance, frameFrom, frameTo, generalFilters));
+            dispatch(searchAnnotationsAsync(sessionInstance, frameFrom, frameTo, {
+                generalFilters: { isEmptyFrame: true },
+            }));
         },
         searchChapters(
             sessionInstance: Job,
@@ -266,9 +249,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
                     message.info('No more frames match the frame filter');
                 }
             });
-        },
-        changeWorkspace(workspace: Workspace): void {
-            dispatch(changeWorkspaceAsync(workspace));
         },
         setHoveredChapter(id: number | null) {
             dispatch(setHoveredChapterAction(id));
@@ -431,11 +411,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
         showStatistics(jobInstance);
     };
 
-    private showFilters = (): void => {
-        const { showFilters } = this.props;
-        showFilters();
-    };
-
     private onSwitchPlay = (): void => {
         const {
             frameNumber, jobInstance, onSwitchPlay, playing,
@@ -486,7 +461,7 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
 
     private onPrevFrame = async (): Promise<void> => {
         const {
-            frameNumber, jobInstance, playing, searchAnnotations,
+            frameNumber, jobInstance, playing, searchEmptyFrame,
             onSwitchPlay, showDeletedFrames, navigationType, searchChapters, searchReviewFrame,
         } = this.props;
         const { startFrame } = jobInstance;
@@ -505,8 +480,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
 
             if (navigationType === NavigationType.REGULAR) {
                 this.changeFrame(newFrame);
-            } else if (navigationType === NavigationType.FILTERED) {
-                searchAnnotations(jobInstance, newFrame, startFrame);
             } else if (navigationType === NavigationType.CHAPTER) {
                 searchChapters(jobInstance, newFrame, startFrame);
             } else if ([NavigationType.LOW_CONFIDENCE, NavigationType.ISSUES].includes(navigationType)) {
@@ -514,14 +487,14 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                     navigationType as NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES, newFrame, startFrame,
                 );
             } else {
-                searchAnnotations(jobInstance, newFrame, startFrame, { isEmptyFrame: true });
+                searchEmptyFrame(jobInstance, newFrame, startFrame);
             }
         }
     };
 
     private onNextFrame = async (): Promise<void> => {
         const {
-            frameNumber, jobInstance, playing, searchAnnotations, searchChapters,
+            frameNumber, jobInstance, playing, searchEmptyFrame, searchChapters,
             onSwitchPlay, showDeletedFrames, navigationType, searchReviewFrame,
         } = this.props;
         const { stopFrame } = jobInstance;
@@ -539,8 +512,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
 
             if (navigationType === NavigationType.REGULAR) {
                 this.changeFrame(newFrame);
-            } else if (navigationType === NavigationType.FILTERED) {
-                searchAnnotations(jobInstance, newFrame, stopFrame);
             } else if (navigationType === NavigationType.CHAPTER) {
                 searchChapters(jobInstance, newFrame, stopFrame);
             } else if ([NavigationType.LOW_CONFIDENCE, NavigationType.ISSUES].includes(navigationType)) {
@@ -548,7 +519,7 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                     navigationType as NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES, newFrame, stopFrame,
                 );
             } else {
-                searchAnnotations(jobInstance, newFrame, stopFrame, { isEmptyFrame: true });
+                searchEmptyFrame(jobInstance, newFrame, stopFrame);
             }
         }
     };
@@ -586,21 +557,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 onSwitchPlay(false);
             }
             this.changeFrame(newFrame);
-        }
-    };
-
-    private searchAnnotations = (direction: 'forward' | 'backward'): void => {
-        const {
-            frameNumber, jobInstance, searchAnnotations,
-        } = this.props;
-        const { startFrame, stopFrame } = jobInstance;
-
-        if (isAbleToChangeFrame()) {
-            if (direction === 'forward' && frameNumber + 1 <= stopFrame) {
-                searchAnnotations(jobInstance, frameNumber + 1, stopFrame);
-            } else if (direction === 'backward' && frameNumber - 1 >= startFrame) {
-                searchAnnotations(jobInstance, frameNumber - 1, startFrame);
-            }
         }
     };
 
@@ -700,14 +656,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
         restoreFrame(frameNumber);
     };
 
-    private changeWorkspace = (workspace: Workspace): void => {
-        const { changeWorkspace } = this.props;
-        changeWorkspace(workspace);
-        if (window.document.activeElement) {
-            (window.document.activeElement as HTMLElement).blur();
-        }
-    };
-
     private readonly setHoveredChapter = (id: number | null): void => {
         const { setHoveredChapter } = this.props;
         setHoveredChapter(id);
@@ -779,13 +727,11 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
             canvasUndoAction,
             canvasRedoAction,
             canvasHistorySource,
-            workspace,
             keyMap,
             ranges,
             normalizedKeyMap,
             activeControl,
             rectDrawingMethod,
-            annotationFilters,
             initialOpenGuide,
             navigationType,
             switchNavigationBlocked,
@@ -805,7 +751,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
         return (
             <AnnotationTopBarComponent
                 showStatistics={this.showStatistics}
-                showFilters={this.showFilters}
                 onSwitchPlay={this.onSwitchPlay}
                 onPrevFrame={this.onPrevFrame}
                 onNextFrame={this.onNextFrame}
@@ -813,7 +758,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 onBackward={this.onBackward}
                 onFirstFrame={this.onFirstFrame}
                 onLastFrame={this.onLastFrame}
-                onSearchAnnotations={this.searchAnnotations}
                 onSearchChapters={this.searchChapters}
                 onSelectChapter={this.selectChapter}
                 setHoveredChapter={this.setHoveredChapter}
@@ -824,12 +768,10 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 onCopyFilenameIconClick={this.onCopyFilenameIconClick}
                 onDeleteFrame={this.onDeleteFrame}
                 onRestoreFrame={this.onRestoreFrame}
-                changeWorkspace={this.changeWorkspace}
                 switchShowSearchPallet={switchShowSearchPallet}
                 showSearchFrameByName={showSearchFrameByName}
                 switchNavigationBlocked={switchNavigationBlocked}
                 keyMap={keyMap}
-                workspace={workspace}
                 playing={playing}
                 chapters={chapters}
                 hoveredChapter={hoveredChapter}
@@ -855,7 +797,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 navigationType={navigationType}
                 focusFrameInputShortcut={normalizedKeyMap.FOCUS_INPUT_FRAME}
                 searchFrameByNameShortcut={normalizedKeyMap.SEARCH_FRAME_BY_NAME}
-                annotationFilters={annotationFilters}
                 initialOpenGuide={initialOpenGuide}
                 onUndoClick={this.undo}
                 onRedoClick={this.redo}
