@@ -67,15 +67,6 @@ const defaultState: SettingsState = {
 
 export default (state = defaultState, action: AnyAction): SettingsState => {
     switch (action.type) {
-        case SettingsActionTypes.SWITCH_ROTATE_ALL: {
-            return {
-                ...state,
-                player: {
-                    ...state.player,
-                    rotateAll: action.payload.rotateAll,
-                },
-            };
-        }
         case SettingsActionTypes.SWITCH_GRID: {
             return {
                 ...state,
@@ -179,24 +170,6 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
                 },
             };
         }
-        case SettingsActionTypes.CHANGE_FRAME_STEP: {
-            return {
-                ...state,
-                player: {
-                    ...state.player,
-                    frameStep: action.payload.frameStep,
-                },
-            };
-        }
-        case SettingsActionTypes.CHANGE_FRAME_SPEED: {
-            return {
-                ...state,
-                player: {
-                    ...state.player,
-                    frameSpeed: action.payload.frameSpeed,
-                },
-            };
-        }
         case SettingsActionTypes.SWITCH_RESET_ZOOM: {
             return {
                 ...state,
@@ -230,25 +203,6 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
                 workspace: {
                     ...state.workspace,
                     controlPointsSize: action.payload.controlPointsSize,
-                },
-            };
-        }
-        case SettingsActionTypes.SWITCH_TEXT_POSITION: {
-            return {
-                ...state,
-                workspace: {
-                    ...state.workspace,
-                    textPosition: action.payload.position,
-                },
-            };
-        }
-        case SettingsActionTypes.SWITCH_TEXT_CONTENT: {
-            const { textContent } = action.payload;
-            return {
-                ...state,
-                workspace: {
-                    ...state.workspace,
-                    textContent,
                 },
             };
         }
@@ -306,24 +260,6 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
                 },
             };
         }
-        case SettingsActionTypes.CHANGE_FOCUSED_OBJECT_PADDING: {
-            return {
-                ...state,
-                workspace: {
-                    ...state.workspace,
-                    focusedObjectPadding: action.payload.focusedObjectPadding,
-                },
-            };
-        }
-        case SettingsActionTypes.SWITCH_SHOWNIG_INTERPOLATED_TRACKS: {
-            return {
-                ...state,
-                workspace: {
-                    ...state.workspace,
-                    showAllInterpolationTracks: action.payload.showAllInterpolationTracks,
-                },
-            };
-        }
         case SettingsActionTypes.SWITCH_SHOWING_OBJECTS_TEXT_ALWAYS: {
             return {
                 ...state,
@@ -351,42 +287,6 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
                 },
             };
         }
-        case SettingsActionTypes.SWITCH_ADAPTIVE_ZOOM: {
-            return {
-                ...state,
-                workspace: {
-                    ...state.workspace,
-                    adaptiveZoom: action.payload.adaptiveZoom,
-                },
-            };
-        }
-        case SettingsActionTypes.SWITCH_INTELLIGENT_POLYGON_CROP: {
-            return {
-                ...state,
-                workspace: {
-                    ...state.workspace,
-                    intelligentPolygonCrop: action.payload.intelligentPolygonCrop,
-                },
-            };
-        }
-        case SettingsActionTypes.CHANGE_CANVAS_BACKGROUND_COLOR: {
-            return {
-                ...state,
-                player: {
-                    ...state.player,
-                    canvasBackgroundColor: action.payload.color,
-                },
-            };
-        }
-        case SettingsActionTypes.CHANGE_DEFAULT_APPROX_POLY_THRESHOLD: {
-            return {
-                ...state,
-                workspace: {
-                    ...state.workspace,
-                    defaultApproxPolyAccuracy: action.payload.approxPolyAccuracy,
-                },
-            };
-        }
         case SettingsActionTypes.SWITCH_SETTINGS_DIALOG: {
             return {
                 ...state,
@@ -397,24 +297,6 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
             return {
                 ...state,
                 ...action.payload.settings,
-            };
-        }
-        case SettingsActionTypes.SWITCH_SHOWING_DELETED_FRAMES: {
-            return {
-                ...state,
-                player: {
-                    ...state.player,
-                    showDeletedFrames: action.payload.showDeletedFrames,
-                },
-            };
-        }
-        case SettingsActionTypes.SWITCH_SHOWING_TAGS_ON_FRAME: {
-            return {
-                ...state,
-                workspace: {
-                    ...state.workspace,
-                    showTagsOnFrame: action.payload.showTagsOnFrame,
-                },
             };
         }
         case SettingsActionTypes.ENABLE_IMAGE_FILTER: {

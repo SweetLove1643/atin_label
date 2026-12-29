@@ -3,7 +3,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-import _ from 'lodash';
 import { AnyAction } from 'redux';
 import { ThunkAction } from 'utils/redux';
 import {
@@ -19,7 +18,6 @@ import { migrateShortcutsSettings, SHORTCUTS_SETTINGS_VERSION } from 'utils/shor
 import { shortcutsActions } from './shortcuts-actions';
 
 export enum SettingsActionTypes {
-    SWITCH_ROTATE_ALL = 'SWITCH_ROTATE_ALL',
     SWITCH_GRID = 'SWITCH_GRID',
     CHANGE_GRID_SIZE = 'CHANGE_GRID_SIZE',
     CHANGE_GRID_COLOR = 'CHANGE_GRID_COLOR',
@@ -30,33 +28,21 @@ export enum SettingsActionTypes {
     CHANGE_SHAPES_OUTLINED_BORDERS = 'CHANGE_SHAPES_OUTLINED_BORDERS',
     CHANGE_SHAPES_SHOW_PROJECTIONS = 'CHANGE_SHAPES_SHOW_PROJECTIONS',
     CHANGE_SHOW_UNLABELED_REGIONS = 'CHANGE_SHOW_UNLABELED_REGIONS',
-    CHANGE_FRAME_STEP = 'CHANGE_FRAME_STEP',
-    CHANGE_FRAME_SPEED = 'CHANGE_FRAME_SPEED',
     SWITCH_RESET_ZOOM = 'SWITCH_RESET_ZOOM',
     SWITCH_SMOOTH_IMAGE = 'SWITCH_SMOOTH_IMAGE',
     SWITCH_TEXT_FONT_SIZE = 'SWITCH_TEXT_FONT_SIZE',
     SWITCH_CONTROL_POINTS_SIZE = 'SWITCH_CONTROL_POINTS_SIZE',
-    SWITCH_TEXT_POSITION = 'SWITCH_TEXT_POSITION',
-    SWITCH_TEXT_CONTENT = 'SWITCH_TEXT_CONTENT',
     CHANGE_BRIGHTNESS_LEVEL = 'CHANGE_BRIGHTNESS_LEVEL',
     CHANGE_CONTRAST_LEVEL = 'CHANGE_CONTRAST_LEVEL',
     CHANGE_SATURATION_LEVEL = 'CHANGE_SATURATION_LEVEL',
     SWITCH_AUTO_SAVE = 'SWITCH_AUTO_SAVE',
     CHANGE_AUTO_SAVE_INTERVAL = 'CHANGE_AUTO_SAVE_INTERVAL',
     CHANGE_LOW_CONFIDENCE_THRESHOLD = 'CHANGE_LOW_CONFIDENCE_THRESHOLD',
-    CHANGE_FOCUSED_OBJECT_PADDING = 'CHANGE_FOCUSED_OBJECT_PADDING',
-    CHANGE_DEFAULT_APPROX_POLY_THRESHOLD = 'CHANGE_DEFAULT_APPROX_POLY_THRESHOLD',
     SWITCH_AUTOMATIC_BORDERING = 'SWITCH_AUTOMATIC_BORDERING',
     SWITCH_SNAP_TO_POINT = 'SWITCH_SNAP_TO_POINT',
-    SWITCH_ADAPTIVE_ZOOM = 'SWITCH_ADAPTIVE_ZOOM',
-    SWITCH_INTELLIGENT_POLYGON_CROP = 'SWITCH_INTELLIGENT_POLYGON_CROP',
-    SWITCH_SHOWNIG_INTERPOLATED_TRACKS = 'SWITCH_SHOWNIG_INTERPOLATED_TRACKS',
     SWITCH_SHOWING_OBJECTS_TEXT_ALWAYS = 'SWITCH_SHOWING_OBJECTS_TEXT_ALWAYS',
-    CHANGE_CANVAS_BACKGROUND_COLOR = 'CHANGE_CANVAS_BACKGROUND_COLOR',
     SWITCH_SETTINGS_DIALOG = 'SWITCH_SETTINGS_DIALOG',
     SET_SETTINGS = 'SET_SETTINGS',
-    SWITCH_SHOWING_DELETED_FRAMES = 'SWITCH_SHOWING_DELETED_FRAMES',
-    SWITCH_SHOWING_TAGS_ON_FRAME = 'SWITCH_SHOWING_TAGS_ON_FRAME',
     ENABLE_IMAGE_FILTER = 'ENABLE_IMAGE_FILTER',
     DISABLE_IMAGE_FILTER = 'DISABLE_IMAGE_FILTER',
     RESET_IMAGE_FILTERS = 'RESET_IMAGE_FILTERS',
@@ -127,15 +113,6 @@ export function changeOrientationVisibility(orientationVisibility: Partial<Orien
     };
 }
 
-export function switchRotateAll(rotateAll: boolean): AnyAction {
-    return {
-        type: SettingsActionTypes.SWITCH_ROTATE_ALL,
-        payload: {
-            rotateAll,
-        },
-    };
-}
-
 export function switchGrid(grid: boolean): AnyAction {
     return {
         type: SettingsActionTypes.SWITCH_GRID,
@@ -172,24 +149,6 @@ export function changeGridOpacity(gridOpacity: number): AnyAction {
     };
 }
 
-export function changeFrameStep(frameStep: number): AnyAction {
-    return {
-        type: SettingsActionTypes.CHANGE_FRAME_STEP,
-        payload: {
-            frameStep,
-        },
-    };
-}
-
-export function changeFrameSpeed(frameSpeed: number): AnyAction {
-    return {
-        type: SettingsActionTypes.CHANGE_FRAME_SPEED,
-        payload: {
-            frameSpeed,
-        },
-    };
-}
-
 export function switchResetZoom(resetZoom: boolean): AnyAction {
     return {
         type: SettingsActionTypes.SWITCH_RESET_ZOOM,
@@ -222,24 +181,6 @@ export function switchControlPointsSize(pointsSize: number): AnyAction {
         type: SettingsActionTypes.SWITCH_CONTROL_POINTS_SIZE,
         payload: {
             controlPointsSize: pointsSize,
-        },
-    };
-}
-
-export function switchTextPosition(position: 'auto' | 'center'): AnyAction {
-    return {
-        type: SettingsActionTypes.SWITCH_TEXT_POSITION,
-        payload: {
-            position,
-        },
-    };
-}
-
-export function switchTextContent(textContent: string[]): AnyAction {
-    return {
-        type: SettingsActionTypes.SWITCH_TEXT_CONTENT,
-        payload: {
-            textContent: textContent.join(','),
         },
     };
 }
@@ -298,24 +239,6 @@ export function changeAutoSaveInterval(autoSaveInterval: number): AnyAction {
     };
 }
 
-export function changeFocusedObjectPadding(focusedObjectPadding: number): AnyAction {
-    return {
-        type: SettingsActionTypes.CHANGE_FOCUSED_OBJECT_PADDING,
-        payload: {
-            focusedObjectPadding,
-        },
-    };
-}
-
-export function switchShowingInterpolatedTracks(showAllInterpolationTracks: boolean): AnyAction {
-    return {
-        type: SettingsActionTypes.SWITCH_SHOWNIG_INTERPOLATED_TRACKS,
-        payload: {
-            showAllInterpolationTracks,
-        },
-    };
-}
-
 export function switchShowingObjectsTextAlways(showObjectsTextAlways: boolean): AnyAction {
     return {
         type: SettingsActionTypes.SWITCH_SHOWING_OBJECTS_TEXT_ALWAYS,
@@ -343,46 +266,10 @@ export function switchSnapToPoint(snapToPoint: boolean): AnyAction {
     };
 }
 
-export function switchAdaptiveZoom(adaptiveZoom: boolean): AnyAction {
-    return {
-        type: SettingsActionTypes.SWITCH_ADAPTIVE_ZOOM,
-        payload: {
-            adaptiveZoom,
-        },
-    };
-}
-
-export function switchIntelligentPolygonCrop(intelligentPolygonCrop: boolean): AnyAction {
-    return {
-        type: SettingsActionTypes.SWITCH_INTELLIGENT_POLYGON_CROP,
-        payload: {
-            intelligentPolygonCrop,
-        },
-    };
-}
-
-export function changeCanvasBackgroundColor(color: string): AnyAction {
-    return {
-        type: SettingsActionTypes.CHANGE_CANVAS_BACKGROUND_COLOR,
-        payload: {
-            color,
-        },
-    };
-}
-
 export function switchSettingsModalVisible(visible: boolean): AnyAction {
     return {
         type: SettingsActionTypes.SWITCH_SETTINGS_DIALOG,
         payload: { visible },
-    };
-}
-
-export function changeDefaultApproxPolyAccuracy(approxPolyAccuracy: number): AnyAction {
-    return {
-        type: SettingsActionTypes.CHANGE_DEFAULT_APPROX_POLY_THRESHOLD,
-        payload: {
-            approxPolyAccuracy,
-        },
     };
 }
 
@@ -391,24 +278,6 @@ export function setSettings(settings: Partial<SettingsState>): AnyAction {
         type: SettingsActionTypes.SET_SETTINGS,
         payload: {
             settings,
-        },
-    };
-}
-
-export function switchShowingDeletedFrames(showDeletedFrames: boolean): AnyAction {
-    return {
-        type: SettingsActionTypes.SWITCH_SHOWING_DELETED_FRAMES,
-        payload: {
-            showDeletedFrames,
-        },
-    };
-}
-
-export function switchShowingTagsOnFrame(showTagsOnFrame: boolean): AnyAction {
-    return {
-        type: SettingsActionTypes.SWITCH_SHOWING_TAGS_ON_FRAME,
-        payload: {
-            showTagsOnFrame,
         },
     };
 }
@@ -439,6 +308,21 @@ export function resetImageFilters(): AnyAction {
     };
 }
 
+const RESTORED_SETTINGS: {
+    player: (keyof SettingsState['player'])[];
+    workspace: (keyof SettingsState['workspace'])[];
+} = {
+    player: [
+        'smoothImage', 'resetZoom',
+        'grid', 'gridSize', 'gridColor', 'gridOpacity',
+        'brightnessLevel', 'contrastLevel', 'saturationLevel',
+    ],
+    workspace: [
+        'autoSave', 'autoSaveInterval', 'lowConfidenceThreshold',
+        'showObjectsTextAlways', 'textFontSize', 'controlPointsSize',
+    ],
+};
+
 export function restoreSettingsAsync(): ThunkAction {
     return async (dispatch, getState): Promise<void> => {
         const state: CombinedState = getState();
@@ -456,11 +340,12 @@ export function restoreSettingsAsync(): ThunkAction {
             imageFilters: [],
         } as Pick<SettingsState, 'player' | 'workspace' | 'imageFilters'>;
 
-        Object.entries(_.pick(newSettings, ['player', 'workspace'])).forEach(([sectionKey, section]) => {
-            Object.keys(section).forEach((key) => {
+        // Only settings a user can still change are restored, the others keep their defaults
+        (['player', 'workspace'] as const).forEach((sectionKey) => {
+            RESTORED_SETTINGS[sectionKey].forEach((key) => {
                 const setValue = loadedSettings[sectionKey]?.[key];
                 if (setValue !== undefined) {
-                    Object.defineProperty(newSettings[sectionKey as 'player' | 'workspace'], key, { value: setValue });
+                    Object.defineProperty(newSettings[sectionKey], key, { value: setValue });
                 }
             });
         });
