@@ -26,7 +26,7 @@ import { AIToolsIcon } from 'icons';
 import { Canvas, convertShapesForInteractor, InteractionResult } from 'cvat-canvas-wrapper';
 import {
     getCore, Label, MLModel, ObjectState, ObjectType, ShapeType, Job,
-    MinimalShape, InteractorResults, TrackerResults, DimensionType,
+    MinimalShape, InteractorResults, TrackerResults, DimensionType, LabelType,
 } from 'cvat-core-wrapper';
 import openCVWrapper from 'utils/opencv-wrapper/opencv-wrapper';
 import {
@@ -39,9 +39,11 @@ import {
     fetchAnnotationsAsync,
     updateAnnotationsAsync,
     createAnnotationsAsync,
+    replaceAnnotationsAsync,
 } from 'actions/annotation-actions';
 import DetectorRunner, {
     AnnotateTaskRequestBody,
+    type DetectorInitialSettings,
     type RegionOfInterest,
 } from 'components/model-runner-modal/detector-runner';
 import RegionOfInterestInputComponent from 'components/model-runner-modal/region-of-interest-input';
@@ -52,6 +54,10 @@ import { TrackerControlsUpdateContext } from 'components/annotation-page/standar
 
 import ApproximationAccuracy from 'components/annotation-page/standard-workspace/controls-side-bar/approximation-accuracy';
 import ConfidenceThreshold from 'components/annotation-page/standard-workspace/controls-side-bar/confidence-threshold';
+import ReautoPreview, {
+    mergeReautoStates, ReautoModeSelect, type ReautoOptions, type ReautoPreviewData,
+} from './reauto-preview';
+import TextPromptRunner from './text-prompt-runner';
 import withVisibilityHandling from './handle-popover-visibility';
 import ToolsTooltips from './interactor-tooltips';
 
@@ -102,6 +108,7 @@ interface StateToProps {
 interface DispatchToProps {
     updateAnnotations: (states: ObjectState[]) => Promise<void>;
     createAnnotations: (states: ObjectState[]) => void;
+    replaceAnnotations: (statesToRemove: ObjectState[], statesToAdd: ObjectState[]) => Promise<boolean>;
     fetchAnnotations: () => void;
     onInteractionStart: typeof interactWithCanvas;
     updateActiveControl: typeof updateActiveControl;
@@ -111,6 +118,31 @@ interface DispatchToProps {
 const core = getCore();
 const CustomPopover = withVisibilityHandling(Popover, 'tools-control');
 const startWithBoxStorageItem = 'startInteractingWithBox';
+
+// Models are called with a low threshold, so the slider of the preview can go down without a new call.
+const REAUTO_CALL_THRESHOLD = 0.1;
+
+function autolabelSettingsKey(job: Job): string {
+    return job.projectId ? `autolabelSettings:project:${job.projectId}` : `autolabelSettings:task:${job.taskId}`;
+}
+
+function loadAutolabelSettings(job: Job): DetectorInitialSettings | null {
+    try {
+        return JSON.parse(localStorage.getItem(autolabelSettingsKey(job)) ?? 'null');
+    } catch {
+        return null;
+    }
+}
+
+function saveAutolabelSettings(job: Job, settings: Partial<DetectorInitialSettings>): void {
+    try {
+        localStorage.setItem(
+            autolabelSettingsKey(job), JSON.stringify({ ...loadAutolabelSettings(job), ...settings }),
+        );
+    } catch {
+        // The storage can be full or blocked, the settings are just not remembered then.
+    }
+}
 
 function mapStateToProps(state: CombinedState): StateToProps {
     const {
@@ -166,6 +198,7 @@ const mapDispatchToProps = {
     onInteractionStart: interactWithCanvas,
     updateAnnotations: updateAnnotationsAsync,
     createAnnotations: createAnnotationsAsync,
+    replaceAnnotations: replaceAnnotationsAsync,
     fetchAnnotations: fetchAnnotationsAsync,
     switchNavigationBlocked: switchNavigationBlockedAction,
 };
@@ -196,6 +229,9 @@ interface State {
     interactorRegionOfInterest: RegionOfInterest;
     detectorRegionOfInterest: RegionOfInterest;
     toolsPopoverVisible: boolean;
+    reautoPreview: ReautoPreviewData | null;
+    reautoOptions: ReautoOptions;
+    reautoAccepting: boolean;
 }
 
 type DetectorResults = Extract<
@@ -262,6 +298,8 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
     public static contextType = TrackerControlsUpdateContext;
     private mounted = false;
     private savingTrackingClientIDs = new Set<number>();
+    // Only the response of the latest detector request is used
+    private detectorRequestID = 0;
     private get updateTrackerControls(): React.ContextType<typeof TrackerControlsUpdateContext> {
         return this.context as React.ContextType<typeof TrackerControlsUpdateContext>;
     }
@@ -311,6 +349,9 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             interactorRegionOfInterest: null,
             detectorRegionOfInterest: null,
             toolsPopoverVisible: false,
+            reautoPreview: null,
+            reautoOptions: { mode: 'replace_auto', threshold: 0, labelIDs: [] },
+            reautoAccepting: false,
         };
 
         this.interaction = {
@@ -417,10 +458,12 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
         }
 
         this.checkTrackedStates(prevProps);
+        this.checkReautoPreview(prevProps);
     }
 
     public componentWillUnmount(): void {
         this.mounted = false;
+        this.detectorRequestID += 1;
         this.updateTrackerControls(null);
         const { canvasInstance } = this.props;
         onRemoveAnnotations(null);
@@ -527,6 +570,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             // user pressed ESC
             this.setState({ fetching: false });
             this.interaction.isAborted = true;
+            this.detectorRequestID += 1;
         }
     };
 
@@ -1440,101 +1484,253 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
         );
     }
 
+    private setReautoOptions = (options: Partial<ReautoOptions>): void => {
+        this.setState((state) => ({ reautoOptions: { ...state.reautoOptions, ...options } }));
+    };
+
+    private discardReautoPreview = (): void => {
+        this.setState({ reautoPreview: null });
+    };
+
+    private checkReautoPreview(prevProps: Props): void {
+        const {
+            frame, jobInstance, states, frameData,
+        } = this.props;
+        const { reautoPreview, fetching, mode } = this.state;
+
+        if (prevProps.frame !== frame || prevProps.jobInstance !== jobInstance || frameData.deleted) {
+            if (fetching && mode === 'detection') {
+                this.detectorRequestID += 1;
+                this.setState({ fetching: false });
+            }
+            if (reautoPreview) {
+                this.discardReautoPreview();
+                message.info('The auto-labeling preview was discarded because the image changed');
+            }
+        } else if (reautoPreview && prevProps.states !== states) {
+            // The visible states can be filtered, the preview needs all objects of the image.
+            jobInstance.annotations.get(frame, false, []).then((existing: ObjectState[]) => {
+                this.setState((state) => (state.reautoPreview?.results === reautoPreview.results ? {
+                    reautoPreview: { ...state.reautoPreview, existing },
+                } : null));
+            }).catch(() => {
+                // The list is read again when the preview is accepted.
+            });
+        }
+    }
+
+    private acceptReautoPreview = async (): Promise<void> => {
+        const { jobInstance, frame, replaceAnnotations } = this.props;
+        const { reautoPreview, reautoOptions, reautoAccepting } = this.state;
+        if (!reautoPreview || reautoAccepting || reautoPreview.frame !== frame) return;
+
+        this.setState({ reautoAccepting: true });
+        try {
+            const existing = await jobInstance.annotations.get(frame, false, []);
+            // The user could change the image while the objects were being read.
+            if (this.state.reautoPreview?.results !== reautoPreview.results) return;
+            const { add, remove } = mergeReautoStates(
+                existing, reautoPreview.results, reautoOptions, reautoPreview.region,
+            );
+            const accepted = await replaceAnnotations(
+                remove.map((index) => existing[index]),
+                add.map((index) => reautoPreview.results[index]),
+            );
+            if (accepted) {
+                this.discardReautoPreview();
+            }
+        } catch (error: any) {
+            notification.error({
+                description: <CVATMarkdown>{error.message}</CVATMarkdown>,
+                message: 'Could not accept the auto-labeling results',
+                duration: null,
+            });
+        } finally {
+            this.setState({ reautoAccepting: false });
+        }
+    };
+
+    private createStatesFromDetections(result: DetectorResults, frame: number): ObjectState[] {
+        const { jobInstance, currentZOrder } = this.props;
+
+        function loadAttributes(attributes: { spec_id: number; value: string }[]): Record<number, string> {
+            return Object.fromEntries(attributes.map((a) => [a.spec_id, a.value]));
+        }
+
+        const tagStates = result.tags.map((tag) => {
+            const jobLabel = jobInstance.labels
+                .find((jLabel) => jLabel.id === tag.label_id)!;
+
+            return new core.classes.ObjectState({
+                attributes: loadAttributes(tag.attributes),
+                frame,
+                label: jobLabel,
+                objectType: ObjectType.TAG,
+                source: core.enums.Source.AUTO,
+            });
+        });
+
+        const shapeStates = result.shapes.map((shape) => {
+            const jobLabel = jobInstance.labels
+                .find((jLabel) => jLabel.id === shape.label_id)!;
+
+            return new core.classes.ObjectState({
+                attributes: loadAttributes(shape.attributes),
+                elements: shape.elements?.map((element) => {
+                    const jobSublabel = jobLabel.structure!.sublabels
+                        .find((sublabel) => sublabel.id === element.label_id)!;
+
+                    return {
+                        attributes: loadAttributes(element.attributes),
+                        frame,
+                        label: jobSublabel,
+                        objectType: ObjectType.SHAPE,
+                        occluded: element.occluded,
+                        outside: element.outside,
+                        points: element.points,
+                        score: element.score,
+                        shapeType: element.type,
+                        source: core.enums.Source.AUTO,
+                    };
+                }),
+                frame,
+                label: jobLabel,
+                objectType: ObjectType.SHAPE,
+                occluded: shape.occluded,
+                points: shape.points,
+                rotation: shape.rotation,
+                score: shape.score,
+                shapeType: shape.type,
+                source: core.enums.Source.AUTO,
+                zOrder: currentZOrder,
+            });
+        });
+
+        return [...tagStates, ...shapeStates];
+    }
+
+    private async runDetector(
+        model: MLModel,
+        body: Partial<AnnotateTaskRequestBody> & { text_prompts?: string[] },
+        options: Partial<ReautoOptions> = {},
+    ): Promise<void> {
+        const { jobInstance, frame } = this.props;
+        this.detectorRequestID += 1;
+        const requestID = this.detectorRequestID;
+        const isOutdated = (): boolean => requestID !== this.detectorRequestID;
+        const threshold = body.threshold ?? null;
+        // Without a chosen threshold the model uses its own one, and the slider can only go up from it.
+        const callThreshold = threshold === null ? null : Math.min(threshold, REAUTO_CALL_THRESHOLD);
+
+        this.setState({ mode: 'detection', fetching: true, reautoPreview: null });
+        try {
+            const result = await core.lambda.call(jobInstance.taskId, model, {
+                ...body,
+                ...(callThreshold === null ? {} : { threshold: callThreshold }),
+                type: 'annotate_frame',
+                frame,
+                job: jobInstance.id,
+            }) as DetectorResults;
+            if (isOutdated()) return;
+
+            const results = this.createStatesFromDetections(result, frame);
+            const existing = await jobInstance.annotations.get(frame, false, []);
+            if (isOutdated()) return;
+
+            if (!results.length) {
+                message.info('The model found nothing in this image');
+                // In the other modes the user can still remove the old results.
+                const { mode } = { ...this.state.reautoOptions, ...options };
+                if (mode === 'add_missing' || !existing.length) return;
+            }
+
+            this.setState((state) => ({
+                reautoPreview: {
+                    frame,
+                    results,
+                    existing,
+                    region: body.roi ?? null,
+                    minThreshold: callThreshold ?? 0,
+                },
+                reautoOptions: {
+                    ...state.reautoOptions, labelIDs: [], ...options, threshold: threshold ?? 0,
+                },
+            }));
+            // Close the popover, it can cover the preview.
+            document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+            document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        } catch (error: any) {
+            if (isOutdated()) return;
+            notification.error({
+                description: <CVATMarkdown>{error.message}</CVATMarkdown>,
+                message: 'Detection error occurred',
+                duration: null,
+            });
+        } finally {
+            if (!isOutdated()) {
+                this.setState({ fetching: false });
+            }
+        }
+    }
+
     private renderDetectorBlock(): JSX.Element {
         const {
-            jobInstance, detectors, currentZOrder, frame, labels, frameData,
-            createAnnotations,
+            jobInstance, detectors, labels, frameData, canvasInstance,
         } = this.props;
+        const {
+            reautoOptions, fetching, reautoAccepting, detectorRegionOfInterest,
+        } = this.state;
+        const textPromptModels = detectors.filter((model) => model.supportsTextPrompts);
 
         return (
-            <DetectorRunner
-                withCleanup={false}
-                models={detectors}
-                labels={labels}
-                dimension={jobInstance.dimension}
-                projectId={jobInstance.projectId}
-                frameWidth={frameData.width}
-                frameHeight={frameData.height}
-                canvasInstance={this.props.canvasInstance}
-                onRegionOfInterestChange={(detectorRegionOfInterest) => (
-                    this.setState({ detectorRegionOfInterest })
-                )}
-                runInference={async (model: MLModel, body: AnnotateTaskRequestBody) => {
-                    function loadAttributes(
-                        attributes: { spec_id: number; value: string }[],
-                    ): Record<number, string> {
-                        return Object.fromEntries(attributes.map((a) => [a.spec_id, a.value]));
-                    }
-
-                    try {
-                        this.setState({ mode: 'detection', fetching: true });
-
+            <>
+                <Text className='cvat-text-color'>Existing labels of this image</Text>
+                <ReautoModeSelect
+                    value={reautoOptions.mode}
+                    onChange={(mode) => this.setReautoOptions({ mode })}
+                />
+                <DetectorRunner
+                    withCleanup={false}
+                    models={detectors.filter((model) => !model.supportsTextPrompts || model.labels.length)}
+                    labels={labels}
+                    dimension={jobInstance.dimension}
+                    projectId={jobInstance.projectId}
+                    frameWidth={frameData.width}
+                    frameHeight={frameData.height}
+                    canvasInstance={canvasInstance}
+                    initialSettings={loadAutolabelSettings(jobInstance)}
+                    onRegionOfInterestChange={(regionOfInterest) => (
+                        this.setState({ detectorRegionOfInterest: regionOfInterest })
+                    )}
+                    runInference={(model: MLModel, body: AnnotateTaskRequestBody) => {
+                        saveAutolabelSettings(jobInstance, {
+                            function_id: `${model.id}`,
+                            threshold: body.threshold ?? null,
+                            mapping: body.mapping,
+                            conv_mask_to_poly: body.conv_mask_to_poly,
+                        });
                         // The function call endpoint doesn't support the cleanup parameter.
-                        const restOfBody = lodash.omit(body, 'cleanup');
-
-                        const result = await core.lambda.call(jobInstance.taskId, model, {
-                            ...restOfBody, type: 'annotate_frame', frame, job: jobInstance.id,
-                        }) as DetectorResults;
-
-                        const tagStates = result.tags.map((tag) => {
-                            const jobLabel = jobInstance.labels
-                                .find((jLabel) => jLabel.id === tag.label_id)!;
-
-                            return new core.classes.ObjectState({
-                                attributes: loadAttributes(tag.attributes),
-                                frame,
-                                label: jobLabel,
-                                objectType: ObjectType.TAG,
-                                source: core.enums.Source.AUTO,
-                            });
-                        });
-
-                        const shapeStates = result.shapes.map((shape) => {
-                            const jobLabel = jobInstance.labels
-                                .find((jLabel) => jLabel.id === shape.label_id)!;
-
-                            return new core.classes.ObjectState({
-                                attributes: loadAttributes(shape.attributes),
-                                elements: shape.elements?.map((element) => {
-                                    const jobSublabel = jobLabel.structure!.sublabels
-                                        .find((sublabel) => sublabel.id === element.label_id)!;
-
-                                    return {
-                                        attributes: loadAttributes(element.attributes),
-                                        frame,
-                                        label: jobSublabel,
-                                        objectType: ObjectType.SHAPE,
-                                        occluded: element.occluded,
-                                        outside: element.outside,
-                                        points: element.points,
-                                        shapeType: element.type,
-                                        source: core.enums.Source.AUTO,
-                                    };
-                                }),
-                                frame,
-                                label: jobLabel,
-                                objectType: ObjectType.SHAPE,
-                                occluded: shape.occluded,
-                                points: shape.points,
-                                rotation: shape.rotation,
-                                shapeType: shape.type,
-                                source: core.enums.Source.AUTO,
-                                zOrder: currentZOrder,
-                            });
-                        });
-
-                        createAnnotations([...tagStates, ...shapeStates]);
-                    } catch (error: any) {
-                        notification.error({
-                            description: <CVATMarkdown>{error.message}</CVATMarkdown>,
-                            message: 'Detection error occurred',
-                            duration: null,
-                        });
-                    } finally {
-                        this.setState({ fetching: false });
-                    }
-                }}
-            />
+                        this.runDetector(model, lodash.omit(body, 'cleanup'));
+                    }}
+                />
+                {!!textPromptModels.length && (
+                    <TextPromptRunner
+                        models={textPromptModels}
+                        labels={labels}
+                        disabled={fetching || reautoAccepting}
+                        onRun={(model: MLModel, prompts: string[], label: Label) => {
+                            this.runDetector(model, {
+                                text_prompts: prompts,
+                                mapping: Object.fromEntries(
+                                    prompts.map((prompt) => [prompt, { name: label.name, attributes: {} }]),
+                                ),
+                                conv_mask_to_poly: label.type === LabelType.POLYGON,
+                                ...(detectorRegionOfInterest ? { roi: detectorRegionOfInterest } : {}),
+                            }, { mode: 'add_missing', labelIDs: [label.id as number] });
+                        }}
+                    />
+                )}
+            </>
         );
     }
 
@@ -1579,6 +1775,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
         const {
             fetching, approxPolyAccuracy, interactorResponseReceived, thresholdValue,
             showConfidenceControl, mode, convertMasksToPolygons,
+            reautoPreview, reautoOptions, reautoAccepting,
         } = this.state;
 
         const dynamicPopoverProps = isActivated ?
@@ -1652,6 +1849,20 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                 </CustomPopover>
                 {interactionContent}
                 {detectionContent}
+                {reautoPreview && (
+                    <ReautoPreview
+                        canvasInstance={canvasInstance}
+                        frameWidth={frameData.width}
+                        frameHeight={frameData.height}
+                        labels={labels}
+                        preview={reautoPreview}
+                        options={reautoOptions}
+                        accepting={reautoAccepting}
+                        onChangeOptions={this.setReautoOptions}
+                        onAccept={this.acceptReautoPreview}
+                        onDiscard={this.discardReautoPreview}
+                    />
+                )}
             </>
         ) : (
             <Icon className=' cvat-tools-control cvat-disabled-canvas-control' component={AIToolsIcon} />

@@ -1771,6 +1771,30 @@ export function createAnnotationsAsync(
     };
 }
 
+// Remove and create objects as one undo step. Returns true if the change was made.
+export function replaceAnnotationsAsync(
+    statesToRemove: ObjectState[],
+    statesToCreate: ObjectState[],
+): ThunkAction<Promise<boolean>> {
+    return async (dispatch: ThunkDispatch): Promise<boolean> => {
+        try {
+            const { jobInstance } = receiveAnnotationsParameters();
+            await jobInstance.annotations.replaceObjects(statesToRemove, statesToCreate);
+            dispatch(showZLayers(Array.from(new Set(statesToCreate.map((state) => state.zOrder)))));
+            await dispatch(fetchAnnotationsAsync());
+            return true;
+        } catch (error) {
+            dispatch({
+                type: AnnotationActionTypes.CREATE_ANNOTATIONS_FAILED,
+                payload: {
+                    error,
+                },
+            });
+            return false;
+        }
+    };
+}
+
 export function mergeAnnotationsAsync(statesToMerge: any[]): ThunkAction {
     return async (dispatch: ThunkDispatch): Promise<void> => {
         try {

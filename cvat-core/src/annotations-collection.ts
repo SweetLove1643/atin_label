@@ -298,6 +298,24 @@ export default class Collection {
         return removedObjects.map((object) => object.clientID);
     }
 
+    // Remove objects and add new ones as one undo step
+    public async replaceObjects(statesToRemove: ObjectState[], statesToAdd: ObjectState[]): Promise<number[]> {
+        const ownsTransaction = this.history.beginTransaction(HistoryActions.COMMIT_ANNOTATIONS);
+        try {
+            if (statesToRemove.length) this.removeBatch(statesToRemove, false);
+            return statesToAdd.length ? this.put(statesToAdd) : [];
+        } catch (error: unknown) {
+            if (ownsTransaction) {
+                await this.history.abortTransaction();
+            }
+            throw error;
+        } finally {
+            if (ownsTransaction) {
+                this.history.endTransaction();
+            }
+        }
+    }
+
     public import(data: Partial<SerializedCollection>): {
         tags: Tag[];
         shapes: Shape[];
@@ -1370,6 +1388,8 @@ export default class Collection {
                 }
 
                 if (state.objectType === 'shape') {
+                    // A confidence only makes sense for objects predicted by a model
+                    const isPredicted = [Source.AUTO, Source.SEMI_AUTO].includes(state.source);
                     constructed.shapes.push({
                         attributes,
                         descriptions: state.descriptions,
@@ -1386,6 +1406,7 @@ export default class Collection {
                         type: state.shapeType,
                         z_order: state.zOrder,
                         source: state.source,
+                        ...(isPredicted ? { score: state.score } : {}),
                         elements: state.shapeType === 'skeleton' ? state.elements.map((element) => ({
                             attributes: validateAttributesList(objectAttributesAsList(element)),
                             frame: element.frame,
@@ -1397,6 +1418,7 @@ export default class Collection {
                             z_order: 0,
                             outside: element.outside || false,
                             occluded: element.occluded || false,
+                            ...(isPredicted ? { score: element.score } : {}),
                         })) : undefined,
                     });
                 } else if (state.objectType === 'track') {
