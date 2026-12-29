@@ -99,15 +99,6 @@ export default function StoragesPageComponent(): JSX.Element {
                         }),
                     );
                 }}
-                onApplyFilter={(filter: string | null) => {
-                    dispatch(
-                        getCloudStoragesAsync({
-                            ...query,
-                            filter,
-                            page: 1,
-                        }),
-                    );
-                }}
                 onApplySorting={(sorting: string | null) => {
                     dispatch(
                         getCloudStoragesAsync({

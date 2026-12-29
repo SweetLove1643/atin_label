@@ -407,6 +407,4 @@ function ModelsPageComponent(): JSX.Element {
     );
 }
 
-export { config as legacyModelsFilterConfig } from './models-filter-configuration';
-
 export default React.memo(ModelsPageComponent);

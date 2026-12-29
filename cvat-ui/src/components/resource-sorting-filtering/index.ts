@@ -5,19 +5,14 @@
 import './styles.scss';
 import { Indexable } from 'reducers';
 import SortingComponent from './sorting';
-import ResourceFilterHOC from './filtering';
 import { ResourceSelectionInfo } from './resource-selection-info';
 
 const defaultVisibility = {
-    predefined: false,
-    recent: false,
-    builder: false,
     sorting: false,
 };
 
 function updateHistoryFromQuery(query: Indexable): string {
     const search = new URLSearchParams({
-        ...(query.filter ? { filter: query.filter } : {}),
         ...(query.search ? { search: query.search } : {}),
         ...(query.sort ? { sort: query.sort } : {}),
         ...(query.page ? { page: `${query.page}` } : {}),
@@ -29,7 +24,6 @@ function updateHistoryFromQuery(query: Indexable): string {
 
 export {
     SortingComponent,
-    ResourceFilterHOC,
     ResourceSelectionInfo,
     defaultVisibility,
     updateHistoryFromQuery,

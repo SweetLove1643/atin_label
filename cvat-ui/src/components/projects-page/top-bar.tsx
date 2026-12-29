@@ -16,23 +16,14 @@ import { usePrevious } from 'utils/hooks';
 import { ProjectsQuery } from 'reducers';
 import {
     SortingComponent,
-    ResourceFilterHOC,
     defaultVisibility,
     ResourceSelectionInfo,
 } from 'components/resource-sorting-filtering';
 
 import dimensions from 'utils/dimensions';
 import ProjectsCSVExportButton from './projects-csv-export-button';
-import {
-    localStorageRecentKeyword, localStorageRecentCapacity, predefinedFilterValues, config,
-} from './projects-filter-configuration';
-
-const FilteringComponent = ResourceFilterHOC(
-    config, localStorageRecentKeyword, localStorageRecentCapacity, predefinedFilterValues,
-);
 
 interface Props {
-    onApplyFilter(filter: string | null): void;
     onApplySorting(sorting: string | null): void;
     onApplySearch(search: string | null): void;
     query: ProjectsQuery;
@@ -44,7 +35,7 @@ interface Props {
 function TopBarComponent(props: Readonly<Props>): JSX.Element {
     const dispatch = useDispatch();
     const {
-        importing, query, onApplyFilter, onApplySorting, onApplySearch,
+        importing, query, onApplySorting, onApplySearch,
         selectedCount, onSelectAll,
     } = props;
     const [visibility, setVisibility] = useState(defaultVisibility);
@@ -52,7 +43,7 @@ function TopBarComponent(props: Readonly<Props>): JSX.Element {
 
     useEffect(() => {
         if (prevImporting && !importing) {
-            onApplyFilter(query.filter);
+            onApplySearch(query.search ?? null);
         }
     }, [importing]);
     const history = useHistory();
@@ -86,22 +77,6 @@ function TopBarComponent(props: Readonly<Props>): JSX.Element {
                             defaultFields={query.sort?.split(',') || ['-ID']}
                             sortingFields={['ID', 'Assignee', 'Owner', 'Status', 'Name', 'Updated date']}
                             onApplySorting={onApplySorting}
-                        />
-                        <FilteringComponent
-                            value={query.filter}
-                            predefinedVisible={visibility.predefined}
-                            builderVisible={visibility.builder}
-                            recentVisible={visibility.recent}
-                            onPredefinedVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, predefined: visible })
-                            )}
-                            onBuilderVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, builder: visible })
-                            )}
-                            onRecentVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, builder: visibility.builder, recent: visible })
-                            )}
-                            onApplyFilter={onApplyFilter}
                         />
                         <ProjectsCSVExportButton query={query} />
                     </div>

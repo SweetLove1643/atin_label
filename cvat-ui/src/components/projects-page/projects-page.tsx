@@ -81,15 +81,6 @@ export default function ProjectsPageComponent(): JSX.Element {
                         }, { ...tasksQuery, page: 1 }),
                     );
                 }}
-                onApplyFilter={(filter: string | null) => {
-                    dispatch(
-                        getProjectsAsync({
-                            ...query,
-                            filter,
-                            page: 1,
-                        }, { ...tasksQuery, page: 1 }),
-                    );
-                }}
                 onApplySorting={(sorting: string | null) => {
                     dispatch(
                         getProjectsAsync({

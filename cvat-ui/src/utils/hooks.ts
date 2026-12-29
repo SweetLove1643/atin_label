@@ -281,7 +281,8 @@ export function useResourceQuery<QueryType extends {
             updatedQuery.pageSize = updatedQuery.pageSize ? +updatedQuery.pageSize : pageSize;
         }
         if (key === 'filter') {
-            updatedQuery.filter = updatedQuery.filter ? updatedQuery.filter : filter;
+            // filters are never taken from the address: there is no control to see or clear them
+            updatedQuery.filter = filter;
         }
     }
     return updatedQuery;

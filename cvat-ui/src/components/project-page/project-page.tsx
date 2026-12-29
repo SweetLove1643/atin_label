@@ -32,7 +32,7 @@ import CVATLoadingSpinner from 'components/common/loading-spinner';
 import TaskItem from 'containers/tasks-page/task-item';
 import ModelRunnerDialog from 'components/model-runner-modal/model-runner-dialog';
 import {
-    SortingComponent, ResourceFilterHOC, defaultVisibility, updateHistoryFromQuery,
+    SortingComponent, defaultVisibility, updateHistoryFromQuery,
     ResourceSelectionInfo,
 } from 'components/resource-sorting-filtering';
 import CvatDropdownMenuPaper from 'components/common/cvat-dropdown-menu-paper';
@@ -47,15 +47,7 @@ import LazyStatistics from 'components/statistics/lazy-statistics';
 import DetailsComponent from './details';
 import ProjectTopBar from './top-bar';
 
-import {
-    localStorageRecentKeyword, localStorageRecentCapacity, predefinedFilterValues, config,
-} from './project-tasks-filter-configuration';
-
 const core = getCore();
-
-const FilteringComponent = ResourceFilterHOC(
-    config, localStorageRecentKeyword, localStorageRecentCapacity, predefinedFilterValues,
-);
 
 interface ParamType {
     id: string;
@@ -299,33 +291,6 @@ export default function ProjectPageComponent(): JSX.Element {
                                         page: 1,
                                         projectId: id,
                                         sort: sorting,
-                                    }));
-                                }}
-                            />
-                            <FilteringComponent
-                                value={updatedQuery.filter}
-                                predefinedVisible={visibility.predefined}
-                                builderVisible={visibility.builder}
-                                recentVisible={visibility.recent}
-                                onPredefinedVisibleChange={(visible: boolean) => (
-                                    setVisibility({ ...defaultVisibility, predefined: visible })
-                                )}
-                                onBuilderVisibleChange={(visible: boolean) => (
-                                    setVisibility({ ...defaultVisibility, builder: visible })
-                                )}
-                                onRecentVisibleChange={(visible: boolean) => (
-                                    setVisibility({
-                                        ...defaultVisibility,
-                                        builder: visibility.builder,
-                                        recent: visible,
-                                    })
-                                )}
-                                onApplyFilter={(filter: string | null) => {
-                                    dispatch(getProjectTasksAsync({
-                                        ...tasksQuery,
-                                        page: 1,
-                                        projectId: id,
-                                        filter,
                                     }));
                                 }}
                             />

@@ -60,3 +60,5 @@ import './styles.scss';
 import './components/email-confirmation-pages/styles.scss';
 import './components/profile-page/styles.scss';
 import './components/layout-grid/styles.scss';
+// for the filter dialogs of the annotation view
+import '@modules/@react-awesome-query-builder/antd/css/styles.css';
