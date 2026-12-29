@@ -7,7 +7,6 @@ import {
     CanvasMode,
     CanvasHistorySource,
     RectDrawingMethod,
-    CuboidDrawingMethod,
     finalizePastedShapePoints,
     InteractionData as _InteractionData,
     InteractionResult as _InteractionResult,
@@ -39,6 +38,6 @@ export type InteractionResult = _InteractionResult;
 export type RenderData = _RenderData;
 
 export {
-    Canvas, CanvasMode, CanvasHistorySource, RectDrawingMethod, CuboidDrawingMethod,
+    Canvas, CanvasMode, CanvasHistorySource, RectDrawingMethod,
     finalizePastedShapePoints,
 };

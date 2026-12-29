@@ -62,7 +62,7 @@
         }
     }
 
-    .cvat-task-details:has(.cvat-constructor-viewer-new-item) {
+    .cvat-task-details:has(.cvat-labels-editor) {
         .cvat-task-item-preview {
             max-height: $grid-unit-size * 40;
         }

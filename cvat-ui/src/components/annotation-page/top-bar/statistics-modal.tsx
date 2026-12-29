@@ -14,7 +14,7 @@ import Text from 'antd/lib/typography/Text';
 import { CombinedState } from 'reducers';
 import { Job } from 'cvat-core-wrapper';
 import {
-    changeAnnotationsFilters, collectStatisticsAsync, fetchAnnotationsAsync,
+    collectStatisticsAsync,
     searchAnnotationsAsync, showStatistics,
 } from 'actions/annotation-actions';
 import LazyStatistics from 'components/statistics/lazy-statistics';
@@ -49,9 +49,9 @@ function StatisticsDrawer(): JSX.Element | null {
 
     const onLabelClick = (labelName: string): void => {
         dispatch(showStatistics(false));
-        dispatch(changeAnnotationsFilters([{ and: [{ '==': [{ var: 'label' }, labelName] }] }]));
-        dispatch(fetchAnnotationsAsync());
-        dispatch(searchAnnotationsAsync(job, job.startFrame, job.stopFrame));
+        dispatch(searchAnnotationsAsync(job, job.startFrame, job.stopFrame, {
+            annotationsFilters: [{ and: [{ '==': [{ var: 'label' }, labelName] }] }],
+        }));
     };
 
     const onRefresh = (): void => {

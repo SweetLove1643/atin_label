@@ -5,16 +5,16 @@
 
 import React, { RefObject } from 'react';
 import { Row, Col } from 'antd/lib/grid';
-import Input from 'antd/lib/input';
 import Button from 'antd/lib/button';
 import Form, { FormInstance, RuleObject } from 'antd/lib/form';
-import Tag from 'antd/lib/tag';
-import Modal from 'antd/lib/modal';
 import { Store } from 'antd/lib/form/interface';
+import Input from 'antd/lib/input';
+import Modal from 'antd/lib/modal';
+import Tag from 'antd/lib/tag';
 import Paragraph from 'antd/lib/typography/Paragraph';
 
-import { SerializedLabel, SerializedAttribute } from 'cvat-core-wrapper';
 import CVATTooltip from 'components/common/cvat-tooltip';
+import { SerializedLabel, SerializedAttribute } from 'cvat-core-wrapper';
 import { validateParsedLabel, idGenerator, LabelOptColor } from './common';
 
 function replaceTrailingCommas(value: string): string {
@@ -82,7 +82,8 @@ function validateLabels(_: RuleObject, value: string): Promise<void> {
 
 interface Props {
     labels: LabelOptColor[];
-    onSubmit: (labels: LabelOptColor[]) => void;
+    onSubmit: (labels: LabelOptColor[]) => void | Promise<void>;
+    onCancel?: () => void;
     submitting: boolean;
 }
 
@@ -196,7 +197,6 @@ export default class RawViewer extends React.PureComponent<Props> {
                                             <Tag key={_label.id as number} color={_label.color}>{_label.name}</Tag>
                                         ))}
                                 </div>
-
                             </Paragraph>
                         ) : null}
                         {deletedAttributes.length ? (
@@ -216,27 +216,25 @@ export default class RawViewer extends React.PureComponent<Props> {
                 okButtonProps: {
                     danger: true,
                 },
-                onOk: () => {
-                    onSubmit(parsed);
-                },
+                onOk: () => Promise.resolve(onSubmit(parsed)).catch(() => {}),
                 closable: true,
             });
         } else {
-            onSubmit(parsed);
+            Promise.resolve(onSubmit(parsed)).catch(() => {});
         }
     };
 
     public render(): JSX.Element {
-        const { labels, submitting } = this.props;
+        const { labels, submitting, onCancel } = this.props;
         const convertedLabels = convertLabels(labels);
         const textLabels = JSON.stringify(convertedLabels, null, 2);
         return (
             <Form layout='vertical' onFinish={this.handleSubmit} ref={this.formRef}>
                 <Form.Item name='labels' initialValue={textLabels} rules={[{ validator: validateLabels }]}>
                     <Input.TextArea
-                        onPaste={(e: React.ClipboardEvent) => {
+                        onPaste={(e: React.ClipboardEvent<HTMLTextAreaElement>) => {
                             const data = transformSkeletonSVG(e.clipboardData.getData('text'));
-                            const element = window.document.getElementsByClassName('cvat-raw-labels-viewer')[0] as HTMLTextAreaElement;
+                            const element = e.currentTarget;
                             if (element && this.formRef.current) {
                                 const { selectionStart, selectionEnd } = element;
                                 // remove all "id": <number>,
@@ -256,7 +254,7 @@ export default class RawViewer extends React.PureComponent<Props> {
                                 }
                             }
                         }}
-                        rows={5}
+                        rows={12}
                         className='cvat-raw-labels-viewer'
                     />
                 </Form.Item>
@@ -266,36 +264,36 @@ export default class RawViewer extends React.PureComponent<Props> {
                         const hasErrors = getFieldError('labels').length > 0;
 
                         return (
-                            <Row justify='start' align='middle'>
+                            <Row justify='end' align='middle' gutter={8}>
+                                <Col>
+                                    <CVATTooltip title={onCancel ? 'Discard changes and close' : 'Reset all changes'}>
+                                        <Button
+                                            className='cvat-reset-raw-labels-conf-button'
+                                            type='default'
+                                            disabled={!onCancel && !hasChanges}
+                                            onClick={(): void => {
+                                                if (this.formRef.current) {
+                                                    this.formRef.current.resetFields();
+                                                }
+                                                if (onCancel) {
+                                                    onCancel();
+                                                }
+                                            }}
+                                        >
+                                            Cancel
+                                        </Button>
+                                    </CVATTooltip>
+                                </Col>
                                 <Col>
                                     <CVATTooltip title='Save labels'>
                                         <Button
                                             className='cvat-submit-raw-labels-conf-button'
-                                            style={{ width: '150px' }}
                                             type='primary'
                                             htmlType='submit'
                                             loading={submitting}
                                             disabled={!hasChanges || hasErrors || submitting}
                                         >
                                             Save
-                                        </Button>
-                                    </CVATTooltip>
-                                </Col>
-                                <Col offset={1}>
-                                    <CVATTooltip title='Reset all changes'>
-                                        <Button
-                                            className='cvat-reset-raw-labels-conf-button'
-                                            type='primary'
-                                            danger
-                                            style={{ width: '150px' }}
-                                            disabled={!hasChanges}
-                                            onClick={(): void => {
-                                                if (this.formRef.current) {
-                                                    this.formRef.current.resetFields();
-                                                }
-                                            }}
-                                        >
-                                            Cancel
                                         </Button>
                                     </CVATTooltip>
                                 </Col>

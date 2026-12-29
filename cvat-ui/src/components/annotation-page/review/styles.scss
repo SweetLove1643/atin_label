@@ -5,21 +5,6 @@
 
 @import 'base';
 
-.cvat-create-issue-dialog {
-    position: absolute;
-    pointer-events: auto;
-    width: $grid-unit-size * 30;
-    padding: $grid-unit-size;
-    background: $background-color-2;
-    z-index: 100;
-    transform-origin: top left;
-    box-shadow: $box-shadow-base;
-
-    button {
-        width: $grid-unit-size * 12;
-    }
-}
-
 .cvat-hidden-issue-label {
     position: absolute;
     min-width: 8 * $grid-unit-size;

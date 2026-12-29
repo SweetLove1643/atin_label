@@ -16,7 +16,7 @@
     "> 2%"
   ],
   "author": "CVAT.ai",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "dependencies": {
     "@ant-design/compatible": "^5.1.2",
     "@ant-design/icons": "^5.5.2",

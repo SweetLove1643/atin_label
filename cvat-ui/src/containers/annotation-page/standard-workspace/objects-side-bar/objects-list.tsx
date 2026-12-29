@@ -22,7 +22,6 @@ import {
     switchSimplifyVisibility as switchSimplifyVisibilityAction,
     removeObject as removeObjectAction,
     removeSelectionAsync,
-    fetchAnnotationsAsync,
     changeHideActiveObjectAsync,
     updateLayerAsync,
     compactLayersAsync,
@@ -30,9 +29,6 @@ import {
     toggleZLayersVisibility,
     selectObjectsAsync,
 } from 'actions/annotation-actions';
-import {
-    changeShowGroundTruth as changeShowGroundTruthAction,
-} from 'actions/settings-actions';
 import { isAbleToChangeFrame } from 'utils/annotation';
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
 import {
@@ -41,7 +37,6 @@ import {
 } from 'reducers';
 import { ObjectState, ObjectType, ShapeType } from 'cvat-core-wrapper';
 import { RenderData } from 'cvat-canvas-wrapper';
-import { filterAnnotations } from 'utils/filter-annotations';
 import branding from 'branding';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import { ShortcutScope } from 'utils/enums';
@@ -69,7 +64,6 @@ interface StateToProps {
     statesCollapsedAll: boolean;
     collapsedStates: Record<number, boolean>;
     objectStates: ObjectState[];
-    annotationsFilters: any[];
     renderData: RenderData;
     colors: string[];
     colorBy: ColorBy;
@@ -82,7 +76,6 @@ interface StateToProps {
     hiddenZLayers: Set<number>;
     keyMap: KeyMap;
     normalizedKeyMap: Record<string, string>;
-    showGroundTruth: boolean;
     workspace: Workspace;
     editedState: ObjectState | null,
     activeControl: ActiveControl,
@@ -101,7 +94,6 @@ interface DispatchToProps {
     switchSimplifyVisibility(...args: Parameters<typeof switchSimplifyVisibilityAction>): void;
     changeFrame(...args: Parameters<typeof changeFrameAsync>): void;
     changeGroupColor(...args: Parameters<typeof changeGroupColorAsync>): void;
-    changeShowGroundTruth(...args: Parameters<typeof changeShowGroundTruthAction>): void;
     changeHideEditedState(...args: Parameters<typeof changeHideActiveObjectAsync>): void;
     updateLayer(...args: Parameters<typeof updateLayerAsync>): void;
     compactLayers(...args: Parameters<typeof compactLayersAsync>): void;
@@ -271,7 +263,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         annotation: {
             annotations: {
                 states: objectStates,
-                filters: annotationsFilters,
                 renderData,
                 collapsed,
                 collapsedAll,
@@ -294,7 +285,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
             workspace,
         },
         settings: {
-            shapes: { colorBy, showGroundTruth },
+            shapes: { colorBy },
         },
         shortcuts: { keyMap, normalizedKeyMap },
     } = state;
@@ -326,7 +317,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         objectStates,
         frameNumber,
         jobInstance,
-        annotationsFilters,
         renderData,
         colors,
         colorBy,
@@ -339,7 +329,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         hiddenZLayers: getHiddenZLayers(state),
         keyMap,
         normalizedKeyMap,
-        showGroundTruth,
         workspace,
         editedState,
         activeControl,
@@ -381,10 +370,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         },
         changeGroupColor(...args: Parameters<typeof changeGroupColorAsync>): void {
             dispatch(changeGroupColorAsync(...args));
-        },
-        changeShowGroundTruth(...args: Parameters<typeof changeShowGroundTruthAction>): void {
-            dispatch(changeShowGroundTruthAction(...args));
-            dispatch(fetchAnnotationsAsync());
         },
         changeHideEditedState(...args: Parameters<typeof changeHideActiveObjectAsync>): void {
             dispatch(changeHideActiveObjectAsync(...args));
@@ -474,18 +459,12 @@ class ObjectsListContainer extends React.PureComponent<Props, State> {
     }
 
     private updateObjects = (): void => {
-        const {
-            objectStates, frameNumber, workspace,
-        } = this.props;
+        const { objectStates } = this.props;
         const { statesOrdering } = this.state;
-        const filteredStates = filterAnnotations(objectStates, {
-            frame: frameNumber,
-            workspace,
-        });
         this.setState({
             objectStates,
-            filteredStates,
-            sortedStatesID: sortAndMap(filteredStates, statesOrdering),
+            filteredStates: objectStates,
+            sortedStatesID: sortAndMap(objectStates, statesOrdering),
         });
     };
 
@@ -549,11 +528,6 @@ class ObjectsListContainer extends React.PureComponent<Props, State> {
 
     private onShowAllStates = (): void => {
         this.hideAllStates(false);
-    };
-
-    private changeShowGroundTruth = (): void => {
-        const { showGroundTruth, changeShowGroundTruth } = this.props;
-        changeShowGroundTruth(!showGroundTruth);
     };
 
     private statesFromMoveSource(source: LayerMoveSource): ObjectState[] {
@@ -646,7 +620,6 @@ class ObjectsListContainer extends React.PureComponent<Props, State> {
             colors,
             colorBy,
             statesCollapsedAll,
-            showGroundTruth,
             updateAnnotations,
             updateAnnotationsBatch,
             changeGroupColor,
@@ -962,7 +935,6 @@ class ObjectsListContainer extends React.PureComponent<Props, State> {
                     hiddenLayers={hiddenZLayers}
                     selectedStatesID={selectedStatesID}
                     sortedStatesID={sortedStatesID}
-                    showGroundTruth={showGroundTruth}
                     objectStates={filteredStates}
                     visibleSkeletonElements={renderData.visibleSkeletonElements}
                     switchHiddenAllShortcut={normalizedKeyMap.SWITCH_ALL_HIDDEN}
@@ -979,7 +951,6 @@ class ObjectsListContainer extends React.PureComponent<Props, State> {
                     expandAllStates={this.onExpandAllStates}
                     hideAllStates={this.onHideAllStates}
                     showAllStates={this.onShowAllStates}
-                    changeShowGroundTruth={this.changeShowGroundTruth}
                     selectObjects={selectObjects}
                 />
             </>

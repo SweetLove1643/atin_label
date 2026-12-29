@@ -5,7 +5,6 @@
 
 import React from 'react';
 import Layout from 'antd/lib/layout';
-import message from 'antd/lib/message';
 
 import {
     ActiveControl, Rotation, CombinedState,
@@ -28,22 +27,9 @@ import MoveControl, { Props as MoveControlProps } from './move-control';
 import FitControl, { Props as FitControlProps } from './fit-control';
 import ResizeControl, { Props as ResizeControlProps } from './resize-control';
 import ToolsControl from './tools-control';
-import OpenCVControl from './opencv-control';
-import SnapToolsControl from './snap-tools-control';
 import DrawRectangleControl, { Props as DrawRectangleControlProps } from './draw-rectangle-control';
 import DrawPolygonControl, { Props as DrawPolygonControlProps } from './draw-polygon-control';
 import DrawPolylineControl, { Props as DrawPolylineControlProps } from './draw-polyline-control';
-import DrawPointsControl, { Props as DrawPointsControlProps } from './draw-points-control';
-import DrawEllipseControl, { Props as DrawEllipseControlProps } from './draw-ellipse-control';
-import DrawCuboidControl, { Props as DrawCuboidControlProps } from './draw-cuboid-control';
-import DrawMaskControl, { Props as DrawMaskControlProps } from './draw-mask-control';
-import DrawSkeletonControl, { Props as DrawSkeletonControlProps } from './draw-skeleton-control';
-import SetupTagControl, { Props as SetupTagControlProps } from './setup-tag-control';
-import MergeControl, { Props as MergeControlProps } from './merge-control';
-import GroupControl, { Props as GroupControlProps } from './group-control';
-import JoinControl, { Props as JoinControlProps } from './join-control';
-import SplitControl, { Props as SplitControlProps } from './split-control';
-import SliceControl, { Props as SliceControlProps } from './slice-control';
 
 type Label = CombinedState['annotation']['job']['labels'][0];
 
@@ -55,11 +41,6 @@ interface Props {
     labels: Label[];
     frameData: any;
     hasCopiedSelection: boolean;
-    hasSelectedObjects: boolean;
-    selectedObjectsCount: number;
-    hasGroupedSelectedObjects: boolean;
-    selectedObjectsInSameGroup: boolean;
-    selectionGroupDisabledReason: string | null;
 
     updateActiveControl(activeControl: ActiveControl): void;
     rotateFrame(rotation: Rotation): void;
@@ -67,9 +48,7 @@ interface Props {
     repeatDrawShape(): void;
     pasteShape(): void;
     pasteSelection(): void;
-    resetGroup(): void;
     redrawShape(): void;
-    groupSelection(reset?: boolean): void;
 }
 
 const componentShortcuts = {
@@ -104,30 +83,6 @@ const componentShortcuts = {
         sequences: ['shift+n'],
         scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
     },
-    SWITCH_GROUP_MODE_STANDARD_CONTROLS: {
-        name: 'Group mode',
-        description: 'Activate or deactivate mode to grouping shapes',
-        sequences: ['g'],
-        scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
-    },
-    RESET_GROUP_STANDARD_CONTROLS: {
-        name: 'Reset group',
-        description: 'Reset group for selected shapes (in group mode)',
-        sequences: ['shift+g'],
-        scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
-    },
-    SWITCH_MERGE_MODE_STANDARD_CONTROLS: {
-        name: 'Merge mode',
-        description: 'Activate or deactivate mode to merging shapes',
-        sequences: ['m'],
-        scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
-    },
-    SWITCH_SPLIT_MODE_STANDARD_CONTROLS: {
-        name: 'Split mode',
-        description: 'Activate or deactivate mode to splitting shapes',
-        sequences: ['alt+m'],
-        scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
-    },
 };
 
 registerComponentShortcuts(componentShortcuts);
@@ -141,22 +96,9 @@ const ObservedRotateControl = ControlVisibilityObserver<RotateControlProps>(Rota
 const ObservedFitControl = ControlVisibilityObserver<FitControlProps>(FitControl, 'FitControl');
 const ObservedResizeControl = ControlVisibilityObserver<ResizeControlProps>(ResizeControl, 'ResizeControl');
 const ObservedToolsControl = ControlVisibilityObserver(ToolsControl, 'ToolsControl');
-const ObservedOpenCVControl = ControlVisibilityObserver(OpenCVControl, 'OpenCVControl');
-const ObservedSnapToolsControl = ControlVisibilityObserver(SnapToolsControl, 'SnapToolsControl');
 const ObservedDrawRectangleControl = ControlVisibilityObserver<DrawRectangleControlProps>(DrawRectangleControl, 'DrawRectangleControl');
 const ObservedDrawPolygonControl = ControlVisibilityObserver<DrawPolygonControlProps>(DrawPolygonControl, 'DrawPolygonControl');
 const ObservedDrawPolylineControl = ControlVisibilityObserver<DrawPolylineControlProps>(DrawPolylineControl, 'DrawPolylineControl');
-const ObservedDrawPointsControl = ControlVisibilityObserver<DrawPointsControlProps>(DrawPointsControl, 'DrawPointsControl');
-const ObservedDrawEllipseControl = ControlVisibilityObserver<DrawEllipseControlProps>(DrawEllipseControl, 'DrawEllipseControl');
-const ObservedDrawCuboidControl = ControlVisibilityObserver<DrawCuboidControlProps>(DrawCuboidControl, 'DrawCuboidControl');
-const ObservedDrawMaskControl = ControlVisibilityObserver<DrawMaskControlProps>(DrawMaskControl, 'DrawMaskControl');
-const ObservedDrawSkeletonControl = ControlVisibilityObserver<DrawSkeletonControlProps>(DrawSkeletonControl, 'DrawSkeletonControl');
-const ObservedSetupTagControl = ControlVisibilityObserver<SetupTagControlProps>(SetupTagControl, 'SetupTagControl');
-const ObservedMergeControl = ControlVisibilityObserver<MergeControlProps>(MergeControl, 'MergeControl');
-const ObservedGroupControl = ControlVisibilityObserver<GroupControlProps>(GroupControl, 'GroupControl');
-const ObservedJoinControl = ControlVisibilityObserver<JoinControlProps>(JoinControl, 'JoinControl');
-const ObservedSplitControl = ControlVisibilityObserver<SplitControlProps>(SplitControl, 'SplitControl');
-const ObservedSliceControl = ControlVisibilityObserver<SliceControlProps>(SliceControl, 'SliceControl');
 
 export default function ControlsSideBarComponent(props: Props): JSX.Element {
     const {
@@ -171,16 +113,9 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         repeatDrawShape,
         pasteShape,
         pasteSelection,
-        resetGroup,
         redrawShape,
         frameData,
         hasCopiedSelection,
-        hasSelectedObjects,
-        selectedObjectsCount,
-        hasGroupedSelectedObjects,
-        selectedObjectsInSameGroup,
-        selectionGroupDisabledReason,
-        groupSelection,
     } = props;
 
     const controlsDisabled = !labels.length || frameData.deleted;
@@ -188,21 +123,10 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
     let rectangleControlVisible = withUnspecifiedType;
     let polygonControlVisible = withUnspecifiedType;
     let polylineControlVisible = withUnspecifiedType;
-    let pointsControlVisible = withUnspecifiedType;
-    let ellipseControlVisible = withUnspecifiedType;
-    let cuboidControlVisible = withUnspecifiedType;
-    let maskControlVisible = withUnspecifiedType;
-    let tagControlVisible = withUnspecifiedType;
-    const skeletonControlVisible = labels.some((label: Label) => label.type === 'skeleton');
     labels.forEach((label: Label) => {
         rectangleControlVisible = rectangleControlVisible || label.type === LabelType.RECTANGLE;
         polygonControlVisible = polygonControlVisible || label.type === LabelType.POLYGON;
         polylineControlVisible = polylineControlVisible || label.type === LabelType.POLYLINE;
-        pointsControlVisible = pointsControlVisible || label.type === LabelType.POINTS;
-        ellipseControlVisible = ellipseControlVisible || label.type === LabelType.ELLIPSE;
-        cuboidControlVisible = cuboidControlVisible || label.type === LabelType.CUBOID;
-        maskControlVisible = maskControlVisible || label.type === LabelType.MASK;
-        tagControlVisible = tagControlVisible || label.type === LabelType.TAG;
     });
 
     const containerRef = React.useRef<HTMLDivElement>(null);
@@ -231,75 +155,6 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         return () => {};
     }, []);
 
-    const dynamicMergeIconProps =
-        activeControl === ActiveControl.MERGE ?
-            {
-                className: 'cvat-merge-control cvat-active-canvas-control',
-                onClick: (): void => {
-                    canvasInstance.merge({ enabled: false });
-                    updateActiveControl(ActiveControl.CURSOR);
-                },
-            } :
-            {
-                className: 'cvat-merge-control',
-                onClick: (): void => {
-                    canvasInstance.cancel();
-                    canvasInstance.merge({ enabled: true });
-                    updateActiveControl(ActiveControl.MERGE);
-                },
-            };
-
-    let dynamicGroupIconProps;
-    if (activeControl === ActiveControl.GROUP) {
-        dynamicGroupIconProps = {
-            className: 'cvat-group-control cvat-active-canvas-control',
-            onClick: (): void => {
-                canvasInstance.group({ enabled: false });
-                updateActiveControl(ActiveControl.CURSOR);
-            },
-        };
-    } else if (hasSelectedObjects) {
-        dynamicGroupIconProps = {
-            className: 'cvat-group-control',
-            onClick: (): void => {
-                if (selectionGroupDisabledReason) {
-                    message.warning(selectionGroupDisabledReason);
-                } else if (selectedObjectsCount < 2) {
-                    message.warning('Select at least two objects to group');
-                } else if (selectedObjectsInSameGroup) {
-                    message.warning('Selected objects are already in the same group');
-                } else {
-                    groupSelection();
-                }
-            },
-        };
-    } else {
-        dynamicGroupIconProps = {
-            className: 'cvat-group-control',
-            onClick: (): void => {
-                canvasInstance.cancel();
-                canvasInstance.group({ enabled: true });
-                updateActiveControl(ActiveControl.GROUP);
-            },
-        };
-    }
-
-    const dynamicTrackIconProps = activeControl === ActiveControl.SPLIT ?
-        {
-            className: 'cvat-split-track-control cvat-active-canvas-control',
-            onClick: (): void => {
-                canvasInstance.split({ enabled: false });
-            },
-        } :
-        {
-            className: 'cvat-split-track-control',
-            onClick: (): void => {
-                canvasInstance.cancel();
-                canvasInstance.split({ enabled: true });
-                updateActiveControl(ActiveControl.SPLIT);
-            },
-        };
-
     let handlers: Partial<Record<keyof typeof componentShortcuts, (event?: KeyboardEvent) => void>> = {
         CLOCKWISE_ROTATION_STANDARD_CONTROLS: (event: KeyboardEvent | undefined) => {
             event?.preventDefault();
@@ -308,38 +163,6 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         ANTICLOCKWISE_ROTATION_STANDARD_CONTROLS: (event: KeyboardEvent | undefined) => {
             event?.preventDefault();
             rotateActiveObjectOrFrame(Rotation.ANTICLOCKWISE90);
-        },
-        SWITCH_GROUP_MODE_STANDARD_CONTROLS: (event: KeyboardEvent | undefined): void => {
-            event?.preventDefault();
-            dynamicGroupIconProps.onClick();
-        },
-        RESET_GROUP_STANDARD_CONTROLS: (event: KeyboardEvent | undefined): void => {
-            event?.preventDefault();
-            if (hasSelectedObjects) {
-                if (selectionGroupDisabledReason) {
-                    message.warning(selectionGroupDisabledReason);
-                } else if (hasGroupedSelectedObjects) {
-                    groupSelection(true);
-                } else {
-                    message.warning('No selected objects are grouped');
-                }
-                return;
-            }
-            const grouping = activeControl === ActiveControl.GROUP;
-            if (!grouping) {
-                return;
-            }
-            resetGroup();
-            canvasInstance.group({ enabled: false });
-            updateActiveControl(ActiveControl.CURSOR);
-        },
-        SWITCH_MERGE_MODE_STANDARD_CONTROLS: (event: KeyboardEvent | undefined): void => {
-            event?.preventDefault();
-            dynamicMergeIconProps.onClick();
-        },
-        SWITCH_SPLIT_MODE_STANDARD_CONTROLS: (event: KeyboardEvent | undefined) => {
-            event?.preventDefault();
-            dynamicTrackIconProps.onClick();
         },
     };
 
@@ -356,7 +179,6 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
             ActiveControl.DRAW_MASK,
             ActiveControl.PASTE_SELECTION,
             ActiveControl.AI_TOOLS,
-            ActiveControl.OPENCV_TOOLS,
         ].includes(activeControl);
         const editing = canvasInstance.mode() === CanvasMode.EDIT;
 
@@ -378,7 +200,7 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
                 redrawShape();
             }
         } else {
-            if ([ActiveControl.AI_TOOLS, ActiveControl.OPENCV_TOOLS].includes(activeControl)) {
+            if (activeControl === ActiveControl.AI_TOOLS) {
                 // separated API method
                 canvasInstance.interact({ enabled: false });
                 return;
@@ -440,7 +262,6 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
                 <hr />
 
                 <ObservedToolsControl />
-                <ObservedOpenCVControl />
                 {
                     rectangleControlVisible && (
                         <ObservedDrawRectangleControl
@@ -468,91 +289,6 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
                         />
                     )
                 }
-                {
-                    pointsControlVisible && (
-                        <ObservedDrawPointsControl
-                            canvasInstance={canvasInstance}
-                            isDrawing={activeControl === ActiveControl.DRAW_POINTS}
-                            disabled={controlsDisabled}
-                        />
-                    )
-                }
-                {
-                    ellipseControlVisible && (
-                        <ObservedDrawEllipseControl
-                            canvasInstance={canvasInstance}
-                            isDrawing={activeControl === ActiveControl.DRAW_ELLIPSE}
-                            disabled={controlsDisabled}
-                        />
-                    )
-                }
-                {
-                    cuboidControlVisible && (
-                        <ObservedDrawCuboidControl
-                            canvasInstance={canvasInstance}
-                            isDrawing={activeControl === ActiveControl.DRAW_CUBOID}
-                            disabled={controlsDisabled}
-                        />
-                    )
-                }
-                {
-                    maskControlVisible && (
-                        <ObservedDrawMaskControl
-                            canvasInstance={canvasInstance}
-                            isDrawing={activeControl === ActiveControl.DRAW_MASK}
-                            disabled={controlsDisabled}
-                        />
-                    )
-                }
-                {
-                    skeletonControlVisible && (
-                        <ObservedDrawSkeletonControl
-                            canvasInstance={canvasInstance}
-                            isDrawing={activeControl === ActiveControl.DRAW_SKELETON}
-                            disabled={controlsDisabled}
-                        />
-                    )
-                }
-                {
-                    tagControlVisible && (
-                        <ObservedSetupTagControl
-                            canvasInstance={canvasInstance}
-                            disabled={controlsDisabled}
-                        />
-                    )
-                }
-
-                <ObservedSnapToolsControl />
-
-                <hr />
-
-                <ObservedMergeControl
-                    canvasInstance={canvasInstance}
-                    dynamicIconProps={dynamicMergeIconProps}
-                    disabled={controlsDisabled}
-                />
-                <ObservedGroupControl
-                    canvasInstance={canvasInstance}
-                    dynamicIconProps={dynamicGroupIconProps}
-                    disabled={controlsDisabled}
-                />
-                <ObservedSplitControl
-                    canvasInstance={canvasInstance}
-                    dynamicIconProps={dynamicTrackIconProps}
-                    disabled={controlsDisabled}
-                />
-                <ObservedJoinControl
-                    updateActiveControl={updateActiveControl}
-                    canvasInstance={canvasInstance}
-                    activeControl={activeControl}
-                    disabled={controlsDisabled}
-                />
-                <ObservedSliceControl
-                    updateActiveControl={updateActiveControl}
-                    canvasInstance={canvasInstance}
-                    activeControl={activeControl}
-                    disabled={controlsDisabled}
-                />
 
                 <ExtraControlsControl />
             </Layout.Sider>

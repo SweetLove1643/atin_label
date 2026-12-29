@@ -15,7 +15,6 @@ export function finishDrawAvailable(
         ActiveControl.DRAW_POLYLINE,
         ActiveControl.DRAW_POINTS,
         ActiveControl.AI_TOOLS,
-        ActiveControl.OPENCV_TOOLS,
     ].includes(activeControl) || (
         [ActiveControl.DRAW_RECTANGLE, ActiveControl.DRAW_ELLIPSE].includes(activeControl) &&
         rectDrawingMethod === RectDrawingMethod.ROTATED_POINTS
@@ -23,10 +22,7 @@ export function finishDrawAvailable(
 }
 
 export function finishDraw(canvas: Canvas | Canvas3d, activeControl: ActiveControl): void {
-    if (
-        [ActiveControl.AI_TOOLS, ActiveControl.OPENCV_TOOLS].includes(activeControl) &&
-        canvas instanceof Canvas
-    ) {
+    if (activeControl === ActiveControl.AI_TOOLS && canvas instanceof Canvas) {
         canvas.interact({ enabled: false });
         return;
     }

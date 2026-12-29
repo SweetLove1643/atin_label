@@ -3,12 +3,9 @@
 //
 // SPDX-License-Identifier: MIT
 
-import './styles.scss';
-
 import React, { useState, useEffect } from 'react';
 import Tag from 'antd/lib/tag';
 import { useDispatch, useSelector } from 'react-redux';
-import { shallowEqual } from 'utils/redux';
 
 import {
     removeObject as removeObjectAction,
@@ -20,10 +17,7 @@ import { filterAnnotations } from 'utils/filter-annotations';
 function FrameTags(): JSX.Element {
     const dispatch = useDispatch();
 
-    const { states, workspace } = useSelector((state: CombinedState) => ({
-        states: state.annotation.annotations.states,
-        workspace: state.annotation.workspace,
-    }), shallowEqual);
+    const states = useSelector((state: CombinedState) => state.annotation.annotations.states);
 
     const [frameTags, setFrameTags] = useState<ObjectState[]>([]);
 
@@ -33,7 +27,7 @@ function FrameTags(): JSX.Element {
 
     useEffect(() => {
         setFrameTags(
-            filterAnnotations(states, { workspace, include: [ObjectType.TAG] }),
+            filterAnnotations(states, { include: [ObjectType.TAG] }),
         );
     }, [states]);
 

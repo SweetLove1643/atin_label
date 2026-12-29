@@ -8,10 +8,11 @@ import { TasksQuery } from 'reducers';
 import {
     getCore, RQStatus, Storage, StorageLocation, Task, UpdateStatusData, Request, FramesMetaData,
 } from 'cvat-core-wrapper';
+import { SortingMethod } from 'cvat-core/src/enums';
 import { filterNull } from 'utils/filter-null';
 import { ThunkDispatch, ThunkAction } from 'utils/redux';
 
-import { ValidationMode } from 'components/create-task-page/quality-configuration-form';
+import { CreateTaskData } from 'components/create-task-page/create-task-content';
 import branding from 'branding';
 import { getInferenceStatusAsync } from './models-actions';
 import { updateRequestProgress } from './requests-actions';
@@ -215,45 +216,41 @@ export function updateTaskInState(task: Task): AnyAction {
     return action;
 }
 
-export function createTaskAsync(data: any, onProgress?: (status: string) => void):
+const DEFAULT_TASK_IMAGE_QUALITY = 70;
+const DEFAULT_TASK_USE_ZIP_CHUNKS = true;
+const DEFAULT_TASK_USE_CACHE = false;
+
+export function createTaskAsync(data: CreateTaskData, onProgress?: (status: string) => void):
 ThunkAction {
     return async (dispatch): Promise<any> => {
+        let sourceStorage = Storage.buildLocalStorage();
+        let targetStorage = Storage.buildLocalStorage();
+
+        if (data.projectId) {
+            try {
+                const [project] = await cvat.projects.get({ id: data.projectId });
+                if (project) {
+                    sourceStorage = new Storage(project.sourceStorage || { location: StorageLocation.LOCAL });
+                    targetStorage = new Storage(project.targetStorage || { location: StorageLocation.LOCAL });
+                }
+            } catch (error) {
+                const wrappedError = new Error(
+                    `Couldn't fetch the project ${data.projectId} ${String(error)}`,
+                );
+                dispatch(createTaskFailed(wrappedError));
+                throw wrappedError;
+            }
+        }
+
         const description: any = {
             name: data.basic.name,
             labels: data.labels,
-            source_storage: new Storage(data.advanced.sourceStorage ?? { location: StorageLocation.LOCAL }).toJSON(),
-            target_storage: new Storage(data.advanced.targetStorage ?? { location: StorageLocation.LOCAL }).toJSON(),
+            source_storage: sourceStorage.toJSON(),
+            target_storage: targetStorage.toJSON(),
         };
 
         if (data.projectId) {
             description.project_id = data.projectId;
-        }
-        if (data.advanced.bugTracker) {
-            description.bug_tracker = data.advanced.bugTracker;
-        }
-        if (data.advanced.segmentSize) {
-            description.segment_size = +data.advanced.segmentSize;
-        }
-        if (data.advanced.overlapSize) {
-            description.overlap = data.advanced.overlapSize;
-        }
-        if (data.advanced.startFrame) {
-            description.start_frame = +data.advanced.startFrame;
-        }
-        if (data.advanced.stopFrame) {
-            description.stop_frame = +data.advanced.stopFrame;
-        }
-        if (data.advanced.frameFilter) {
-            description.frame_filter = data.advanced.frameFilter;
-        }
-        if (data.advanced.imageQuality !== undefined) {
-            description.image_quality = +data.advanced.imageQuality;
-        }
-        if (data.advanced.dataChunkSize) {
-            description.data_chunk_size = +data.advanced.dataChunkSize;
-        }
-        if (data.advanced.copyData) {
-            description.copy_data = data.advanced.copyData;
         }
         if (data.subset) {
             description.subset = data.subset;
@@ -261,39 +258,18 @@ ThunkAction {
         if (data.cloudStorageId) {
             description.data_cloud_storage_id = data.cloudStorageId;
         }
-        if (data.advanced.useZipChunks !== undefined) {
-            description.use_zip_chunks = data.advanced.useZipChunks;
-        }
-        if (data.advanced.useCache !== undefined) {
-            description.use_cache = data.advanced.useCache;
-        }
-        if (data.advanced.sortingMethod !== undefined) {
-            description.sorting_method = data.advanced.sortingMethod;
+        if (!data.isAudio) {
+            description.image_quality = DEFAULT_TASK_IMAGE_QUALITY;
+            description.use_zip_chunks = DEFAULT_TASK_USE_ZIP_CHUNKS;
+            description.use_cache = DEFAULT_TASK_USE_CACHE;
+            description.sorting_method = SortingMethod.LEXICOGRAPHICAL;
         }
 
-        const extras: {
-            [index: string]: any;
-            clientFiles: File[];
-            serverFiles: string[];
-            remoteFiles: string[];
-        } = {
+        const extras = {
             clientFiles: data.files.local,
             serverFiles: data.files.share.concat(data.files.cloudStorage),
             remoteFiles: data.files.remote,
         };
-
-        if (data.quality.validationMode !== ValidationMode.NONE) {
-            extras.validation_params = {
-                mode: data.quality.validationMode,
-                frame_selection_method: data.quality.frameSelectionMethod,
-                frame_share: data.quality.validationFramesPercent,
-                frames_per_job_share: data.quality.validationFramesPerJobPercent,
-            };
-        }
-
-        if (data.advanced.initialReplicas) {
-            extras.initial_replicas = +data.advanced.initialReplicas;
-        }
 
         const taskInstance = new cvat.classes.Task(description);
         try {

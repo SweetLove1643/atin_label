@@ -8,11 +8,9 @@ import { withRouter } from 'react-router';
 import { RouteComponentProps } from 'react-router-dom';
 
 import {
-    changeWorkspaceAsync,
     collectStatisticsAsync,
     saveAnnotationsAsync,
     setForceExitAnnotationFlag as setForceExitAnnotationFlagAction,
-    showFilters as showFiltersAction,
     showStatistics as showStatisticsAction,
 } from 'actions/annotation-actions';
 import {
@@ -39,7 +37,6 @@ interface StateToProps {
     keyMap: KeyMap;
     normalizedKeyMap: Record<string, string>;
     forceExit: boolean;
-    annotationFilters: object[];
     initialOpenGuide: boolean;
     audioDuration: number;
 }
@@ -47,11 +44,9 @@ interface StateToProps {
 interface DispatchToProps {
     onSaveAnnotation(): void;
     showStatistics(sessionInstance: Job): void;
-    showFilters(): void;
     audioUndo(): void;
     audioRedo(): void;
     setForceExitAnnotationFlag(forceExit: boolean): void;
-    changeWorkspace(workspace: Workspace): void;
     onAudioPlayPause(): void;
     onAudioSeek(request: AudioSeekRequest): void;
 }
@@ -64,7 +59,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
             },
             annotations: {
                 saving: { uploading: saving, forceExit },
-                filters: annotationFilters,
                 history: annotationsHistory,
             },
             job: { instance: jobInstance, queryParameters: { initialOpenGuide } },
@@ -97,7 +91,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         keyMap,
         normalizedKeyMap,
         forceExit,
-        annotationFilters,
         initialOpenGuide,
         audioDuration,
     };
@@ -112,17 +105,11 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
             dispatch(collectStatisticsAsync(sessionInstance));
             dispatch(showStatisticsAction(true));
         },
-        showFilters(): void {
-            dispatch(showFiltersAction(true));
-        },
         audioUndo(): void {
             dispatch(audioUndoAsync());
         },
         audioRedo(): void {
             dispatch(audioRedoAsync());
-        },
-        changeWorkspace(workspace: Workspace): void {
-            dispatch(changeWorkspaceAsync(workspace));
         },
         setForceExitAnnotationFlag(forceExit: boolean): void {
             dispatch(setForceExitAnnotationFlagAction(forceExit));
@@ -198,14 +185,6 @@ class AudioTopBarContainer extends React.PureComponent<Props> {
         if (redoAction) audioRedo();
     };
 
-    private changeWorkspace = (workspace: Workspace): void => {
-        const { changeWorkspace } = this.props;
-        changeWorkspace(workspace);
-        if (window.document.activeElement) {
-            (window.document.activeElement as HTMLElement).blur();
-        }
-    };
-
     private beforeUnloadCallback = (event: BeforeUnloadEvent): string | undefined => {
         const {
             jobInstance, forceExit, setForceExitAnnotationFlag, frameNumber,
@@ -245,12 +224,10 @@ class AudioTopBarContainer extends React.PureComponent<Props> {
             workspace,
             keyMap,
             normalizedKeyMap,
-            annotationFilters,
             initialOpenGuide,
             audioDuration,
             onAudioPlayPause,
             onAudioSeek,
-            showFilters,
             showStatistics,
         } = this.props;
 
@@ -271,10 +248,7 @@ class AudioTopBarContainer extends React.PureComponent<Props> {
                 fastBackwardShortcut={normalizedKeyMap.AUDIO_FAST_BACKWARD}
                 fastForwardShortcut={normalizedKeyMap.AUDIO_FAST_FORWARD}
                 audioDuration={audioDuration ?? 0}
-                annotationFilters={annotationFilters}
                 initialOpenGuide={initialOpenGuide}
-                changeWorkspace={this.changeWorkspace}
-                showFilters={showFilters}
                 showStatistics={() => showStatistics(jobInstance)}
                 onUndoClick={this.undo}
                 onRedoClick={this.redo}

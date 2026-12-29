@@ -108,7 +108,6 @@ function TaskPageComponent(): JSX.Element {
 
     const isAudioTask = taskInstance && taskInstance.mediaType === MediaType.AUDIO;
     const labelsEditorProps = useMemo(() => (isAudioTask ? {
-        enableSkeletonCreator: false,
         enableFromModelCreator: false,
         showLabelType: false,
     } : undefined), [isAudioTask]);

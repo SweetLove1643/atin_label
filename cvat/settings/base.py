@@ -680,7 +680,7 @@ SPECTACULAR_SETTINGS = {
     # Set VERSION to None if only the request version should be rendered.
     "VERSION": __version__,
     "LICENSE": {
-        "name": "AGPL-3.0",
+        "name": "GNU AGPL v3.0",
         "url": "https://www.gnu.org/licenses/agpl-3.0.html",
     },
     "SERVE_PUBLIC": True,

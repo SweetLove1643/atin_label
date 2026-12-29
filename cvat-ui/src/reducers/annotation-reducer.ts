@@ -12,9 +12,10 @@ import { BoundariesActionTypes } from 'actions/boundaries-actions';
 import { Canvas, CanvasMode, RenderData } from 'cvat-canvas-wrapper';
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
 import {
-    DimensionType, getCore, JobStage, Label, LabelType, ObjectState, ObjectType, ShapeType,
+    DimensionType, getCore, Label, LabelType, ObjectState, ObjectType, ShapeType,
 } from 'cvat-core-wrapper';
 import { sanitizeSelectedObjectIDs } from 'utils/multi-selection';
+import { isAllowed2DDrawShape } from 'utils/remember-drawing';
 import {
     ActiveControl,
     AnnotationState,
@@ -25,9 +26,9 @@ import {
 
 const cvat = getCore();
 
-function getAnnotationsRenderData(states: ObjectState[], filters: object[]): RenderData {
+function getAnnotationsRenderData(states: ObjectState[]): RenderData {
     return {
-        visibleSkeletonElements: cvat.utils.getVisibleSkeletonElements(states, filters),
+        visibleSkeletonElements: cvat.utils.getVisibleSkeletonElements(states, []),
     };
 }
 
@@ -51,7 +52,7 @@ function computeZRange(states: ObjectState[]): [number, number] {
     return [minZ, maxZ];
 }
 
-export function labelShapeType(labelData?: Label | Partial<LabelType>): ShapeType | null {
+function labelShapeType(labelData?: Label | Partial<LabelType>): ShapeType | null {
     const labelType = labelData instanceof Label ? labelData.type : labelData;
     if (labelType) {
         if (Object.values(ShapeType).includes(labelType as any)) {
@@ -97,14 +98,6 @@ const defaultState: AnnotationState = {
         requestedId: null,
         queryParameters: {
             initialOpenGuide: false,
-            defaultLabel: null,
-            defaultPointsCount: null,
-            defaultRotated: false,
-        },
-        groundTruthInfo: {
-            validationLayout: null,
-            groundTruthJobFramesMeta: null,
-            groundTruthInstance: null,
         },
         frameNumbers: [],
         instance: null,
@@ -154,7 +147,6 @@ const defaultState: AnnotationState = {
         collapsed: {},
         collapsedAll: true,
         states: [],
-        filters: [],
         renderData: {
             visibleSkeletonElements: {},
         },
@@ -193,7 +185,6 @@ const defaultState: AnnotationState = {
     colors: [],
     sidebarCollapsed: false,
     appearanceCollapsed: false,
-    filtersPanelVisible: false,
     workspace: Workspace.STANDARD,
 };
 
@@ -225,37 +216,39 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 frameFilename: filename,
                 relatedFiles,
                 colors,
-                filters,
                 frameData: data,
                 queryParameters,
-                groundTruthInstance,
-                groundTruthJobFramesMeta,
-                validationLayout,
                 latestDrawing,
             } = action.payload;
 
-            const defaultLabel = job.labels.length ? job.labels[0] : null;
-            const isReview = job.stage === JobStage.VALIDATION;
-            let workspaceSelected = null;
-            let activeObjectType;
-            let activeShapeType = null;
-            if (defaultLabel?.type === LabelType.TAG) {
-                activeObjectType = ObjectType.TAG;
-            } else {
-                activeShapeType = labelShapeType(defaultLabel);
-                activeObjectType = job.mode === 'interpolation' ? ObjectType.TRACK : ObjectType.SHAPE;
+            let workspace = Workspace.STANDARD;
+            if (job.dimension === DimensionType.DIMENSION_1D) {
+                workspace = Workspace.AUDIO;
+            } else if (job.dimension === DimensionType.DIMENSION_3D) {
+                workspace = Workspace.STANDARD3D;
             }
 
-            if (job.dimension === DimensionType.DIMENSION_1D) {
-                workspaceSelected = Workspace.AUDIO;
-            } else if (job.dimension === DimensionType.DIMENSION_2D) {
-                if (queryParameters.initialWorkspace !== Workspace.STANDARD3D) {
-                    workspaceSelected = queryParameters.initialWorkspace;
-                }
-                workspaceSelected = workspaceSelected || (isReview ? Workspace.REVIEW : Workspace.STANDARD);
+            let defaultLabel: Label | null = job.labels.length ? job.labels[0] : null;
+            let activeObjectType;
+            let activeShapeType = null;
+
+            if (workspace === Workspace.STANDARD) {
+                defaultLabel = job.labels.find((label: Label) => (
+                    label.type === LabelType.ANY || isAllowed2DDrawShape(label.type as unknown as ShapeType)
+                )) ?? null;
+                activeObjectType = job.mode === 'interpolation' ? ObjectType.TRACK : ObjectType.SHAPE;
+                activeShapeType = defaultLabel ? labelShapeType(defaultLabel) : null;
             } else {
-                workspaceSelected = Workspace.STANDARD3D;
-                activeShapeType = ShapeType.CUBOID;
+                if (defaultLabel?.type === LabelType.TAG) {
+                    activeObjectType = ObjectType.TAG;
+                } else {
+                    activeShapeType = labelShapeType(defaultLabel);
+                    activeObjectType = job.mode === 'interpolation' ? ObjectType.TRACK : ObjectType.SHAPE;
+                }
+
+                if (workspace === Workspace.STANDARD3D) {
+                    activeShapeType = ShapeType.CUBOID;
+                }
             }
 
             if (state.canvas.instance) {
@@ -284,21 +277,12 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                             acc[label.id!] = label.attributes;
                             return acc;
                         }, {}),
-                    groundTruthInfo: {
-                        validationLayout,
-                        groundTruthInstance,
-                        groundTruthJobFramesMeta,
-                    },
                     queryParameters: {
                         initialOpenGuide: queryParameters.initialOpenGuide,
-                        defaultLabel: queryParameters.defaultLabel,
-                        defaultPointsCount: queryParameters.defaultPointsCount,
-                        defaultRotated: queryParameters.defaultRotated,
                     },
                 },
                 annotations: {
                     ...state.annotations,
-                    filters,
                     initialized: false,
                     keptStatesID: [],
                     saving: {
@@ -334,8 +318,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     instance: canvas,
                 },
                 colors,
-                workspace: isReview && job.dimension === DimensionType.DIMENSION_2D ?
-                    Workspace.REVIEW : workspaceSelected,
+                workspace,
             };
         }
         case AnnotationActionTypes.GET_JOB_FAILED: {
@@ -436,7 +419,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     selectedStatesID,
                     states,
                     initialized: true,
-                    renderData: getAnnotationsRenderData(states, state.annotations.filters),
+                    renderData: getAnnotationsRenderData(states),
                     history,
                     zLayer: {
                         ...state.annotations.zLayer,
@@ -692,7 +675,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     },
                     states: nextStates,
                     selectedStatesID,
-                    renderData: getAnnotationsRenderData(nextStates, state.annotations.filters),
+                    renderData: getAnnotationsRenderData(nextStates),
                     history,
                 },
             };
@@ -837,7 +820,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                         (clientID: number): boolean => clientID !== objectState.clientID,
                     ),
                     states: nextStates,
-                    renderData: getAnnotationsRenderData(nextStates, state.annotations.filters),
+                    renderData: getAnnotationsRenderData(nextStates),
                 },
                 canvas: {
                     ...state.canvas,
@@ -944,14 +927,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 },
             };
         }
-        case AnnotationActionTypes.SWITCH_SHOWING_FILTERS: {
-            const { visible } = action.payload;
-
-            return {
-                ...state,
-                filtersPanelVisible: visible,
-            };
-        }
         case AnnotationActionTypes.COLLECT_STATISTICS: {
             return {
                 ...state,
@@ -1020,7 +995,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     ...state.annotations,
                     history: { undo: [], redo: [] },
                     states: [],
-                    renderData: getAnnotationsRenderData([], state.annotations.filters),
+                    renderData: getAnnotationsRenderData([]),
                     activatedStateID: null,
                     activatedElementID: null,
                     activatedAttributeID: null,
@@ -1107,7 +1082,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     activatedStateID: updateActivatedStateID(states, activatedStateID),
                     selectedStatesID,
                     states,
-                    renderData: getAnnotationsRenderData(states, state.annotations.filters),
+                    renderData: getAnnotationsRenderData(states),
                     history,
                     initialized: true,
                     zLayer: {
@@ -1125,17 +1100,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 annotations: {
                     ...state.annotations,
                     initialized: true,
-                },
-            };
-        }
-        case AnnotationActionTypes.CHANGE_ANNOTATIONS_FILTERS: {
-            const { filters } = action.payload;
-            return {
-                ...state,
-                annotations: {
-                    ...state.annotations,
-                    filters,
-                    renderData: getAnnotationsRenderData(state.annotations.states, filters),
                 },
             };
         }
@@ -1237,9 +1201,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 },
                 canvas: {
                     ...state.canvas,
-                    activeControl: activeInteractor.kind.startsWith('opencv') ?
-                        ActiveControl.OPENCV_TOOLS :
-                        ActiveControl.AI_TOOLS,
+                    activeControl: ActiveControl.AI_TOOLS,
                 },
             };
         }
@@ -1253,30 +1215,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                         ...state.annotations.saving,
                         forceExit,
                     },
-                },
-            };
-        }
-        case AnnotationActionTypes.CHANGE_WORKSPACE: {
-            const { workspace } = action.payload;
-            if (state.canvas.activeControl !== ActiveControl.CURSOR && state.workspace !== Workspace.SINGLE_SHAPE) {
-                return state;
-            }
-            const nextStates = state.annotations.states.filter((_state) => !_state.isGroundTruth);
-
-            return {
-                ...state,
-                workspace,
-                annotations: {
-                    ...state.annotations,
-                    states: nextStates,
-                    renderData: getAnnotationsRenderData(nextStates, state.annotations.filters),
-                    activatedStateID: null,
-                    activatedAttributeID: null,
-
-                },
-                canvas: {
-                    ...state.canvas,
-                    activeControl: ActiveControl.CURSOR,
                 },
             };
         }

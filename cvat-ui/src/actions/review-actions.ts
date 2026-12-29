@@ -4,17 +4,8 @@
 // SPDX-License-Identifier: MIT
 
 import { ActionUnion, createAction, ThunkAction } from 'utils/redux';
-import { getCore } from 'cvat-core-wrapper';
-import { NewIssueSource } from 'reducers';
-
-const cvat = getCore();
 
 export enum ReviewActionTypes {
-    CREATE_ISSUE = 'CREATE_ISSUE',
-    START_ISSUE = 'START_ISSUE',
-    FINISH_ISSUE_SUCCESS = 'FINISH_ISSUE_SUCCESS',
-    FINISH_ISSUE_FAILED = 'FINISH_ISSUE_FAILED',
-    CANCEL_ISSUE = 'CANCEL_ISSUE',
     RESOLVE_ISSUE = 'RESOLVE_ISSUE',
     RESOLVE_ISSUE_SUCCESS = 'RESOLVE_ISSUE_SUCCESS',
     RESOLVE_ISSUE_FAILED = 'RESOLVE_ISSUE_FAILED',
@@ -26,23 +17,11 @@ export enum ReviewActionTypes {
     COMMENT_ISSUE_FAILED = 'COMMENT_ISSUE_FAILED',
     REMOVE_ISSUE_SUCCESS = 'REMOVE_ISSUE_SUCCESS',
     REMOVE_ISSUE_FAILED = 'REMOVE_ISSUE_FAILED',
-    SUBMIT_REVIEW = 'SUBMIT_REVIEW',
-    SUBMIT_REVIEW_SUCCESS = 'SUBMIT_REVIEW_SUCCESS',
-    SUBMIT_REVIEW_FAILED = 'SUBMIT_REVIEW_FAILED',
     SWITCH_ISSUES_HIDDEN_FLAG = 'SWITCH_ISSUES_HIDDEN_FLAG',
     SWITCH_RESOLVED_ISSUES_HIDDEN_FLAG = 'SWITCH_RESOLVED_ISSUES_HIDDEN_FLAG',
 }
 
 export const reviewActions = {
-    createIssue: () => createAction(ReviewActionTypes.CREATE_ISSUE, {}),
-    startIssue: (position: number[], source = NewIssueSource.ISSUE_TOOL) => (
-        createAction(ReviewActionTypes.START_ISSUE, { position: cvat.classes.Issue.hull(position), source })
-    ),
-    finishIssueSuccess: (frame: number, issue: any) => (
-        createAction(ReviewActionTypes.FINISH_ISSUE_SUCCESS, { frame, issue })
-    ),
-    finishIssueFailed: (error: any) => createAction(ReviewActionTypes.FINISH_ISSUE_FAILED, { error }),
-    cancelIssue: () => createAction(ReviewActionTypes.CANCEL_ISSUE),
     commentIssue: (issueId: number) => createAction(ReviewActionTypes.COMMENT_ISSUE, { issueId }),
     commentIssueSuccess: () => createAction(ReviewActionTypes.COMMENT_ISSUE_SUCCESS),
     commentIssueFailed: (error: any) => createAction(ReviewActionTypes.COMMENT_ISSUE_FAILED, { error }),
@@ -52,11 +31,6 @@ export const reviewActions = {
     reopenIssue: (issueId: number) => createAction(ReviewActionTypes.REOPEN_ISSUE, { issueId }),
     reopenIssueSuccess: () => createAction(ReviewActionTypes.REOPEN_ISSUE_SUCCESS),
     reopenIssueFailed: (error: any) => createAction(ReviewActionTypes.REOPEN_ISSUE_FAILED, { error }),
-    submitReview: (jobId: number) => createAction(ReviewActionTypes.SUBMIT_REVIEW, { jobId }),
-    submitReviewSuccess: () => createAction(ReviewActionTypes.SUBMIT_REVIEW_SUCCESS),
-    submitReviewFailed: (error: any, jobId: number) => (
-        createAction(ReviewActionTypes.SUBMIT_REVIEW_FAILED, { error, jobId })
-    ),
     removeIssueSuccess: (issueId: number, frame: number) => (
         createAction(ReviewActionTypes.REMOVE_ISSUE_SUCCESS, { issueId, frame })
     ),
@@ -68,38 +42,6 @@ export const reviewActions = {
 };
 
 export type ReviewActions = ActionUnion<typeof reviewActions>;
-
-export const finishIssueAsync = (message: string): ThunkAction => async (dispatch, getState) => {
-    const state = getState();
-    const {
-        annotation: {
-            player: {
-                frame: { number: frameNumber },
-            },
-            job: {
-                instance: jobInstance,
-            },
-        },
-        review: {
-            newIssue: {
-                position: newIssuePosition,
-            },
-        },
-    } = state;
-
-    try {
-        const issue = new cvat.classes.Issue({
-            job: jobInstance.id,
-            frame: frameNumber,
-            position: newIssuePosition,
-        });
-
-        const savedIssue = await jobInstance.openIssue(issue, message);
-        dispatch(reviewActions.finishIssueSuccess(frameNumber, savedIssue));
-    } catch (error) {
-        dispatch(reviewActions.finishIssueFailed(error));
-    }
-};
 
 export const commentIssueAsync = (id: number, message: string): ThunkAction => async (dispatch, getState) => {
     const state = getState();

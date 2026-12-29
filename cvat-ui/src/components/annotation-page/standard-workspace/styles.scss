@@ -85,22 +85,12 @@
 .cvat-draw-rectangle-control,
 .cvat-draw-polygon-control,
 .cvat-draw-polyline-control,
-.cvat-draw-points-control,
-.cvat-draw-ellipse-control,
-.cvat-draw-mask-control,
 .cvat-draw-cuboid-control,
-.cvat-draw-skeleton-control,
-.cvat-setup-tag-control,
 .cvat-merge-control,
 .cvat-group-control,
-.cvat-join-control,
-.cvat-slice-control,
 .cvat-split-track-control,
-.cvat-issue-control,
 .cvat-tools-control,
 .cvat-extra-controls-control,
-.cvat-opencv-control,
-.cvat-snap-tools-control,
 .cvat-audio-interval-region-control,
 .cvat-audio-split-control,
 .cvat-audio-loop-control {
@@ -121,13 +111,6 @@
     > svg {
         width: 32px;
         height: 32px;
-    }
-
-    &.cvat-snap-tools-active {
-        svg rect {
-            fill: #40a9ff;
-            stroke: #40a9ff;
-        }
     }
 }
 
@@ -167,10 +150,7 @@
 }
 
 .cvat-draw-shape-popover,
-.cvat-opencv-control-popover,
-.cvat-setup-tag-popover,
-.cvat-tools-control-popover,
-.cvat-snap-tools-control-popover {
+.cvat-tools-control-popover {
     .ant-popover-content > .ant-popover-inner {
         padding: 0;
     }
@@ -225,8 +205,7 @@
     width: 100%;
 }
 
-.cvat-tools-control-popover-content,
-.cvat-opencv-control-popover-content {
+.cvat-tools-control-popover-content {
     width: fit-content;
     padding: $grid-unit-size;
     border-radius: $grid-unit-size;
@@ -312,47 +291,6 @@
     background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
-.cvat-opencv-initialization-button {
-    width: 100%;
-    margin: $grid-unit-size 0;
-}
-
-.cvat-opencv-drawing-tools {
-    margin-top: $grid-unit-size;
-}
-
-.cvat-opencv-drawing-tool {
-    padding: $grid-unit-size;
-    width: $grid-unit-size * 5;
-    height: $grid-unit-size * 5;
-
-    > i {
-        font-size: 16px;
-    }
-}
-
-.cvat-opencv-image-tool {
-    @extend .cvat-opencv-drawing-tool;
-}
-
-.cvat-opencv-image-tool-active {
-    color: #40a9ff;
-    border-color: #40a9ff;
-}
-
-.cvat-opencv-tracker-select {
-    margin-bottom: $grid-unit-size * 2;
-    width: 100%;
-}
-
-.cvat-opencv-tracker-help-message {
-    @extend .cvat-opencv-tracker-select;
-}
-
-.cvat-opencv-tracker-content {
-    margin-top: $grid-unit-size;
-}
-
 .cvat-popover-content {
     padding: $grid-unit-size;
     border-radius: $grid-unit-size;
@@ -361,18 +299,6 @@
 
     > div {
         margin-top: $grid-unit-size;
-    }
-}
-
-.cvat-setup-tag-popover-content {
-    @extend .cvat-popover-content;
-
-    .ant-select {
-        width: 27 * $grid-unit-size;
-    }
-
-    > div:last-child {
-        margin-bottom: $grid-unit-size;
     }
 }
 
@@ -386,10 +312,6 @@
     > div:last-child > div {
         display: flex;
         justify-content: space-between;
-
-        &:has(.cvat-draw-mask-shape-button) {
-            justify-content: space-around;
-        }
 
         button {
             width: $grid-unit-size * 15;
@@ -444,45 +366,6 @@
     .cvat-propagate-up-to-wrapper > div:first-child {
         margin-bottom: $grid-unit-size;
     }
-}
-
-.cvat-snap-tools-control-popover-content {
-    @extend .cvat-popover-content;
-
-    width: auto;
-    min-width: unset;
-
-    .cvat-snap-tools-row {
-        margin-top: $grid-unit-size;
-
-        > .ant-col:not(:last-child) {
-            margin-right: $grid-unit-size * 1.5;
-        }
-
-        .ant-checkbox-wrapper {
-            align-items: center;
-
-            .ant-checkbox {
-                top: 0;
-            }
-        }
-    }
-}
-
-.cvat-snap-to-contour-button,
-.cvat-snap-to-point-button {
-    padding: $grid-unit-size;
-    width: $grid-unit-size * 5;
-    height: $grid-unit-size * 5;
-
-    > span > i {
-        font-size: 16px;
-    }
-}
-
-.cvat-snap-tool-active {
-    color: #40a9ff;
-    border-color: #40a9ff;
 }
 
 .cvat-tools-control:not(.cvat-disabled-canvas-control) {

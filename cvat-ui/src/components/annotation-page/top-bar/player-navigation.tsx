@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 import React, {
-    useState, useEffect, useCallback, CSSProperties,
+    useState, useEffect, useCallback,
 } from 'react';
 
 import { Row, Col } from 'antd/lib/grid';
@@ -18,7 +18,7 @@ import Modal from 'antd/lib/modal';
 import message from 'antd/lib/message';
 import Tooltip from 'antd/lib/tooltip';
 
-import { Workspace, CombinedState } from 'reducers';
+import { CombinedState } from 'reducers';
 import { RestoreIcon } from 'icons';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import CVATTooltip from 'components/common/cvat-tooltip';
@@ -46,7 +46,6 @@ interface Props {
     showSearchFrameByName: boolean;
     inputFrameRef: React.RefObject<HTMLInputElement>;
     keyMap: KeyMap;
-    workspace: Workspace;
     onSliderChange(value: number): void;
     onInputChange(value: number): void;
     onURLIconClick(): void;
@@ -98,7 +97,6 @@ function PlayerNavigation(props: Props): JSX.Element {
         inputFrameRef,
         ranges,
         keyMap,
-        workspace,
         onSliderChange,
         onInputChange,
         onURLIconClick,
@@ -173,11 +171,6 @@ function PlayerNavigation(props: Props): JSX.Element {
         switchShowSearchPallet(true);
     }, [switchShowSearchPallet]);
 
-    const deleteFrameIconStyle: CSSProperties = workspace === Workspace.SINGLE_SHAPE ? {
-        pointerEvents: 'none',
-        opacity: 0.5,
-    } : {};
-
     const marks: SliderMarks = (chapters ?? []).reduce<SliderMarks>((acc, chapter) => {
         const active = hoveredChapter === chapter.id;
         const innerAcc = acc ?? {};
@@ -193,7 +186,6 @@ function PlayerNavigation(props: Props): JSX.Element {
     const deleteFrameIcon = !frameDeleted ? (
         <CVATTooltip title={`Delete the frame ${deleteFrameShortcut}`}>
             <DeleteOutlined
-                style={deleteFrameIconStyle}
                 className='cvat-player-delete-frame'
                 onClick={showDeleteFrameDialog}
             />
@@ -201,7 +193,6 @@ function PlayerNavigation(props: Props): JSX.Element {
     ) : (
         <CVATTooltip title='Restore the frame'>
             <Icon
-                style={deleteFrameIconStyle}
                 className='cvat-player-restore-frame'
                 onClick={onRestoreFrame}
                 component={RestoreIcon}
@@ -211,9 +202,7 @@ function PlayerNavigation(props: Props): JSX.Element {
 
     return (
         <>
-            { workspace !== Workspace.SINGLE_SHAPE && (
-                <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
-            )}
+            <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
             <Col className='cvat-player-controls'>
                 <Row align='bottom'>
                     <Col style={{ position: 'relative' }}>
@@ -223,7 +212,7 @@ function PlayerNavigation(props: Props): JSX.Element {
                             max={stopFrame}
                             marks={marks}
                             value={frameNumber || 0}
-                            onChange={workspace !== Workspace.SINGLE_SHAPE ? onSliderChange : undefined}
+                            onChange={onSliderChange}
                         />
                         {!!ranges && (
                             <svg className='cvat-player-slider-progress' viewBox='0 0 1000 16' xmlns='http://www.w3.org/2000/svg'>
@@ -270,7 +259,6 @@ function PlayerNavigation(props: Props): JSX.Element {
                         ref={inputFrameRef}
                         className='cvat-player-frame-selector'
                         type='number'
-                        disabled={workspace === Workspace.SINGLE_SHAPE}
                         value={frameInputValue}
                         min={startFrame}
                         max={stopFrame}

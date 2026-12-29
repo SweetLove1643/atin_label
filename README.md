@@ -33,4 +33,4 @@
 
 ## Giấy phép
 
-CVAT: MIT, xem [LICENSE](LICENSE). SAM 2: Apache-2.0. Ultralytics YOLO và YOLO-World: AGPL-3.0; cần xem lại trước khi cung cấp app ra ngoài công ty.
+ATIN Label phát hành theo [AGPL-3.0](LICENSE). App là bản sửa đổi của CVAT; phần mã của CVAT giữ giấy phép MIT, xem [licenses/CVAT-MIT.txt](licenses/CVAT-MIT.txt). Các thành phần AI và giấy phép của chúng: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

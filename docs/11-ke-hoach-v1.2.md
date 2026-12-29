@@ -55,12 +55,12 @@ Nguồn: [review_by_onwer.md](review_by_onwer.md), 2026-12-29. **Trạng thái t
 ## Trạng thái
 | Việc | Trạng thái |
 | :-- | :-- |
-| R1-1 | Đang làm |
-| R1-2 | Đang làm |
-| R2-1 | Đang làm |
-| R2-2 | Đang làm |
-| R2-3 | Đang làm |
-| R2-4 | Đang làm |
+| R1-1 | Đã merge, đã thử trên trình duyệt |
+| R1-2 | Đã merge, đã thử trên trình duyệt |
+| R2-1 | Đã merge, đã thử trên trình duyệt |
+| R2-2 | Đã merge, đã thử trên trình duyệt |
+| R2-3 | Đã merge, đã thử trên trình duyệt |
+| R2-4 | Đã merge, đã thử trên trình duyệt |
 | R3-1 | Đang làm |
 | R3-2 | Đang làm |
 | R3-3 | Đang làm |
@@ -70,4 +70,4 @@ Nguồn: [review_by_onwer.md](review_by_onwer.md), 2026-12-29. **Trạng thái t
 | R4-3 | Đang làm |
 | R4-4 | Chờ |
 | R5 | Chờ |
-| R6 | Đang làm |
+| R6 | Xong |

@@ -10,7 +10,6 @@ import TrackerMILAction from './annotations-actions/tracker-mil';
 const core = getCore();
 
 type OpenCVInterface = ReturnType<typeof core.opencv.createOpenCVInterface>;
-export type IntelligentScissors = ReturnType<OpenCVInterface['segmentation']['intelligentScissorsFactory']>;
 
 type OpenCVTrackingWrapper = OpenCVInterface['tracking'] & {
     trackerMIL: {
@@ -20,7 +19,6 @@ type OpenCVTrackingWrapper = OpenCVInterface['tracking'] & {
         kind: string;
     };
 };
-export type OpenCVTracker = OpenCVTrackingWrapper['trackerMIL'];
 
 export class OpenCVWrapper {
     private initialized: boolean;
@@ -233,14 +231,6 @@ export class OpenCVWrapper {
         });
         return contours.length > 1 ? this.contours.convexHull(contours) : contours[0];
     };
-
-    public get segmentation(): OpenCVInterface['segmentation'] {
-        return this.getCVInterface().segmentation;
-    }
-
-    public get imgproc(): OpenCVInterface['imgproc'] {
-        return this.getCVInterface().imgproc;
-    }
 
     public get utils(): OpenCVInterface['utils'] {
         return this.getCVInterface().utils;

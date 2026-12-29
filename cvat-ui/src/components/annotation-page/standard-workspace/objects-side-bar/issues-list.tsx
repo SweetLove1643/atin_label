@@ -7,7 +7,7 @@ import React from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
 import dayjs from 'dayjs';
-import Icon, {
+import {
     LeftOutlined, RightOutlined, EyeInvisibleFilled, EyeOutlined,
     CheckCircleFilled, CheckCircleOutlined,
 } from '@ant-design/icons';
@@ -15,22 +15,19 @@ import { Row, Col } from 'antd/lib/grid';
 import Text from 'antd/lib/typography/Text';
 
 import {
-    activateObject, fetchAnnotationsAsync, changeFrameAsync,
+    activateObject, changeFrameAsync,
 } from 'actions/annotation-actions';
 import { reviewActions } from 'actions/review-actions';
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { CombinedState, Workspace } from 'reducers';
 import Paragraph from 'antd/lib/typography/Paragraph';
 import { Issue } from 'cvat-core-wrapper';
-import { changeShowGroundTruth } from 'actions/settings-actions';
-import { ShowGroundTruthIcon } from 'icons';
 
 export default function IssuesListComponent(): JSX.Element {
     const dispatch = useDispatch();
     const {
         frame,
         frameIssues,
-        showGroundTruth,
         issues,
         issuesHidden,
         issuesResolvedHidden,
@@ -38,7 +35,6 @@ export default function IssuesListComponent(): JSX.Element {
     } = useSelector((state: CombinedState) => ({
         frame: state.annotation.player.frame.number,
         frameIssues: state.review.frameIssues,
-        showGroundTruth: state.settings.shapes.showGroundTruth,
         issues: state.review.issues,
         issuesHidden: state.review.issuesHidden,
         issuesResolvedHidden: state.review.issuesResolvedHidden,
@@ -132,24 +128,6 @@ export default function IssuesListComponent(): JSX.Element {
                                     )}
                                 </CVATTooltip>
                             </Col>
-                            {
-                                workspace === Workspace.REVIEW ? (
-                                    <Col>
-                                        <CVATTooltip title='Show Ground truth annotations'>
-                                            <Icon
-                                                className={
-                                                    `cvat-objects-sidebar-show-ground-truth ${showGroundTruth ? 'cvat-objects-sidebar-show-ground-truth-active' : ''}`
-                                                }
-                                                component={ShowGroundTruthIcon}
-                                                onClick={() => {
-                                                    dispatch(changeShowGroundTruth(!showGroundTruth));
-                                                    dispatch(fetchAnnotationsAsync());
-                                                }}
-                                            />
-                                        </CVATTooltip>
-                                    </Col>
-                                ) : null
-                            }
                         </Row>
                     </Col>
                 </Row>
