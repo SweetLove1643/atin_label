@@ -32,8 +32,6 @@ import ImportDatasetModal from 'components/import-dataset/import-dataset-modal';
 import ImportBackupModal from 'components/import-backup/import-backup-modal';
 import UploadFileStatusModal from 'components/common/upload-file-status-modal';
 
-import { ShortcutsContextProvider } from 'components/shortcuts.context';
-
 import { getCore } from 'cvat-core-wrapper';
 import {
     ErrorState, NotificationState, NotificationsState, PluginsState,
@@ -465,69 +463,67 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             if (user && user.isVerified) {
                 return (
                     <GlobalErrorBoundary>
-                        <ShortcutsContextProvider>
-                            <AppShell>
-                                <ShortcutsDialog />
-                                <LazyBoundary resetKey={location.pathname}>
-                                    <Switch>
-                                        <Route exact path='/' component={MyWorkPageComponent} />
-                                        <Route exact path='/auth/logout' component={LogoutComponent} />
-                                        <Route exact path='/projects' component={ProjectsPageComponent} />
-                                        <Route exact path='/projects/create' component={CreateProjectPageComponent} />
-                                        <Route exact path='/projects/:id' component={ProjectPageComponent} />
-                                        <Route exact path='/projects/:id/guide' component={AnnotationGuidePage} />
-                                        <Route exact path='/tasks' component={TasksPageContainer} />
-                                        <Route exact path='/tasks/create' component={CreateTaskPageContainer} />
-                                        <Route exact path='/tasks/:id' component={TaskPageComponent} />
-                                        <Route exact path='/tasks/:id/jobs/create' component={CreateJobPage} />
-                                        <Route exact path='/tasks/:id/guide' component={AnnotationGuidePage} />
-                                        <Route exact path='/tasks/:tid/jobs/:jid' component={AnnotationPageContainer} />
-                                        <Route exact path='/jobs' component={JobsPageComponent} />
-                                        <Route exact path='/cloudstorages' component={CloudStoragesPageComponent} />
-                                        <Route
-                                            exact
-                                            path='/cloudstorages/create'
-                                            component={CreateCloudStoragePageComponent}
-                                        />
-                                        <Route
-                                            exact
-                                            path='/cloudstorages/update/:id'
-                                            component={UpdateCloudStoragePageComponent}
-                                        />
-                                        <Route exact path='/requests' component={RequestsPage} />
-                                        <Route exact path='/import' component={ImportFromCvatPageComponent} />
-                                        <Redirect exact from='/import-from-cvat' to='/import' />
-                                        <Route exact path='/profile' component={ProfilePageComponent} />
-                                        <Route exact path='/users' component={UsersPageComponent} />
-                                        { routesToRender }
-                                        <Route
-                                            path='/models'
-                                        >
-                                            <Switch>
-                                                <Route exact path='/models' component={ModelsPageComponent} />
-                                            </Switch>
-                                        </Route>
-                                        <Redirect
-                                            push
-                                            to={{
-                                                pathname: queryParams.get('next') ?? '/',
-                                                search: authParams ? new URLSearchParams(authParams).toString() : '',
-                                            }}
-                                        />
-                                    </Switch>
-                                </LazyBoundary>
-                                <ExportDatasetModal />
-                                <BatchRunnerDialog />
-                                <AutolabelRunsModal />
-                                <ExportBackupModal />
-                                <ImportDatasetModal />
-                                <ImportBackupModal />
-                                <UploadFileStatusModal />
-                                <BulkProgress />
-                                {/* eslint-disable-next-line */}
-                                <a id='downloadAnchor' target='_blank' style={{ display: 'none' }} download />
-                            </AppShell>
-                        </ShortcutsContextProvider>
+                        <AppShell>
+                            <ShortcutsDialog />
+                            <LazyBoundary resetKey={location.pathname}>
+                                <Switch>
+                                    <Route exact path='/' component={MyWorkPageComponent} />
+                                    <Route exact path='/auth/logout' component={LogoutComponent} />
+                                    <Route exact path='/projects' component={ProjectsPageComponent} />
+                                    <Route exact path='/projects/create' component={CreateProjectPageComponent} />
+                                    <Route exact path='/projects/:id' component={ProjectPageComponent} />
+                                    <Route exact path='/projects/:id/guide' component={AnnotationGuidePage} />
+                                    <Route exact path='/tasks' component={TasksPageContainer} />
+                                    <Route exact path='/tasks/create' component={CreateTaskPageContainer} />
+                                    <Route exact path='/tasks/:id' component={TaskPageComponent} />
+                                    <Route exact path='/tasks/:id/jobs/create' component={CreateJobPage} />
+                                    <Route exact path='/tasks/:id/guide' component={AnnotationGuidePage} />
+                                    <Route exact path='/tasks/:tid/jobs/:jid' component={AnnotationPageContainer} />
+                                    <Route exact path='/jobs' component={JobsPageComponent} />
+                                    <Route exact path='/cloudstorages' component={CloudStoragesPageComponent} />
+                                    <Route
+                                        exact
+                                        path='/cloudstorages/create'
+                                        component={CreateCloudStoragePageComponent}
+                                    />
+                                    <Route
+                                        exact
+                                        path='/cloudstorages/update/:id'
+                                        component={UpdateCloudStoragePageComponent}
+                                    />
+                                    <Route exact path='/requests' component={RequestsPage} />
+                                    <Route exact path='/import' component={ImportFromCvatPageComponent} />
+                                    <Redirect exact from='/import-from-cvat' to='/import' />
+                                    <Route exact path='/profile' component={ProfilePageComponent} />
+                                    <Route exact path='/users' component={UsersPageComponent} />
+                                    { routesToRender }
+                                    <Route
+                                        path='/models'
+                                    >
+                                        <Switch>
+                                            <Route exact path='/models' component={ModelsPageComponent} />
+                                        </Switch>
+                                    </Route>
+                                    <Redirect
+                                        push
+                                        to={{
+                                            pathname: queryParams.get('next') ?? '/',
+                                            search: authParams ? new URLSearchParams(authParams).toString() : '',
+                                        }}
+                                    />
+                                </Switch>
+                            </LazyBoundary>
+                            <ExportDatasetModal />
+                            <BatchRunnerDialog />
+                            <AutolabelRunsModal />
+                            <ExportBackupModal />
+                            <ImportDatasetModal />
+                            <ImportBackupModal />
+                            <UploadFileStatusModal />
+                            <BulkProgress />
+                            {/* eslint-disable-next-line */}
+                            <a id='downloadAnchor' target='_blank' style={{ display: 'none' }} download />
+                        </AppShell>
                     </GlobalErrorBoundary>
                 );
             }

@@ -813,7 +813,7 @@ ABOUT_INFO = {
     "subtitle": "Data Annotation Platform",
     "description": (
         "ATIN Label is a web-based image and video annotation platform for computer vision "
-        "datasets. Based on CVAT, MIT License."
+        "datasets."
     ),
 }
 
