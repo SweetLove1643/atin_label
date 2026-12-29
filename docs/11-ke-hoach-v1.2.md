@@ -61,13 +61,13 @@ Nguồn: [review_by_onwer.md](review_by_onwer.md), 2026-12-29. **Trạng thái t
 | R2-2 | Đã merge, đã thử trên trình duyệt |
 | R2-3 | Đã merge, đã thử trên trình duyệt |
 | R2-4 | Đã merge, đã thử trên trình duyệt |
-| R3-1 | Đang làm |
-| R3-2 | Đang làm |
-| R3-3 | Đang làm |
-| R3-4 | Đang làm |
-| R4-1 | Đang làm |
-| R4-2 | Đang làm |
-| R4-3 | Đang làm |
-| R4-4 | Chờ |
-| R5 | Chờ |
+| R3-1 | Đã merge, đã mở thử mọi trang |
+| R3-2 | Đã merge, đã mở thử mọi trang |
+| R3-3 | Đã merge, đã mở thử mọi trang |
+| R3-4 | Đã merge, đã mở thử mọi trang |
+| R4-1 | Đã merge, chưa thử trên trình duyệt |
+| R4-2 | Đã merge, chưa thử trên trình duyệt |
+| R4-3 | Đã merge, chưa thử trên trình duyệt |
+| R4-4 | Đã merge, chưa thử trên trình duyệt |
+| R5 | Đang làm |
 | R6 | Xong |
