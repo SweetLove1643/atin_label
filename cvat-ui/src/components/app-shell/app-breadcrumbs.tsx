@@ -232,8 +232,8 @@ function AppBreadcrumbs(): JSX.Element {
             return buildCrumbItems([{ label: 'Requests' }]);
         }
 
-        if (matchPath(pathname, { path: '/import-from-cvat', exact: true })) {
-            return buildCrumbItems([{ label: 'Import from CVAT' }]);
+        if (matchPath(pathname, { path: '/import', exact: true })) {
+            return buildCrumbItems([{ label: 'Import data' }]);
         }
 
         const updateStorageMatch = matchPath<{ id: string }>(pathname, {

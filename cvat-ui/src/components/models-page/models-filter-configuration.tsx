@@ -25,7 +25,7 @@ export const config: Partial<Config> = {
             operators: ['select_equals'],
             fieldSettings: {
                 listValues: [
-                    { value: 'cvat', title: 'CVAT' },
+                    { value: 'cvat', title: 'System' },
                     { value: 'huggingface', title: 'Hugging Face' },
                     { value: 'native', title: 'Native' },
                     { value: 'roboflow', title: 'Roboflow' },

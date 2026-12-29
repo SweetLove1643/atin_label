@@ -485,12 +485,6 @@
     border-color: #40a9ff;
 }
 
-.cvat-remove-object-confirm-wrapper {
-    display: flex;
-    justify-content: center;
-    margin-top: $grid-unit-size * 2;
-}
-
 .cvat-tools-control:not(.cvat-disabled-canvas-control) {
     &:hover,
     &:focus-visible {

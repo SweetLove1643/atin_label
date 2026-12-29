@@ -352,10 +352,10 @@ function ImportFromCvatPageComponent(): JSX.Element {
                 <div className='cvat-import-cvat-header'>
                     <div className='cvat-import-cvat-header-text'>
                         <Title level={3} className='cvat-import-cvat-title'>
-                            Import from CVAT
+                            Import data
                         </Title>
                         <Text type='secondary'>
-                            Upload CVAT project or task backup archives (.zip)
+                            Upload project or task backup archives (.zip)
                         </Text>
                     </div>
                     <Space wrap>
@@ -432,7 +432,7 @@ function ImportFromCvatPageComponent(): JSX.Element {
                             <InboxOutlined />
                         </p>
                         <p className='ant-upload-text'>
-                            Click or drag CVAT backup ZIP files here to add them to the import queue
+                            Click or drag backup ZIP files here to add them to the import queue
                         </p>
                         <p className='ant-upload-hint'>
                             You can drop multiple project and task backup files at once; they are imported sequentially.

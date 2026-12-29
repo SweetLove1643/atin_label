@@ -138,12 +138,6 @@ class GlobalErrorBoundary extends React.PureComponent<Props, State> {
                             <ul>
                                 <li>
                                     Notify an administrator
-                                    {branding.links.repository ? (
-                                        <>
-                                            {' or submit the issue directly on '}
-                                            <a href={branding.links.repository}>GitHub</a>
-                                        </>
-                                    ) : null}
                                     . Please, provide also:
                                     <ul>
                                         <li>Full error message above</li>

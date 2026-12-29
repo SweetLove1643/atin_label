@@ -4,7 +4,7 @@
 
 import React, { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Col, Row } from 'antd/lib/grid';
+import { Row } from 'antd/lib/grid';
 import Button from 'antd/lib/button';
 import Modal from 'antd/lib/modal';
 import Spin from 'antd/lib/spin';
@@ -35,38 +35,10 @@ function AboutModal({ open, onClose, pluginTargetProps }: Readonly<AboutModalPro
         }
     }, [open, about.initialized, about.fetching, dispatch]);
 
-    const {
-        changelog, license, upstream,
-    } = branding.links;
-
-    const aboutLinks: [JSX.Element, number][] = [];
-    if (changelog) {
-        aboutLinks.push([(
-            <Col key='changelog'>
-                <a href={changelog} target='_blank' rel='noopener noreferrer'>
-                    What&apos;s new?
-                </a>
-            </Col>
-        ), 0]);
-    }
-    aboutLinks.push([(
-        <Col key='license'>
-            <a href={license} target='_blank' rel='noopener noreferrer'>
-                MIT License
-            </a>
-        </Col>
-    ), 10]);
-    aboutLinks.push([(
-        <Col key='upstream'>
-            <a href={upstream} target='_blank' rel='noopener noreferrer'>
-                CVAT on GitHub
-            </a>
-        </Col>
-    ), 20]);
-
-    aboutLinks.push(...aboutPlugins.map(({ component: Component, weight }, index: number) => (
-        [<Component key={index} targetProps={pluginTargetProps} />, weight] as [JSX.Element, number]
-    )));
+    const aboutLinks = aboutPlugins
+        .map(({ component: Component, weight }, index: number) => (
+            [<Component key={index} targetProps={pluginTargetProps} />, weight] as [JSX.Element, number]
+        ));
 
     return (
         <Modal
@@ -93,6 +65,10 @@ function AboutModal({ open, onClose, pluginTargetProps }: Readonly<AboutModalPro
                 <p>
                     <Text strong>UI version: </Text>
                     <Text type='secondary'>{about.packageVersion.ui}</Text>
+                </p>
+                <p>
+                    <Text strong>License: </Text>
+                    <Text type='secondary'>{branding.license}</Text>
                 </p>
                 <p>
                     <Text strong>{branding.basedOn}</Text>

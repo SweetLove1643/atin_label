@@ -5,7 +5,6 @@
 
 import React from 'react';
 
-import SVGCVATIcon from './assets/cvat-icon.svg';
 import SVGCursorIcon from './assets/cursor-icon.svg';
 import SVGSelectIcon from './assets/select-icon.svg';
 import SVGIssueIcon from './assets/issue-icon.svg';
@@ -85,7 +84,6 @@ import SVGPlayRangeIcon from './assets/play-range-icon.svg';
 import SVGSeekToStartIcon from './assets/seek-to-start-icon.svg';
 import SVGSeekToEndIcon from './assets/seek-to-end-icon.svg';
 
-export const CVATIcon = React.memo((): JSX.Element => <SVGCVATIcon />);
 export const IssueIcon = React.memo((): JSX.Element => <SVGIssueIcon />);
 export const SelectIcon = React.memo((): JSX.Element => <SVGSelectIcon />);
 export const CursorIcon = React.memo((): JSX.Element => <SVGCursorIcon />);

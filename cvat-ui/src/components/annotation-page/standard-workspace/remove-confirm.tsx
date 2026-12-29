@@ -10,7 +10,6 @@ import { CombinedState } from 'reducers';
 import Text from 'antd/lib/typography/Text';
 import Modal from 'antd/lib/modal';
 
-import config from 'config';
 import { removeObjectAsync, removeObject as removeObjectAction } from 'actions/annotation-actions';
 import { ObjectType } from 'cvat-core-wrapper';
 
@@ -40,20 +39,14 @@ export default function RemoveConfirmComponent(): JSX.Element | null {
 
         if (objectState?.objectType === ObjectType.TRACK && !force) {
             descriptionMessage = (
-                <>
-                    <Text>
-                        {
-                            `The object you are trying to remove is a track.
+                <Text>
+                    {
+                        `The object you are trying to remove is a track.
                             If you continue, it removes many drawn objects on different frames.
                             If you want to hide it only on this frame, use the outside feature instead.
                             ${descriptionMessage}`
-                        }
-                    </Text>
-                    <div className='cvat-remove-object-confirm-wrapper'>
-                        {/* eslint-disable-next-line */}
-                        <img src={config.OUTSIDE_PIC_URL} />
-                    </div>
-                </>
+                    }
+                </Text>
             );
         }
 

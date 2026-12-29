@@ -4035,7 +4035,6 @@ class TestImportTaskAnnotations:
             assert "Failed to find dataset" in error_message
             return
 
-        assert "Check [format docs]" in error_message
         expected_msg = (
             "Dataset must contain a file:"
             if specific_info_included

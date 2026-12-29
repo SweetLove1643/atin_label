@@ -17,7 +17,6 @@ import {
     ControlOutlined,
     DeploymentUnitOutlined,
     FolderOutlined,
-    GithubOutlined,
     HomeOutlined,
     ImportOutlined,
     InfoCircleOutlined,
@@ -28,7 +27,6 @@ import {
     MenuUnfoldOutlined,
     MoonOutlined,
     ProfileOutlined,
-    QuestionCircleOutlined,
     SettingOutlined,
     SunOutlined,
     SyncOutlined,
@@ -159,7 +157,7 @@ function getSelectedNavKey(pathname: string): string[] {
     if (pathname.startsWith('/models')) return ['models'];
     if (pathname.startsWith('/requests')) return ['requests'];
     if (pathname.startsWith('/cloudstorages')) return ['cloudstorages'];
-    if (pathname.startsWith('/import-from-cvat')) return ['import-from-cvat'];
+    if (pathname.startsWith('/import')) return ['import'];
     return [];
 }
 
@@ -186,8 +184,6 @@ function AppShell(props: Readonly<Props>): JSX.Element {
     const isAnnotationPage = Boolean(
         matchPath(location.pathname, { path: '/tasks/:tid/jobs/:jid', exact: true }),
     );
-
-    const { repository, guide } = branding.links;
 
     const toggleCollapsed = useCallback(() => {
         setCollapsed((prev) => {
@@ -330,9 +326,9 @@ function AppShell(props: Readonly<Props>): JSX.Element {
                 label: <Link to='/cloudstorages'>Storage</Link>,
             },
             {
-                key: 'import-from-cvat',
+                key: 'import',
                 icon: <ImportOutlined />,
-                label: <Link to='/import-from-cvat'>Import from CVAT</Link>,
+                label: <Link to='/import'>Import data</Link>,
             },
         );
 
@@ -499,34 +495,6 @@ function AppShell(props: Readonly<Props>): JSX.Element {
                                     aria-label={themeLabel}
                                 />
                             </Dropdown>
-                            {repository ? (
-                                <CVATTooltip overlay='Click to open repository'>
-                                    <Button
-                                        icon={<GithubOutlined />}
-                                        className='cvat-open-repository-button cvat-header-button'
-                                        type='link'
-                                        href={repository}
-                                        onClick={(event: React.MouseEvent): void => {
-                                            event.preventDefault();
-                                            window.open(repository, '_blank');
-                                        }}
-                                    />
-                                </CVATTooltip>
-                            ) : null}
-                            {guide ? (
-                                <CVATTooltip overlay='Click to open guide'>
-                                    <Button
-                                        icon={<QuestionCircleOutlined />}
-                                        className='cvat-open-guide-button cvat-header-button'
-                                        type='link'
-                                        href={guide}
-                                        onClick={(event: React.MouseEvent): void => {
-                                            event.preventDefault();
-                                            window.open(guide, '_blank');
-                                        }}
-                                    />
-                                </CVATTooltip>
-                            ) : null}
                             {isAnnotationPage && (
                                 <>
                                     <CVATTooltip overlay={`Settings (${switchSettingsShortcut})`}>

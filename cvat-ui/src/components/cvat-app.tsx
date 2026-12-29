@@ -494,7 +494,8 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                             component={UpdateCloudStoragePageComponent}
                                         />
                                         <Route exact path='/requests' component={RequestsPage} />
-                                        <Route exact path='/import-from-cvat' component={ImportFromCvatPageComponent} />
+                                        <Route exact path='/import' component={ImportFromCvatPageComponent} />
+                                        <Redirect exact from='/import-from-cvat' to='/import' />
                                         <Route exact path='/profile' component={ProfilePageComponent} />
                                         { routesToRender }
                                         <Route
