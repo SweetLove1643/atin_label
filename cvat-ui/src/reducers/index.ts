@@ -5,7 +5,7 @@
 
 import { Canvas3d } from 'cvat-canvas3d/src/typescript/canvas3d';
 import {
-    Canvas, RectDrawingMethod, CuboidDrawingMethod, RenderData, CanvasHistorySource,
+    Canvas, RectDrawingMethod, RenderData, CanvasHistorySource,
 } from 'cvat-canvas-wrapper';
 import { OrientationVisibility } from 'cvat-canvas3d-wrapper';
 import {
@@ -17,7 +17,6 @@ import {
     HubModelRecord, HubSystemInfo,
 } from 'cvat-core-wrapper';
 
-import type { IntelligentScissors, OpenCVTracker } from 'utils/opencv-wrapper/opencv-wrapper';
 import { KeyMap, KeyMapItem } from 'utils/mousetrap-react';
 import { ImageFilter } from 'utils/image-processing';
 import { AudioRegionsOrdering } from 'audio/components/annotation-page/audio-workspace/utils/audio-interval';
@@ -487,8 +486,6 @@ export interface ModelsQuery {
     sort: string | null;
 }
 
-export type OpenCVTool = IntelligentScissors | OpenCVTracker;
-
 export interface ActiveInference {
     status: RQStatus;
     progress: number;
@@ -649,7 +646,6 @@ export interface NotificationsState {
             creating: null | ErrorState;
             merging: null | ErrorState;
             grouping: null | ErrorState;
-            joining: null | ErrorState;
             slicing: null | ErrorState;
             splitting: null | ErrorState;
             removing: null | ErrorState;
@@ -774,13 +770,11 @@ export enum ActiveControl {
     PASTE_SELECTION = 'paste_selection',
     GROUP = 'group',
     MERGE = 'merge',
-    JOIN = 'join',
     SPLIT = 'split',
     SLICE = 'slice',
     EDIT = 'edit',
     OPEN_ISSUE = 'open_issue',
     AI_TOOLS = 'ai_tools',
-    OPENCV_TOOLS = 'opencv_tools',
     AUDIO_REGION_CREATE = 'audio_region_create',
     AUDIO_REGION_RECORD = 'audio_region_record',
 }
@@ -890,14 +884,13 @@ export interface AnnotationState {
         hoveredChapter: number | null;
     };
     drawing: {
-        activeInteractor?: MLModel | OpenCVTool;
+        activeInteractor?: MLModel;
         activeInteractorParameters: Partial<{
             command: Parameters<Canvas['interact']>[0]['command'];
             settings: Parameters<Canvas['interact']>[0]['settings'];
         }>;
         activeShapeType: ShapeType | null;
         activeRectDrawingMethod?: RectDrawingMethod;
-        activeCuboidDrawingMethod?: CuboidDrawingMethod;
         activeNumOfPoints?: number;
         activeLabelID: number | null;
         activeObjectType: ObjectType;

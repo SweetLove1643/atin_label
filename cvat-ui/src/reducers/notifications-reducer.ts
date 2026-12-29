@@ -124,7 +124,6 @@ const defaultState: NotificationsState = {
             creating: null,
             merging: null,
             grouping: null,
-            joining: null,
             slicing: null,
             splitting: null,
             removing: null,
@@ -1127,22 +1126,6 @@ export default function (state = defaultState, action: AnyAction): Notifications
                         ...state.errors.annotation,
                         grouping: {
                             message: 'Could not group annotations',
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                        },
-                    },
-                },
-            };
-        }
-        case AnnotationActionTypes.JOIN_ANNOTATIONS_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    annotation: {
-                        ...state.errors.annotation,
-                        joining: {
-                            message: 'Could not join annotations',
                             reason: action.payload.error,
                             shouldLog: shouldLog(action.payload.error),
                         },

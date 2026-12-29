@@ -11,7 +11,7 @@ import message from 'antd/lib/message';
 import {
     LabelType, ObjectState, ObjectType, ShapeType,
 } from 'cvat-core-wrapper';
-import { CombinedState, isMultiSelectionSupported } from 'reducers';
+import { CombinedState, Workspace, isMultiSelectionSupported } from 'reducers';
 import {
     rememberObject, selectObjectsAsync, updateAnnotationsAsync, updateAnnotationsBatchAsync,
 } from 'actions/annotation-actions';
@@ -29,6 +29,7 @@ import {
 } from 'utils/multi-selection';
 import { filterAnnotations } from 'utils/filter-annotations';
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
+import { isAllowed2DDrawShape } from 'utils/remember-drawing';
 
 const INTERACTIVE_ELEMENT_SELECTOR = 'a, button, input, textarea, [role="button"], .ant-select, .anticon';
 
@@ -123,6 +124,7 @@ function LabelsListComponent(): JSX.Element {
                 states, activatedStateID, selectedStatesID: currentSelectedStatesID,
             } = relevantAppState.annotation.annotations;
             const { activeShapeType, activeObjectType } = relevantAppState.annotation.drawing;
+            const currentWorkspace = relevantAppState.annotation.workspace;
 
             if (currentSelectedStatesID.length) {
                 const selectedStates = getSelectedStates(states, currentSelectedStatesID);
@@ -159,6 +161,26 @@ function LabelsListComponent(): JSX.Element {
                     activatedState.label = label;
                     dispatch(updateAnnotationsAsync([activatedState]));
                 }
+            } else if (currentWorkspace === Workspace.STANDARD) {
+                if (label.type !== LabelType.ANY && !isAllowed2DDrawShape(label.type as unknown as ShapeType)) {
+                    return;
+                }
+
+                let nextShapeType: ShapeType;
+                if (label.type === LabelType.ANY) {
+                    nextShapeType = isAllowed2DDrawShape(activeShapeType) ? activeShapeType : ShapeType.RECTANGLE;
+                } else {
+                    nextShapeType = label.type as unknown as ShapeType;
+                }
+
+                dispatch(rememberObject({
+                    activeLabelID: labelID,
+                    activeObjectType: activeObjectType !== ObjectType.TAG ? activeObjectType : ObjectType.SHAPE,
+                    activeShapeType: nextShapeType,
+                }, false));
+
+                message.destroy();
+                message.success(`Default label has been changed to "${label.name}"`);
             } else {
                 if (label.type === LabelType.TAG) {
                     dispatch(rememberObject({ activeLabelID: labelID, activeObjectType: ObjectType.TAG }, false));

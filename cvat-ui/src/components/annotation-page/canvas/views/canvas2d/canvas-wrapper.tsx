@@ -38,12 +38,8 @@ import {
     updateAnnotationsAsync,
     updateAnnotationsBatchAsync,
     createAnnotationsAsync,
-    mergeAnnotationsAsync,
-    groupAnnotationsAsync,
     selectObjectsAsync,
-    joinAnnotationsAsync,
     sliceAnnotationsAsync,
-    splitAnnotationsAsync,
     activateObject,
     updateCanvasContextMenu,
     updateCanvasHistory,
@@ -62,8 +58,6 @@ import {
     changeBrightnessLevel,
     changeContrastLevel,
     changeSaturationLevel,
-    switchAutomaticBordering,
-    switchSnapToPoint,
 } from 'actions/settings-actions';
 import { reviewActions } from 'actions/review-actions';
 
@@ -127,11 +121,8 @@ interface StateToProps {
     currentZLayer: number;
     hiddenZLayers: Set<number>;
     sidebarCollapsed: boolean;
-    automaticBordering: boolean;
-    snapToPoint: boolean;
     adaptiveZoom: boolean;
     intelligentPolygonCrop: boolean;
-    switchableAutomaticBordering: boolean;
     keyMap: KeyMap;
     showTagsOnFrame: boolean;
     imageFilters: ImageFilter[];
@@ -146,11 +137,7 @@ interface DispatchToProps {
     onUpdateAnnotations(states: ObjectState[]): void;
     onUpdateAnnotationsBatch(states: ObjectState[]): Promise<void>;
     onCreateAnnotations(states: ObjectState[], source?: AnnotationSource): void;
-    onMergeAnnotations(states: ObjectState[]): void;
-    onSplitAnnotations(state: ObjectState): void;
-    onGroupAnnotations(states: ObjectState[]): void;
     onSelectObjects(selectedStatesID: number[]): void;
-    onJoinAnnotations(states: ObjectState[], points: number[][]): void;
     onSliceAnnotations(state: ObjectState, results: number[][]): void;
     onActivateObject: (activatedStateID: number | null, activatedElementID: number | null) => void;
     onExpandObject(objectState: ObjectState): void;
@@ -161,8 +148,6 @@ interface DispatchToProps {
     onChangeGridOpacity(opacity: number): void;
     onChangeGridColor(color: GridColor): void;
     onSwitchGrid(enabled: boolean): void;
-    onSwitchAutomaticBordering(enabled: boolean): void;
-    onSwitchSnapToPoint(enabled: boolean): void;
     onFetchAnnotation(): void;
     onGetDataFailed(error: Error): void;
     onCanvasErrorOccurred(error: Error): void;
@@ -212,8 +197,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
                 showObjectsTextAlways,
                 showAllInterpolationTracks,
                 showTagsOnFrame,
-                automaticBordering,
-                snapToPoint,
                 adaptiveZoom,
                 intelligentPolygonCrop,
                 textFontSize,
@@ -271,36 +254,17 @@ function mapStateToProps(state: CombinedState): StateToProps {
         currentZLayer,
         hiddenZLayers: getHiddenZLayers(state),
         sidebarCollapsed,
-        automaticBordering,
-        snapToPoint,
         adaptiveZoom,
         intelligentPolygonCrop,
         workspace,
         keyMap,
         activeControl,
-        switchableAutomaticBordering:
-            activeControl === ActiveControl.DRAW_POLYGON ||
-            activeControl === ActiveControl.DRAW_POLYLINE ||
-            activeControl === ActiveControl.DRAW_MASK ||
-            activeControl === ActiveControl.EDIT,
         imageFilters,
         activeObjectHidden,
     };
 }
 
 const componentShortcuts = {
-    SWITCH_AUTOMATIC_BORDERING: {
-        name: 'Toggle snap to contour',
-        description: 'Toggle automatic snap to contour for polygons and polylines during drawing/editing',
-        sequences: [],
-        scope: ShortcutScope.STANDARD_WORKSPACE,
-    },
-    SWITCH_SNAP_TO_POINT: {
-        name: 'Toggle snap to point',
-        description: 'Toggle automatic snapping to nearby points',
-        sequences: [],
-        scope: ShortcutScope.STANDARD_WORKSPACE,
-    },
     NEXT_OBJECT: {
         name: 'Next object',
         description: 'Go to the next object and center it on the canvas',
@@ -340,23 +304,11 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         ): void {
             dispatch(createAnnotationsAsync(states, source));
         },
-        onMergeAnnotations(states: ObjectState[]): void {
-            dispatch(mergeAnnotationsAsync(states));
-        },
-        onGroupAnnotations(states: ObjectState[]): void {
-            dispatch(groupAnnotationsAsync(states));
-        },
         onSelectObjects(selectedStatesID: number[]): void {
             dispatch(selectObjectsAsync(selectedStatesID));
         },
-        onJoinAnnotations(states: ObjectState[], points: number[][]): void {
-            dispatch(joinAnnotationsAsync(states, points));
-        },
         onSliceAnnotations(state: ObjectState, results: number[][]): void {
             dispatch(sliceAnnotationsAsync(state, results));
-        },
-        onSplitAnnotations(state: ObjectState): void {
-            dispatch(splitAnnotationsAsync(state));
         },
         onActivateObject(activatedStateID: number | null, activatedElementID: number | null = null): void {
             if (activatedStateID === null) {
@@ -393,12 +345,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         onSwitchGrid(enabled: boolean): void {
             dispatch(switchGrid(enabled));
         },
-        onSwitchAutomaticBordering(enabled: boolean): void {
-            dispatch(switchAutomaticBordering(enabled));
-        },
-        onSwitchSnapToPoint(enabled: boolean): void {
-            dispatch(switchSnapToPoint(enabled));
-        },
         onFetchAnnotation(): void {
             dispatch(fetchAnnotationsAsync());
         },
@@ -428,8 +374,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
 
     public componentDidMount(): void {
         const {
-            automaticBordering,
-            snapToPoint,
             adaptiveZoom,
             intelligentPolygonCrop,
             showObjectsTextAlways,
@@ -457,8 +401,8 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         canvasInstance.configure({
             undefinedAttrValue: config.UNDEFINED_ATTRIBUTE_VALUE,
             displayAllText: showObjectsTextAlways,
-            autoborders: automaticBordering,
-            snapToPoint,
+            autoborders: false,
+            snapToPoint: false,
             adaptiveZoom,
             showProjections,
             intelligentPolygonCrop,
@@ -509,8 +453,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             textPosition,
             textContent,
             showAllInterpolationTracks,
-            automaticBordering,
-            snapToPoint,
             adaptiveZoom,
             intelligentPolygonCrop,
             showProjections,
@@ -524,8 +466,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
 
         if (
             prevProps.showObjectsTextAlways !== showObjectsTextAlways ||
-            prevProps.automaticBordering !== automaticBordering ||
-            prevProps.snapToPoint !== snapToPoint ||
             prevProps.adaptiveZoom !== adaptiveZoom ||
             prevProps.showProjections !== showProjections ||
             prevProps.intelligentPolygonCrop !== intelligentPolygonCrop ||
@@ -545,8 +485,8 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             canvasInstance.configure({
                 undefinedAttrValue: config.UNDEFINED_ATTRIBUTE_VALUE,
                 displayAllText: showObjectsTextAlways,
-                autoborders: automaticBordering,
-                snapToPoint,
+                autoborders: false,
+                snapToPoint: false,
                 adaptiveZoom,
                 showProjections,
                 intelligentPolygonCrop,
@@ -666,12 +606,8 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         canvasInstance.html().removeEventListener('canvas.resizeshape', this.onCanvasShapeResized as EventListener);
         canvasInstance.html().removeEventListener('canvas.clicked', this.onCanvasShapeClicked);
         canvasInstance.html().removeEventListener('canvas.drawn', this.onCanvasShapeDrawn);
-        canvasInstance.html().removeEventListener('canvas.merged', this.onCanvasObjectsMerged);
-        canvasInstance.html().removeEventListener('canvas.grouped', this.onCanvasObjectsGrouped);
         canvasInstance.html().removeEventListener('canvas.selected', this.onCanvasSelected);
-        canvasInstance.html().removeEventListener('canvas.joined', this.onCanvasObjectsJoined);
         canvasInstance.html().removeEventListener('canvas.regionselected', this.onCanvasPositionSelected);
-        canvasInstance.html().removeEventListener('canvas.splitted', this.onCanvasTrackSplitted);
 
         canvasInstance.html().removeEventListener('canvas.error', this.onCanvasErrorOccurrence);
         canvasInstance.html().removeEventListener('canvas.warning', this.onCanvasWarningOccurrence);
@@ -763,69 +699,11 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         onUpdateEditedObject(null);
     };
 
-    private onCanvasObjectsMerged = (event: any): void => {
-        const {
-            jobInstance, onMergeAnnotations, updateActiveControl,
-        } = this.props;
-
-        updateActiveControl(ActiveControl.CURSOR);
-        const { states, duration } = event.detail;
-        jobInstance.logger.log(EventScope.mergeObjects, {
-            duration,
-            count: states.length,
-        });
-        onMergeAnnotations(states);
-    };
-
-    private onCanvasObjectsGrouped = (event: any): void => {
-        const {
-            jobInstance, onGroupAnnotations, updateActiveControl,
-        } = this.props;
-
-        updateActiveControl(ActiveControl.CURSOR);
-        const { states, duration } = event.detail;
-        jobInstance.logger.log(EventScope.groupObjects, {
-            duration,
-            count: states.length,
-        });
-        onGroupAnnotations(states);
-    };
-
     private onCanvasSelected = (event: any): void => {
         const { onSelectObjects, updateActiveControl } = this.props;
         const { states, continueSelection } = event.detail;
         updateActiveControl(continueSelection ? ActiveControl.SELECT : ActiveControl.CURSOR);
         onSelectObjects(states.map((state: ObjectState): number => state.clientID));
-    };
-
-    private onCanvasObjectsJoined = (event: any): void => {
-        const {
-            jobInstance, onJoinAnnotations, updateActiveControl,
-        } = this.props;
-
-        updateActiveControl(ActiveControl.CURSOR);
-        const { states, points, duration } = event.detail;
-        jobInstance.logger.log(EventScope.joinObjects, {
-            duration,
-            count: states.length,
-        });
-
-        const pointsArray = points as number[][];
-        onJoinAnnotations(states, pointsArray);
-    };
-
-    private onCanvasTrackSplitted = (event: any): void => {
-        const {
-            jobInstance, onSplitAnnotations, updateActiveControl,
-        } = this.props;
-
-        updateActiveControl(ActiveControl.CURSOR);
-        const { state, duration } = event.detail;
-        jobInstance.logger.log(EventScope.splitObjects, {
-            duration,
-            count: 1,
-        });
-        onSplitAnnotations(state);
     };
 
     private onCanvasPositionSelected = (event: any): void => {
@@ -1249,12 +1127,8 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         canvasInstance.html().addEventListener('canvas.resizeshape', this.onCanvasShapeResized as EventListener);
         canvasInstance.html().addEventListener('canvas.clicked', this.onCanvasShapeClicked);
         canvasInstance.html().addEventListener('canvas.drawn', this.onCanvasShapeDrawn);
-        canvasInstance.html().addEventListener('canvas.merged', this.onCanvasObjectsMerged);
-        canvasInstance.html().addEventListener('canvas.grouped', this.onCanvasObjectsGrouped);
         canvasInstance.html().addEventListener('canvas.selected', this.onCanvasSelected);
-        canvasInstance.html().addEventListener('canvas.joined', this.onCanvasObjectsJoined);
         canvasInstance.html().addEventListener('canvas.regionselected', this.onCanvasPositionSelected);
-        canvasInstance.html().addEventListener('canvas.splitted', this.onCanvasTrackSplitted);
 
         canvasInstance.html().addEventListener('canvas.error', this.onCanvasErrorOccurrence);
         canvasInstance.html().addEventListener('canvas.warning', this.onCanvasWarningOccurrence);
@@ -1268,15 +1142,11 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             hiddenZLayers,
             sidebarCollapsed,
             keyMap,
-            automaticBordering,
-            snapToPoint,
             showTagsOnFrame,
             canvasIsReady,
             annotations,
             activatedStateID,
             focusedObjectPadding,
-            onSwitchAutomaticBordering,
-            onSwitchSnapToPoint,
             onOpenLayerStack,
             onActivateObject,
             onExpandObject,
@@ -1313,14 +1183,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         };
 
         const handlers: Record<keyof typeof componentShortcuts, (event?: KeyboardEvent) => void> = {
-            SWITCH_AUTOMATIC_BORDERING: (event: KeyboardEvent | undefined) => {
-                preventDefault(event);
-                onSwitchAutomaticBordering(!automaticBordering);
-            },
-            SWITCH_SNAP_TO_POINT: (event: KeyboardEvent | undefined) => {
-                preventDefault(event);
-                onSwitchSnapToPoint(!snapToPoint);
-            },
             NEXT_OBJECT: (event: KeyboardEvent | undefined) => {
                 preventDefault(event);
                 navigateObject(1);

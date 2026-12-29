@@ -9,11 +9,11 @@ import { isAbleToChangeFrame } from 'utils/annotation';
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
 import { CanvasMode as Canvas3DMode, loadCanvas3d } from 'cvat-canvas3d-wrapper';
 import {
-    RectDrawingMethod, CuboidDrawingMethod, Canvas, CanvasMode as Canvas2DMode, CanvasHistorySource,
+    RectDrawingMethod, Canvas, CanvasMode as Canvas2DMode, CanvasHistorySource,
     finalizePastedShapePoints,
 } from 'cvat-canvas-wrapper';
 import {
-    getCore, MLModel, JobType, Job,
+    getCore, MLModel, JobType, Job, LabelType,
     ObjectState, ObjectType, ShapeType, JobState, JobValidationLayout,
     DimensionType, Source, AudioIntervalState, HistoryActions, SerializedData,
 } from 'cvat-core-wrapper';
@@ -22,7 +22,7 @@ import { getCVATStore } from 'cvat-store';
 import changeObjectOrientation from 'utils/change-object-orientation';
 import { sanitizeSelectedObjectIDs } from 'utils/multi-selection';
 import { getLowConfidenceFilter } from 'utils/low-confidence';
-import { readLatestDrawing, writeLatestDrawing } from 'utils/remember-drawing';
+import { isAllowed2DDrawShape, readLatestDrawing, writeLatestDrawing } from 'utils/remember-drawing';
 
 import {
     ActiveControl,
@@ -30,7 +30,6 @@ import {
     ContextMenuType,
     FrameSpeed,
     NavigationType,
-    OpenCVTool,
     Rotation,
     Workspace,
     isMultiSelectionSupported,
@@ -118,7 +117,6 @@ export enum AnnotationActionTypes {
     RESET_ANNOTATIONS_GROUP = 'RESET_ANNOTATIONS_GROUP',
     GROUP_ANNOTATIONS = 'GROUP_ANNOTATIONS',
     GROUP_ANNOTATIONS_FAILED = 'GROUP_ANNOTATIONS_FAILED',
-    JOIN_ANNOTATIONS_FAILED = 'JOIN_ANNOTATIONS_FAILED',
     SLICE_ANNOTATIONS_FAILED = 'SLICE_ANNOTATIONS_FAILED',
     SPLIT_ANNOTATIONS_FAILED = 'SPLIT_ANNOTATIONS_FAILED',
     COLLAPSE_SIDEBAR = 'COLLAPSE_SIDEBAR',
@@ -1605,14 +1603,13 @@ export function rememberObject(createParams: {
     activeShapeType?: ShapeType | null;
     activeNumOfPoints?: number;
     activeRectDrawingMethod?: RectDrawingMethod;
-    activeCuboidDrawingMethod?: CuboidDrawingMethod;
     activeSimplifyPoly?: boolean;
 }, updateCurrentControl = true): AnyAction {
     const { instance: job } = getStore().getState().annotation.job;
     const { activeObjectType, activeLabelID, activeShapeType } = createParams;
     if (
         job?.dimension === DimensionType.DIMENSION_2D && activeObjectType !== ObjectType.TAG &&
-        activeLabelID && activeShapeType
+        activeLabelID && isAllowed2DDrawShape(activeShapeType)
     ) {
         writeLatestDrawing(job, { labelID: activeLabelID, shapeType: activeShapeType });
     }
@@ -1919,27 +1916,6 @@ export function groupSelectedAnnotationsAsync(reset = false): ThunkAction {
     };
 }
 
-export function joinAnnotationsAsync(
-    statesToJoin: CombinedState['annotation']['annotations']['states'],
-    points: number[][],
-): ThunkAction {
-    return async (dispatch: ThunkDispatch): Promise<void> => {
-        try {
-            const { jobInstance } = receiveAnnotationsParameters();
-
-            await jobInstance.annotations.join(statesToJoin, points);
-            dispatch(fetchAnnotationsAsync());
-        } catch (error) {
-            dispatch({
-                type: AnnotationActionTypes.JOIN_ANNOTATIONS_FAILED,
-                payload: {
-                    error,
-                },
-            });
-        }
-    };
-}
-
 export function sliceAnnotationsAsync(
     state: CombinedState['annotation']['annotations']['states'][0],
     results: number[][],
@@ -2174,7 +2150,7 @@ export function pasteShapeAsync(): ThunkAction {
 }
 
 export function interactWithCanvas(
-    activeInteractor: MLModel | OpenCVTool,
+    activeInteractor: MLModel,
     activeLabelID: number,
     activeInteractorParameters: CombinedState['annotation']['drawing']['activeInteractorParameters'],
 ): AnyAction {
@@ -2197,6 +2173,7 @@ export function repeatDrawShapeAsync(): ThunkAction {
             player: {
                 frame: { number: frameNumber },
             },
+            workspace,
             drawing: {
                 activeInteractor,
                 activeInteractorParameters,
@@ -2205,7 +2182,6 @@ export function repeatDrawShapeAsync(): ThunkAction {
                 activeShapeType,
                 activeNumOfPoints,
                 activeRectDrawingMethod,
-                activeCuboidDrawingMethod,
                 activeSimplifyPoly,
             },
         } = getStore().getState().annotation;
@@ -2215,6 +2191,29 @@ export function repeatDrawShapeAsync(): ThunkAction {
             canvasInstance.interact({ enabled: true, ...activeInteractorParameters });
             dispatch(interactWithCanvas(activeInteractor, activeLabelID, activeInteractorParameters));
 
+            return;
+        }
+
+        if (
+            workspace === Workspace.STANDARD &&
+            (activeObjectType === ObjectType.TAG || !isAllowed2DDrawShape(activeShapeType))
+        ) {
+            return;
+        }
+
+        const [activeLabel] = labels.filter((label: any) => label.id === activeLabelID);
+        if (!activeLabel) {
+            if (workspace === Workspace.STANDARD) {
+                return;
+            }
+            throw new Error(`Label with ID ${activeLabelID}, was not found`);
+        }
+
+        if (
+            workspace === Workspace.STANDARD &&
+            activeShapeType &&
+            ![LabelType.ANY, activeShapeType].includes(activeLabel.type)
+        ) {
             return;
         }
 
@@ -2233,11 +2232,6 @@ export function repeatDrawShapeAsync(): ThunkAction {
             },
         });
 
-        const [activeLabel] = labels.filter((label: any) => label.id === activeLabelID);
-        if (!activeLabel) {
-            throw new Error(`Label with ID ${activeLabelID}, was not found`);
-        }
-
         if (activeObjectType === ObjectType.TAG) {
             const tags = states.filter((objectState: any): boolean => objectState.objectType === ObjectType.TAG);
             if (tags.every((objectState: any): boolean => objectState.label.id !== activeLabelID)) {
@@ -2253,7 +2247,6 @@ export function repeatDrawShapeAsync(): ThunkAction {
             canvasInstance.draw({
                 enabled: true,
                 rectDrawingMethod: activeRectDrawingMethod,
-                cuboidDrawingMethod: activeCuboidDrawingMethod,
                 numberOfPoints: activeNumOfPoints,
                 shapeType: activeShapeType,
                 crosshair: [ShapeType.RECTANGLE, ShapeType.CUBOID, ShapeType.ELLIPSE].includes(activeShapeType),
@@ -2270,11 +2263,16 @@ export function redrawShapeAsync(): ThunkAction {
             annotations: { activatedStateID, states },
             canvas: { instance: canvasInstance },
             drawing: { activeRectDrawingMethod },
+            workspace,
         } = getStore().getState().annotation;
 
         if (activatedStateID !== null) {
             const [state] = states.filter((_state: any): boolean => _state.clientID === activatedStateID);
-            if (state && state.objectType !== ObjectType.TAG) {
+            if (
+                state &&
+                state.objectType !== ObjectType.TAG &&
+                (workspace !== Workspace.STANDARD || isAllowed2DDrawShape(state.shapeType))
+            ) {
                 const activeControl = ShapeTypeToControl[state.shapeType as ShapeType] || ActiveControl.CURSOR;
                 if (canvasInstance instanceof Canvas) {
                     canvasInstance.cancel();

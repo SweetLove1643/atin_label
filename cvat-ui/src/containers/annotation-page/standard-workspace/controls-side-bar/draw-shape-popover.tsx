@@ -11,11 +11,11 @@ import notification from 'antd/lib/notification';
 
 import { CombinedState } from 'reducers';
 import { rememberObject } from 'actions/annotation-actions';
-import { Canvas, RectDrawingMethod, CuboidDrawingMethod } from 'cvat-canvas-wrapper';
+import { Canvas, RectDrawingMethod } from 'cvat-canvas-wrapper';
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
 import DrawShapePopoverComponent from 'components/annotation-page/standard-workspace/controls-side-bar/draw-shape-popover';
 import {
-    Label, ObjectType, ShapeType, LabelType,
+    Label, ObjectType, ShapeType,
 } from 'cvat-core-wrapper';
 import openCVWrapper from 'utils/opencv-wrapper/opencv-wrapper';
 
@@ -30,7 +30,6 @@ interface DispatchToProps {
         objectType: ObjectType,
         points?: number,
         rectDrawingMethod?: RectDrawingMethod,
-        cuboidDrawingMethod?: CuboidDrawingMethod,
         simplifyPoly?: boolean,
     ): void;
 }
@@ -51,7 +50,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
             objectType: ObjectType,
             points?: number,
             rectDrawingMethod?: RectDrawingMethod,
-            cuboidDrawingMethod?: CuboidDrawingMethod,
             simplifyPoly?: boolean,
         ): void {
             dispatch(
@@ -61,7 +59,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
                     activeLabelID: labelID,
                     activeNumOfPoints: points,
                     activeRectDrawingMethod: rectDrawingMethod,
-                    activeCuboidDrawingMethod: cuboidDrawingMethod,
                     activeSimplifyPoly: simplifyPoly,
                 }),
             );
@@ -91,7 +88,6 @@ type Props = StateToProps & DispatchToProps;
 
 interface State {
     rectDrawingMethod?: RectDrawingMethod;
-    cuboidDrawingMethod?: CuboidDrawingMethod;
     numberOfPoints?: number;
     selectedLabelID: number | null;
     simplifyPoly: boolean;
@@ -108,22 +104,16 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
 
         const { shapeType } = props;
         this.isPolyShape = [ShapeType.POLYGON, ShapeType.POLYLINE].includes(shapeType);
-        this.satisfiedLabels = props.labels.filter((label: Label) => {
-            if (shapeType === ShapeType.SKELETON) {
-                return label.type === LabelType.SKELETON;
-            }
-
-            return ['any', shapeType].includes(label.type as string);
-        });
+        this.satisfiedLabels = props.labels.filter((label: Label) => (
+            ['any', shapeType].includes(label.type as string)
+        ));
 
         const defaultLabelID = this.satisfiedLabels.length ? this.satisfiedLabels[0].id as number : null;
         const defaultRectDrawingMethod = RectDrawingMethod.CLASSIC;
-        const defaultCuboidDrawingMethod = CuboidDrawingMethod.CLASSIC;
         this.state = {
             selectedLabelID: defaultLabelID,
-            rectDrawingMethod: [ShapeType.RECTANGLE, ShapeType.ELLIPSE].includes(shapeType) ?
+            rectDrawingMethod: shapeType === ShapeType.RECTANGLE ?
                 defaultRectDrawingMethod : undefined,
-            cuboidDrawingMethod: shapeType === ShapeType.CUBOID ? defaultCuboidDrawingMethod : undefined,
             simplifyPoly: false,
         };
 
@@ -131,8 +121,6 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
             this.minimumPoints = 3;
         } else if (shapeType === ShapeType.POLYLINE) {
             this.minimumPoints = 2;
-        } else if (shapeType === ShapeType.POINTS) {
-            this.minimumPoints = 1;
         }
     }
 
@@ -162,7 +150,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
         } = this.props;
 
         const {
-            rectDrawingMethod, cuboidDrawingMethod, numberOfPoints, selectedLabelID, simplifyPoly,
+            rectDrawingMethod, numberOfPoints, selectedLabelID, simplifyPoly,
         } = this.state;
         const effectiveSimplifyPoly = this.isPolyShape && typeof numberOfPoints !== 'undefined' ? false : simplifyPoly;
 
@@ -179,13 +167,10 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
                 rectDrawingMethod,
                 rotatedShapeFitter: rectDrawingMethod === RectDrawingMethod.ROTATED_POINTS ?
                     openCVWrapper.contours : undefined,
-                cuboidDrawingMethod,
                 numberOfPoints,
                 shapeType,
                 simplifyPoly: effectiveSimplifyPoly,
-                skeletonSVG: selectedLabel && selectedLabel.type === ShapeType.SKELETON ?
-                    selectedLabel.structure.svg : undefined,
-                crosshair: [ShapeType.RECTANGLE, ShapeType.CUBOID, ShapeType.ELLIPSE].includes(shapeType),
+                crosshair: [ShapeType.RECTANGLE, ShapeType.CUBOID].includes(shapeType),
             });
 
             onDrawStart(
@@ -194,7 +179,6 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
                 objectType,
                 numberOfPoints,
                 rectDrawingMethod,
-                cuboidDrawingMethod,
                 effectiveSimplifyPoly,
             );
         }
@@ -203,12 +187,6 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
     private onChangeRectDrawingMethod = (event: RadioChangeEvent): void => {
         this.setState({
             rectDrawingMethod: event.target.value,
-        });
-    };
-
-    private onChangeCuboidDrawingMethod = (event: RadioChangeEvent): void => {
-        this.setState({
-            cuboidDrawingMethod: event.target.value,
         });
     };
 
@@ -247,7 +225,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
         const { satisfiedLabels } = this;
         const { normalizedKeyMap, shapeType, jobInstance } = this.props;
         const {
-            rectDrawingMethod, cuboidDrawingMethod, selectedLabelID, numberOfPoints, simplifyPoly,
+            rectDrawingMethod, selectedLabelID, numberOfPoints, simplifyPoly,
         } = this.state;
 
         return (
@@ -259,13 +237,11 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
                 selectedLabelID={selectedLabelID}
                 numberOfPoints={numberOfPoints}
                 rectDrawingMethod={rectDrawingMethod}
-                cuboidDrawingMethod={cuboidDrawingMethod}
                 simplifyPoly={simplifyPoly}
                 repeatShapeShortcut={normalizedKeyMap.SWITCH_DRAW_MODE_STANDARD_CONTROLS}
                 onChangeLabel={this.onChangeLabel}
                 onChangePoints={this.onChangePoints}
                 onChangeRectDrawingMethod={this.onChangeRectDrawingMethod}
-                onChangeCuboidDrawingMethod={this.onChangeCuboidDrawingMethod}
                 onChangeSimplifyPoly={this.onChangeSimplifyPoly}
                 onDrawTrack={this.onDrawTrack}
                 onDrawShape={this.onDrawShape}

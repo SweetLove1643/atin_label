@@ -10,7 +10,7 @@ import InputNumber from 'antd/lib/input-number';
 import Radio, { RadioChangeEvent } from 'antd/lib/radio';
 import Switch from 'antd/lib/switch';
 import Text from 'antd/lib/typography/Text';
-import { RectDrawingMethod, CuboidDrawingMethod } from 'cvat-canvas-wrapper';
+import { RectDrawingMethod } from 'cvat-canvas-wrapper';
 
 import { ShapeType, Label, DimensionType } from 'cvat-core-wrapper';
 import { clamp } from 'utils/math';
@@ -22,7 +22,6 @@ interface Props {
     labels: any[];
     minimumPoints: number;
     rectDrawingMethod?: RectDrawingMethod;
-    cuboidDrawingMethod?: CuboidDrawingMethod;
     numberOfPoints?: number;
     selectedLabelID: number | null;
     repeatShapeShortcut: string;
@@ -30,7 +29,6 @@ interface Props {
     onChangeLabel(value: Label | null): void;
     onChangePoints(value: number | undefined): void;
     onChangeRectDrawingMethod(event: RadioChangeEvent): void;
-    onChangeCuboidDrawingMethod(event: RadioChangeEvent): void;
     onChangeSimplifyPoly?(value: boolean): void;
     onDrawTrack(): void;
     onDrawShape(): void;
@@ -45,7 +43,6 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
         selectedLabelID,
         numberOfPoints,
         rectDrawingMethod,
-        cuboidDrawingMethod,
         repeatShapeShortcut,
         simplifyPoly,
         onDrawTrack,
@@ -53,7 +50,6 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
         onChangeLabel,
         onChangePoints,
         onChangeRectDrawingMethod,
-        onChangeCuboidDrawingMethod,
         onChangeSimplifyPoly,
         jobInstance,
     } = props;
@@ -86,7 +82,7 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
                     />
                 </Col>
             </Row>
-            {is2D && [ShapeType.RECTANGLE, ShapeType.ELLIPSE].includes(shapeType) && (
+            {is2D && shapeType === ShapeType.RECTANGLE && (
                 <>
                     <Row>
                         <Col>
@@ -103,14 +99,12 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
                                 <Radio.Button value={RectDrawingMethod.CLASSIC}>
                                     2 Points
                                 </Radio.Button>
-                                {shapeType === ShapeType.RECTANGLE && (
-                                    <Radio.Button value={RectDrawingMethod.EXTREME_POINTS}>
-                                        4 Points
-                                    </Radio.Button>
-                                )}
+                                <Radio.Button value={RectDrawingMethod.EXTREME_POINTS}>
+                                    4 Points
+                                </Radio.Button>
                                 <CVATTooltip
                                     title={
-                                        `Click at least ${shapeType === ShapeType.ELLIPSE ? 'five' : 'three'} contour points. ` +
+                                        'Click at least three contour points. ' +
                                         'A dashed fitted shape previews the result ' +
                                         'as points are added or removed; ' +
                                         `press ${repeatShapeShortcut} or select Done to finish, ` +
@@ -128,32 +122,7 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
                     </Row>
                 </>
             )}
-            {is2D && shapeType === ShapeType.CUBOID && (
-                <>
-                    <Row>
-                        <Col>
-                            <Text className='cvat-text-color'> Drawing method </Text>
-                        </Col>
-                    </Row>
-                    <Row justify='space-around'>
-                        <Col>
-                            <Radio.Group
-                                style={{ display: 'flex' }}
-                                value={cuboidDrawingMethod}
-                                onChange={onChangeCuboidDrawingMethod}
-                            >
-                                <Radio value={CuboidDrawingMethod.CLASSIC} style={{ width: 'auto' }}>
-                                    From rectangle
-                                </Radio>
-                                <Radio value={CuboidDrawingMethod.CORNER_POINTS} style={{ width: 'auto' }}>
-                                    By 4 Points
-                                </Radio>
-                            </Radio.Group>
-                        </Col>
-                    </Row>
-                </>
-            )}
-            {is2D && [ShapeType.POLYGON, ShapeType.POLYLINE, ShapeType.POINTS].includes(shapeType) ? (
+            {is2D && [ShapeType.POLYGON, ShapeType.POLYLINE].includes(shapeType) ? (
                 <>
                     <Row justify='space-around' align='middle'>
                         <Col span={14}>
@@ -178,23 +147,21 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
                             />
                         </Col>
                     </Row>
-                    {[ShapeType.POLYGON, ShapeType.POLYLINE].includes(shapeType) && (
-                        <CVATTooltip title={simplifyTooltip}>
-                            <Row justify='space-around' align='middle'>
-                                <Col span={14}>
-                                    <Text className='cvat-text-color'> Simplify </Text>
-                                </Col>
-                                <Col span={10}>
-                                    <Switch
-                                        checked={simplifyPoly}
-                                        disabled={simplifyDisabled}
-                                        onChange={onChangeSimplifyPoly}
-                                        className={`cvat-draw-${shapeType}-popover-simplify-switch`}
-                                    />
-                                </Col>
-                            </Row>
-                        </CVATTooltip>
-                    )}
+                    <CVATTooltip title={simplifyTooltip}>
+                        <Row justify='space-around' align='middle'>
+                            <Col span={14}>
+                                <Text className='cvat-text-color'> Simplify </Text>
+                            </Col>
+                            <Col span={10}>
+                                <Switch
+                                    checked={simplifyPoly}
+                                    disabled={simplifyDisabled}
+                                    onChange={onChangeSimplifyPoly}
+                                    className={`cvat-draw-${shapeType}-popover-simplify-switch`}
+                                />
+                            </Col>
+                        </Row>
+                    </CVATTooltip>
                 </>
             ) : null}
             <Row justify='space-around'>
@@ -202,16 +169,14 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
                     <CVATTooltip title={`Press ${repeatShapeShortcut} to draw again`}>
                         <Button className={`cvat-draw-${shapeType}-shape-button`} onClick={onDrawShape}>Shape</Button>
                     </CVATTooltip>
-                    {shapeType !== ShapeType.MASK && (
-                        <CVATTooltip title={`Press ${repeatShapeShortcut} to draw again`}>
-                            <Button
-                                className={`cvat-draw-${shapeType}-track-button`}
-                                onClick={onDrawTrack}
-                            >
-                                Track
-                            </Button>
-                        </CVATTooltip>
-                    )}
+                    <CVATTooltip title={`Press ${repeatShapeShortcut} to draw again`}>
+                        <Button
+                            className={`cvat-draw-${shapeType}-track-button`}
+                            onClick={onDrawTrack}
+                        >
+                            Track
+                        </Button>
+                    </CVATTooltip>
                 </Col>
             </Row>
         </div>

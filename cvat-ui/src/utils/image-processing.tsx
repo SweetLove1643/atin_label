@@ -5,7 +5,6 @@
 import { ImageProcessing } from 'cvat-core-wrapper';
 
 export enum ImageFilterAlias {
-    HISTOGRAM_EQUALIZATION = 'opencv.histogramEqualization',
     GAMMA_CORRECTION = 'fabric.gammaCorrection',
 }
 

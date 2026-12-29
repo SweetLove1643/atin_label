@@ -15,6 +15,7 @@ import {
     DimensionType, getCore, JobStage, Label, LabelType, ObjectState, ObjectType, ShapeType,
 } from 'cvat-core-wrapper';
 import { sanitizeSelectedObjectIDs } from 'utils/multi-selection';
+import { isAllowed2DDrawShape } from 'utils/remember-drawing';
 import {
     ActiveControl,
     AnnotationState,
@@ -234,18 +235,8 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 latestDrawing,
             } = action.payload;
 
-            const defaultLabel = job.labels.length ? job.labels[0] : null;
             const isReview = job.stage === JobStage.VALIDATION;
             let workspaceSelected = null;
-            let activeObjectType;
-            let activeShapeType = null;
-            if (defaultLabel?.type === LabelType.TAG) {
-                activeObjectType = ObjectType.TAG;
-            } else {
-                activeShapeType = labelShapeType(defaultLabel);
-                activeObjectType = job.mode === 'interpolation' ? ObjectType.TRACK : ObjectType.SHAPE;
-            }
-
             if (job.dimension === DimensionType.DIMENSION_1D) {
                 workspaceSelected = Workspace.AUDIO;
             } else if (job.dimension === DimensionType.DIMENSION_2D) {
@@ -255,7 +246,32 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 workspaceSelected = workspaceSelected || (isReview ? Workspace.REVIEW : Workspace.STANDARD);
             } else {
                 workspaceSelected = Workspace.STANDARD3D;
-                activeShapeType = ShapeType.CUBOID;
+            }
+
+            const effectiveWorkspace = isReview && job.dimension === DimensionType.DIMENSION_2D ?
+                Workspace.REVIEW : workspaceSelected;
+
+            let defaultLabel: Label | null = job.labels.length ? job.labels[0] : null;
+            let activeObjectType;
+            let activeShapeType = null;
+
+            if (effectiveWorkspace === Workspace.STANDARD) {
+                defaultLabel = job.labels.find((label: Label) => (
+                    label.type === LabelType.ANY || isAllowed2DDrawShape(label.type as unknown as ShapeType)
+                )) ?? null;
+                activeObjectType = job.mode === 'interpolation' ? ObjectType.TRACK : ObjectType.SHAPE;
+                activeShapeType = defaultLabel ? labelShapeType(defaultLabel) : null;
+            } else {
+                if (defaultLabel?.type === LabelType.TAG) {
+                    activeObjectType = ObjectType.TAG;
+                } else {
+                    activeShapeType = labelShapeType(defaultLabel);
+                    activeObjectType = job.mode === 'interpolation' ? ObjectType.TRACK : ObjectType.SHAPE;
+                }
+
+                if (effectiveWorkspace === Workspace.STANDARD3D) {
+                    activeShapeType = ShapeType.CUBOID;
+                }
             }
 
             if (state.canvas.instance) {
@@ -334,8 +350,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     instance: canvas,
                 },
                 colors,
-                workspace: isReview && job.dimension === DimensionType.DIMENSION_2D ?
-                    Workspace.REVIEW : workspaceSelected,
+                workspace: effectiveWorkspace,
             };
         }
         case AnnotationActionTypes.GET_JOB_FAILED: {
@@ -1237,9 +1252,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 },
                 canvas: {
                     ...state.canvas,
-                    activeControl: activeInteractor.kind.startsWith('opencv') ?
-                        ActiveControl.OPENCV_TOOLS :
-                        ActiveControl.AI_TOOLS,
+                    activeControl: ActiveControl.AI_TOOLS,
                 },
             };
         }
