@@ -168,3 +168,19 @@ Việc còn lại và số đo: [docs/10-tinh-trang-va-viec-con-lai.md](../docs/
 - **Vá sau khi thử:** SAM mặc định bấm điểm; giữ 3 model cùng lúc (trần VRAM không đổi); ô tích bị lệch trong hộp thoại batch.
 - **Bản v1.1.0** (`c86143c`) đưa lên server lúc 19:26.
 - **Quy ước mới của bạn:** mỗi bản vá một commit, đánh dấu từng mốc, cập nhật lớn thì sửa README và ra bản mới.
+
+## 2026-12-29 đến 30: v1.2.0, sửa theo review của bạn
+
+- **Kế hoạch:** `docs/11-ke-hoach-v1.2.md`, 16 việc. agy làm xong 2 việc rồi hết quota 5 giờ; phần còn lại do agent Claude Sonnet làm theo yêu cầu của bạn.
+- **Test trên bản gộp:** engine 351, lambda_manager 143 (5 bỏ qua), iam 33, organizations 4, access_tokens 4, AI engine 116, user và mã model trên PostgreSQL 29; kiểm tra kiểu, lint, build đạt. `dataset_manager` 93 (58 bỏ qua) chạy trước khi gộp luồng 4.
+- **Thử trên trình duyệt:** bảng label, màn hình label, trang Users, mọi trang ở hai giao diện, gợi ý nhãn với model thật. Script ở `dev/qc/`.
+- **Lên server:** bản `04a0b00` lúc 23:50; các dịch vụ khác giữ nguyên; backup trước khi cập nhật.
+- **Tốc độ chuyển ảnh:** trung vị 50 ms, có model gợi ý 54 ms.
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| Commit merge R2 chứa dấu xung đột | Lệnh merge và lệnh commit kế tiếp nằm chung một lần chạy | Sửa ngay trong commit chưa đẩy đi. Từ nay kiểm tra merge xong mới commit |
+| 2 commit của R4 lỗi cú pháp | Agent tách commit theo từng đoạn bị lệch dòng | Tách lại, biên dịch từng commit trước khi merge |
+| 8 test `lambda_manager` hỏng sau khi gộp | Test tạo Organization qua API đã đóng | Tạo thẳng trong database, giữ nguyên phần kiểm tra quyền |
+| Ô mã model mất chữ và lỗi khi lưu hỏng | Bước đồng bộ chạy lại lúc trả giá trị cũ | Chỉ đồng bộ khi giá trị thật sự đổi |
+| `atin_project` không còn trên app | Bị xoá lúc 19:54 từ máy này, ngoài các lệnh của Claude | Đã báo bạn; còn trong backup 19:30 |

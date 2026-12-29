@@ -55,19 +55,29 @@ Nguồn: [review_by_onwer.md](review_by_onwer.md), 2026-12-29. **Trạng thái t
 ## Trạng thái
 | Việc | Trạng thái |
 | :-- | :-- |
-| R1-1 | Đã merge, đã thử trên trình duyệt |
-| R1-2 | Đã merge, đã thử trên trình duyệt |
-| R2-1 | Đã merge, đã thử trên trình duyệt |
-| R2-2 | Đã merge, đã thử trên trình duyệt |
-| R2-3 | Đã merge, đã thử trên trình duyệt |
-| R2-4 | Đã merge, đã thử trên trình duyệt |
-| R3-1 | Đã merge, đã mở thử mọi trang |
-| R3-2 | Đã merge, đã mở thử mọi trang |
-| R3-3 | Đã merge, đã mở thử mọi trang |
-| R3-4 | Đã merge, đã mở thử mọi trang |
-| R4-1 | Đã merge, đã thử |
-| R4-2 | Đã merge, đã thử |
-| R4-3 | Đã merge, đã thử |
-| R4-4 | Đã merge, đã thử |
-| R5 | Đã merge, đang thử với model thật |
+| R1-1 | Xong, đã lên server (v1.2.0) |
+| R1-2 | Xong, đã lên server (v1.2.0) |
+| R2-1 | Xong, đã lên server (v1.2.0) |
+| R2-2 | Xong, đã lên server (v1.2.0) |
+| R2-3 | Xong, đã lên server (v1.2.0) |
+| R2-4 | Xong, đã lên server (v1.2.0) |
+| R3-1 | Xong, đã lên server (v1.2.0) |
+| R3-2 | Xong, đã lên server (v1.2.0) |
+| R3-3 | Xong, đã lên server (v1.2.0) |
+| R3-4 | Xong, đã lên server (v1.2.0) |
+| R4-1 | Xong, đã lên server (v1.2.0) |
+| R4-2 | Xong, đã lên server (v1.2.0) |
+| R4-3 | Xong, đã lên server (v1.2.0) |
+| R4-4 | Xong, đã lên server (v1.2.0) |
+| R5 | Xong, đã lên server (v1.2.0) |
 | R6 | Xong |
+
+## Điểm còn mở
+- Link "Source code" trong cửa sổ About: chờ địa chỉ repo GitHub (AGPL mục 13).
+- Undo một gợi ý đã nhận thì gợi ý không hiện lại; dùng Redo để lấy lại.
+- Mask và skeleton được bấm chọn theo khung chữ nhật bao quanh.
+- Người dùng tự đổi mật khẩu của mình thì các phiên đăng nhập khác chưa bị đăng xuất; admin đặt lại thì có.
+- Issue cũ xem, trả lời, đóng được; không tạo mới được vì đã bỏ chế độ Review.
+- `cvat/schema.yml` và các bài test Cypress của CVAT chưa cập nhật theo app.
+- Repo còn IP nội bộ của server trong `docs/van-hanh.md`, `model-hub/` và `dev/qc/`; nên thay trước khi đưa lên GitHub công khai.
+- Các điểm cũ: [10-tinh-trang-va-viec-con-lai.md](10-tinh-trang-va-viec-con-lai.md).
