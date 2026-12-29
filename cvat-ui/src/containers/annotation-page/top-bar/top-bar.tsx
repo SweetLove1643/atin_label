@@ -7,6 +7,7 @@ import React from 'react';
 import { connect } from 'react-redux';
 import { withRouter } from 'react-router';
 import { RouteComponentProps } from 'react-router-dom';
+import message from 'antd/lib/message';
 
 import {
     changeFrameAsync,
@@ -19,6 +20,8 @@ import {
     saveAnnotationsAsync,
     searchAnnotationsAsync,
     searchChaptersAsync,
+    searchReviewFrameAsync,
+    isCanvasBusy,
     setForceExitAnnotationFlag as setForceExitAnnotationFlagAction,
     setNavigationType as setNavigationTypeAction,
     showFilters as showFiltersAction,
@@ -99,6 +102,11 @@ interface DispatchToProps {
     ): void;
     searchChapters(
         sessionInstance: Job,
+        frameFrom: number,
+        frameTo: number,
+    ): void;
+    searchReviewFrame(
+        navigationType: NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES,
         frameFrom: number,
         frameTo: number,
     ): void;
@@ -212,7 +220,8 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
             dispatch(switchPlay(playing));
         },
         onSaveAnnotation(): void {
-            dispatch(saveAnnotationsAsync());
+            // a failure is shown by the save status and by a notification
+            dispatch(saveAnnotationsAsync(true)).catch(() => {});
         },
         showStatistics(sessionInstance: Job): void {
             dispatch(collectStatisticsAsync(sessionInstance));
@@ -247,6 +256,17 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         ) {
             dispatch(searchChaptersAsync(sessionInstance, frameFrom, frameTo));
         },
+        searchReviewFrame(
+            navigationType: NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES,
+            frameFrom: number,
+            frameTo: number,
+        ): void {
+            dispatch(searchReviewFrameAsync(navigationType, frameFrom, frameTo)).then((found: boolean) => {
+                if (!found) {
+                    message.info('No more frames match the frame filter');
+                }
+            });
+        },
         changeWorkspace(workspace: Workspace): void {
             dispatch(changeWorkspaceAsync(workspace));
         },
@@ -276,6 +296,7 @@ type Props = StateToProps & DispatchToProps & RouteComponentProps;
 class AnnotationTopBarContainer extends React.PureComponent<Props> {
     private inputFrameRef: React.RefObject<HTMLInputElement>;
     private autoSaveInterval: number | undefined;
+    private autoSaveRetry: number | undefined;
     private isWaitingForPlayDelay: boolean;
     private unblock: any;
 
@@ -289,7 +310,7 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
         const {
             autoSaveInterval, history, jobInstance, setForceExitAnnotationFlag,
         } = this.props;
-        this.autoSaveInterval = window.setInterval(this.autoSave.bind(this), autoSaveInterval);
+        this.autoSaveInterval = window.setInterval(() => this.autoSave(), autoSaveInterval);
 
         // eslint-disable-next-line @typescript-eslint/no-this-alias
         const self = this;
@@ -321,13 +342,14 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
 
         if (autoSaveInterval !== prevProps.autoSaveInterval) {
             if (this.autoSaveInterval) window.clearInterval(this.autoSaveInterval);
-            this.autoSaveInterval = window.setInterval(this.autoSave.bind(this), autoSaveInterval);
+            this.autoSaveInterval = window.setInterval(() => this.autoSave(), autoSaveInterval);
         }
         this.handlePlayIfNecessary();
     }
 
     public componentWillUnmount(): void {
         window.clearInterval(this.autoSaveInterval);
+        window.clearTimeout(this.autoSaveRetry);
         window.removeEventListener('beforeunload', this.beforeUnloadCallback);
         this.unblock();
     }
@@ -465,7 +487,7 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
     private onPrevFrame = async (): Promise<void> => {
         const {
             frameNumber, jobInstance, playing, searchAnnotations,
-            onSwitchPlay, showDeletedFrames, navigationType, searchChapters,
+            onSwitchPlay, showDeletedFrames, navigationType, searchChapters, searchReviewFrame,
         } = this.props;
         const { startFrame } = jobInstance;
 
@@ -487,6 +509,10 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 searchAnnotations(jobInstance, newFrame, startFrame);
             } else if (navigationType === NavigationType.CHAPTER) {
                 searchChapters(jobInstance, newFrame, startFrame);
+            } else if ([NavigationType.LOW_CONFIDENCE, NavigationType.ISSUES].includes(navigationType)) {
+                searchReviewFrame(
+                    navigationType as NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES, newFrame, startFrame,
+                );
             } else {
                 searchAnnotations(jobInstance, newFrame, startFrame, { isEmptyFrame: true });
             }
@@ -496,7 +522,7 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
     private onNextFrame = async (): Promise<void> => {
         const {
             frameNumber, jobInstance, playing, searchAnnotations, searchChapters,
-            onSwitchPlay, showDeletedFrames, navigationType,
+            onSwitchPlay, showDeletedFrames, navigationType, searchReviewFrame,
         } = this.props;
         const { stopFrame } = jobInstance;
 
@@ -517,6 +543,10 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 searchAnnotations(jobInstance, newFrame, stopFrame);
             } else if (navigationType === NavigationType.CHAPTER) {
                 searchChapters(jobInstance, newFrame, stopFrame);
+            } else if ([NavigationType.LOW_CONFIDENCE, NavigationType.ISSUES].includes(navigationType)) {
+                searchReviewFrame(
+                    navigationType as NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES, newFrame, stopFrame,
+                );
             } else {
                 searchAnnotations(jobInstance, newFrame, stopFrame, { isEmptyFrame: true });
             }
@@ -702,10 +732,26 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
         return undefined;
     };
 
-    private autoSave(): void {
-        const { autoSave, saving, onSaveAnnotation } = this.props;
+    private autoSave(waitingSince = Date.now()): void {
+        const {
+            autoSave, saving, jobInstance, onSaveAnnotation,
+        } = this.props;
+        const retryPeriod = 2000;
+        const maxWaiting = 60 * 1000;
 
-        if (autoSave && !saving) {
+        window.clearTimeout(this.autoSaveRetry);
+        if (!autoSave || saving) {
+            return;
+        }
+
+        // Wait until the user finishes the current shape. With continuous drawing the canvas may never get idle,
+        // so save anyway after a while: the canvas is not updated until drawing is finished
+        if (isCanvasBusy() && Date.now() - waitingSince < maxWaiting) {
+            this.autoSaveRetry = window.setTimeout(() => this.autoSave(waitingSince), retryPeriod);
+            return;
+        }
+
+        if (jobHasUnsavedChanges(jobInstance)) {
             onSaveAnnotation();
         }
     }

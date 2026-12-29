@@ -19,6 +19,7 @@ import { clamp } from 'utils/math';
 interface Props {
     autoSave: boolean;
     autoSaveInterval: number;
+    lowConfidenceThreshold: number;
     focusedObjectPadding: number;
     showAllInterpolationTracks: boolean;
     showObjectsTextAlways: boolean;
@@ -32,6 +33,7 @@ interface Props {
     showTagsOnFrame: boolean;
     onSwitchAutoSave(enabled: boolean): void;
     onChangeAutoSaveInterval(interval: number): void;
+    onChangeLowConfidenceThreshold(threshold: number): void;
     onChangeFocusedObjectPadding(padding: number): void;
     onChangeDefaultApproxPolyAccuracy(approxPolyAccuracy: number): void;
     onSwitchShowingInterpolatedTracks(enabled: boolean): void;
@@ -49,6 +51,7 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
     const {
         autoSave,
         autoSaveInterval,
+        lowConfidenceThreshold,
         focusedObjectPadding,
         showAllInterpolationTracks,
         showObjectsTextAlways,
@@ -62,6 +65,7 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
         showTagsOnFrame,
         onSwitchAutoSave,
         onChangeAutoSaveInterval,
+        onChangeLowConfidenceThreshold,
         onChangeFocusedObjectPadding,
         onSwitchShowingInterpolatedTracks,
         onSwitchShowingObjectsTextAlways,
@@ -113,6 +117,27 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                         }}
                     />
                     <Text type='secondary'> minutes </Text>
+                </Col>
+            </Row>
+            <Row className='cvat-player-setting cvat-workspace-settings-low-confidence-threshold'>
+                <Col>
+                    <Text className='cvat-text-color'> Low confidence threshold </Text>
+                    <InputNumber
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={lowConfidenceThreshold}
+                        onChange={(value: number | null): void => {
+                            if (typeof value === 'number') {
+                                onChangeLowConfidenceThreshold(clamp(value, 0, 1));
+                            }
+                        }}
+                    />
+                </Col>
+                <Col span={24}>
+                    <Text type='secondary'>
+                        Objects with a score below this value are counted and navigated as low confidence
+                    </Text>
                 </Col>
             </Row>
             <Row className='cvat-player-setting'>

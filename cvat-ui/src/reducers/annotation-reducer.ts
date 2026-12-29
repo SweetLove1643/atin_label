@@ -145,9 +145,11 @@ const defaultState: AnnotationState = {
         activatedElementID: null,
         activatedAttributeID: null,
         selectedStatesID: [],
+        keptStatesID: [],
         saving: {
             forceExit: false,
             uploading: false,
+            failed: false,
         },
         collapsed: {},
         collapsedAll: true,
@@ -297,6 +299,11 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     ...state.annotations,
                     filters,
                     initialized: false,
+                    keptStatesID: [],
+                    saving: {
+                        ...state.annotations.saving,
+                        failed: false,
+                    },
                     zLayer: {
                         ...state.annotations.zLayer,
                         cur: 0,
@@ -476,6 +483,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     saving: {
                         ...state.annotations.saving,
                         uploading: true,
+                        failed: false,
                     },
                 },
             };
@@ -489,6 +497,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     saving: {
                         ...state.annotations.saving,
                         uploading: false,
+                        failed: action.type === AnnotationActionTypes.SAVE_ANNOTATIONS_FAILED,
                     },
                 },
             };
@@ -794,6 +803,17 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 canvas: {
                     ...state.canvas,
                     activeObjectHidden: hide,
+                },
+            };
+        }
+        case AnnotationActionTypes.KEEP_OBJECT: {
+            const { clientID } = action.payload;
+
+            return {
+                ...state,
+                annotations: {
+                    ...state.annotations,
+                    keptStatesID: [...state.annotations.keptStatesID, clientID],
                 },
             };
         }

@@ -30,6 +30,7 @@ import { readLatestFrame } from 'utils/remember-latest-frame';
 import { EventScope } from 'cvat-core/src/enums';
 import { filterApplicableForType } from 'utils/filter-applicable-labels';
 import SearchFramesModal from './top-bar/search-modal';
+import StatusBar from './status-bar/status-bar';
 
 interface Props {
     job: Job | null | undefined;
@@ -166,6 +167,7 @@ export default function AnnotationPageComponent(props: Props): JSX.Element {
                 {workspace === Workspace.TAGS && <TagAnnotationWorkspace />}
                 {workspace === Workspace.REVIEW && <ReviewAnnotationsWorkspace />}
             </Layout.Content>
+            <StatusBar />
             {job.dimension === DimensionType.DIMENSION_2D &&
                 [Workspace.STANDARD, Workspace.REVIEW].includes(workspace) &&
                 <PolySimplifyController key={workspace} />}

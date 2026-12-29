@@ -106,7 +106,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
 function mapDispatchToProps(dispatch: any): DispatchToProps {
     return {
         onSaveAnnotation(): void {
-            dispatch(saveAnnotationsAsync());
+            dispatch(saveAnnotationsAsync(true)).catch(() => {});
         },
         showStatistics(sessionInstance: Job): void {
             dispatch(collectStatisticsAsync(sessionInstance));
@@ -226,9 +226,11 @@ class AudioTopBarContainer extends React.PureComponent<Props> {
     };
 
     private autoSave(): void {
-        const { autoSave, saving, onSaveAnnotation } = this.props;
+        const {
+            autoSave, saving, jobInstance, onSaveAnnotation,
+        } = this.props;
 
-        if (autoSave && !saving) {
+        if (autoSave && !saving && jobHasUnsavedChanges(jobInstance)) {
             onSaveAnnotation();
         }
     }
