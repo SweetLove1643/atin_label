@@ -13,4 +13,5 @@ Claude dùng để thử app bằng trình duyệt và API, ngoài các test t�
 | `up.sh <thư mục code> [thư mục UI]` | Chạy app dev ở cổng 8088 |
 | `update-server.sh` | Đẩy `develop` lên server và chạy `deploy.sh`. App gián đoạn ngắn: kiểm tra không ai đang dùng |
 | `wait_agy.sh <pid…>` | Chờ một phiên agy kết thúc |
+| `labels`, `users_api`, `users_page`, `pages`, `suggest` | Bản v1.2.0: bảng label, quyền và trang Users, mọi trang, gợi ý nhãn (`BOXES=1` dùng 4 box cố định thay model) |
 | `k1`, `k8b`, `re2`, `st`, `ed`, `ai`, `sam`, `bat3`, `k12`, `ui1` | Bản v1.1.0: vẽ/lưu, 3 tài khoản, re-autolabel, thống kê, canvas và lưu lỗi, SAM và tìm chữ, batch và hoàn tác, chuyển ảnh, mọi trang |
