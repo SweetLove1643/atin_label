@@ -687,8 +687,8 @@ SPECTACULAR_SETTINGS = {
         "email": "support@cvat.ai",
     },
     "LICENSE": {
-        "name": "MIT License",
-        "url": "https://en.wikipedia.org/wiki/MIT_License",
+        "name": "GNU AGPL v3.0",
+        "url": "https://www.gnu.org/licenses/agpl-3.0.html",
     },
     "SERVE_PUBLIC": True,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],

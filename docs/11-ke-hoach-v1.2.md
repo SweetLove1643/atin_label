@@ -70,4 +70,4 @@ Nguồn: [review_by_onwer.md](review_by_onwer.md), 2026-12-29. **Trạng thái t
 | R4-3 | Đang làm |
 | R4-4 | Chờ |
 | R5 | Chờ |
-| R6 | Đang làm |
+| R6 | Xong |
