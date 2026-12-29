@@ -1658,7 +1658,6 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             }));
             // Close the popover, it can cover the preview.
             document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-            document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         } catch (error: any) {
             if (isOutdated()) return;
             notification.error({
