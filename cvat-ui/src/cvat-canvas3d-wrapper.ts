@@ -12,28 +12,28 @@ import { loadChunk } from 'utils/load-chunk';
 
 // The 3D canvas brings the whole three.js, so it is loaded only when a 3D job is opened.
 // Keep other imports in this file free of three.js.
-let implementation: typeof Canvas3dImplementation | null = null;
+let Implementation: typeof Canvas3dImplementation | null = null;
 
 export async function loadCanvas3d(): Promise<void> {
-    if (!implementation) {
+    if (!Implementation) {
         const { Canvas3d: Canvas3dClass } = await loadChunk(
             () => import('cvat-canvas3d/src/typescript/canvas3d'),
         );
-        implementation = Canvas3dClass;
+        Implementation = Canvas3dClass;
     }
 }
 
 class LazyCanvas3d {
     constructor() {
-        if (!implementation) {
+        if (!Implementation) {
             throw new Error('3D canvas is not loaded, call loadCanvas3d() first');
         }
         // eslint-disable-next-line no-constructor-return
-        return new implementation() as unknown as LazyCanvas3d;
+        return new Implementation() as unknown as LazyCanvas3d;
     }
 
     static [Symbol.hasInstance](value: unknown): boolean {
-        return implementation !== null && value instanceof implementation;
+        return Implementation !== null && value instanceof Implementation;
     }
 }
 
