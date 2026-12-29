@@ -6,7 +6,7 @@ import './styles.scss';
 import React, {
     useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch } from 'react-redux';
 import { Link } from 'react-router-dom';
 import {
     CheckCircleOutlined,
@@ -38,7 +38,6 @@ import { updateRequestProgress } from 'actions/requests-actions';
 import {
     getCore, RQStatus, Storage, StorageLocation,
 } from 'cvat-core-wrapper';
-import { CombinedState } from 'reducers';
 import { useIsMounted } from 'utils/hooks';
 import {
     BackupResourceType,
@@ -125,7 +124,6 @@ function renderStatusTag(item: ImportQueueItem): JSX.Element {
 function ImportFromCvatPageComponent(): JSX.Element {
     const dispatch = useDispatch();
     const isMounted = useIsMounted();
-    const currentOrganization = useSelector((state: CombinedState) => state.organizations.current);
 
     const [items, setItems] = useState<ImportQueueItem[]>([]);
     const [isPaused, setIsPaused] = useState(false);
@@ -348,8 +346,6 @@ function ImportFromCvatPageComponent(): JSX.Element {
         };
     }, [items]);
 
-    const workspaceLabel = currentOrganization?.name || currentOrganization?.slug || 'Personal workspace';
-
     return (
         <div className='cvat-import-cvat-page'>
             <div className='cvat-import-cvat-container'>
@@ -359,7 +355,7 @@ function ImportFromCvatPageComponent(): JSX.Element {
                             Import from CVAT
                         </Title>
                         <Text type='secondary'>
-                            {`Upload CVAT project or task backup archives (.zip) into ${workspaceLabel}`}
+                            Upload CVAT project or task backup archives (.zip)
                         </Text>
                     </div>
                     <Space wrap>

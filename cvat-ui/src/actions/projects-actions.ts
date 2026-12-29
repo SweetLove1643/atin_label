@@ -13,7 +13,6 @@ import { getTasksAsync } from 'actions/tasks-actions';
 import { getCVATStore } from 'cvat-store';
 import { getCore, Project } from 'cvat-core-wrapper';
 import { filterNull } from 'utils/filter-null';
-import { ResourceUpdateTypes } from 'utils/enums';
 
 const cvat = getCore();
 
@@ -70,8 +69,8 @@ const projectActions = {
     updateProjectSuccess: (project: Project) => (
         createAction(ProjectsActionTypes.UPDATE_PROJECT_SUCCESS, { project })
     ),
-    updateProjectFailed: (projectId: number, error: any, updateType?: ResourceUpdateTypes) => (
-        createAction(ProjectsActionTypes.UPDATE_PROJECT_FAILED, { projectId, error, updateType })
+    updateProjectFailed: (projectId: number, error: any) => (
+        createAction(ProjectsActionTypes.UPDATE_PROJECT_FAILED, { projectId, error })
     ),
 };
 
@@ -177,7 +176,6 @@ export const getProjectsPreviewAsync = (project: any): ThunkAction => async (dis
 export function updateProjectAsync(
     projectInstance: Project,
     fields?: Parameters<Project['save']>[0],
-    updateType?: ResourceUpdateTypes,
 ): ThunkAction<Promise<Project>> {
     return async (dispatch: ThunkDispatch): Promise<Project> => {
         dispatch(projectActions.updateProject(projectInstance.id));
@@ -186,7 +184,7 @@ export function updateProjectAsync(
             dispatch(projectActions.updateProjectSuccess(updatedProject));
             return updatedProject;
         } catch (error) {
-            dispatch(projectActions.updateProjectFailed(projectInstance.id, error, updateType));
+            dispatch(projectActions.updateProjectFailed(projectInstance.id, error));
             throw error;
         }
     };

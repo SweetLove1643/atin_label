@@ -31,11 +31,10 @@ import ExportBackupModal from 'components/export-backup/export-backup-modal';
 import ImportDatasetModal from 'components/import-dataset/import-dataset-modal';
 import ImportBackupModal from 'components/import-backup/import-backup-modal';
 import UploadFileStatusModal from 'components/common/upload-file-status-modal';
-import SelectCSUpdatingSchemeModal from 'components/update-linked-cs-modal/select-cs-updating-scheme-modal';
 
 import { ShortcutsContextProvider } from 'components/shortcuts.context';
 
-import { Organization, getCore } from 'cvat-core-wrapper';
+import { getCore } from 'cvat-core-wrapper';
 import {
     ErrorState, NotificationState, NotificationsState, PluginsState,
 } from 'reducers';
@@ -55,8 +54,6 @@ import LazyBoundary from './common/lazy-boundary';
 import EmailConfirmationPage from './email-confirmation-pages/email-confirmed';
 import EmailVerificationSentPage from './email-confirmation-pages/email-verification-sent';
 import IncorrectEmailConfirmationPage from './email-confirmation-pages/incorrect-email-confirmation';
-import InvitationWatcher from './invitation-watcher/invitation-watcher';
-import SelectOrganizationModal from './select-organization-modal/select-organization-modal';
 import BulkProgress from './bulk-progress';
 import ServerUnavailableComponent from './server-unavailable/server-unavailable';
 
@@ -77,12 +74,7 @@ const CreateCloudStoragePageComponent = lazyComponent(
 const UpdateCloudStoragePageComponent = lazyComponent(
     () => import('components/update-cloud-storage-page/update-cloud-storage-page'),
 );
-const OrganizationPage = lazyComponent(() => import('components/organization-page/organization-page'));
-const CreateOrganizationComponent = lazyComponent(
-    () => import('components/create-organization-page/create-organization-page'),
-);
 const AnnotationGuidePage = lazyComponent(() => import('components/md-guide/annotation-guide-page'));
-const InvitationsPage = lazyComponent(() => import('components/invitations-page/invitations-page'));
 const RequestsPage = lazyComponent(() => import('components/requests-page/requests-page'));
 const ImportFromCvatPageComponent = lazyComponent(
     () => import('components/import-from-cvat-page/import-from-cvat-page'),
@@ -97,15 +89,11 @@ interface CVATAppProps {
     initModels: () => void;
     resetErrors: () => void;
     resetMessages: () => void;
-    loadOrganization: () => void;
-    initInvitations: () => void;
     initRequests: () => void;
     loadServerAPISchema: () => void;
     onChangeLocation: (from: string, to: string) => void;
     userInitialized: boolean;
     userFetching: boolean;
-    organizationFetching: boolean;
-    organizationInitialized: boolean;
     pluginsInitialized: boolean;
     pluginsFetching: boolean;
     modelsInitialized: boolean;
@@ -113,8 +101,6 @@ interface CVATAppProps {
     notifications: NotificationsState;
     user: any;
     pluginComponents: PluginsState['components'];
-    invitationsFetching: boolean;
-    invitationsInitialized: boolean;
     requestsFetching: boolean;
     requestsInitialized: boolean;
     serverAPISchemaFetching: boolean;
@@ -177,21 +163,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
         window.addEventListener('visibilitychange', visibilityChangeListener);
 
         core.logger.configure(() => window.document.hasFocus());
-        core.config.onOrganizationChange = (newOrgId: number | null) => {
-            if (newOrgId === null) {
-                localStorage.removeItem('currentOrganization');
-                window.location.reload();
-            } else {
-                core.organizations.get({
-                    filter: `{"and":[{"==":[{"var":"id"},${newOrgId}]}]}`,
-                }).then(([organization]: Organization[]) => {
-                    if (organization) {
-                        localStorage.setItem('currentOrganization', organization.slug);
-                        window.location.reload();
-                    }
-                });
-            }
-        };
 
         history.listen((newLocation) => {
             const { location: prevLocation } = this.props;
@@ -280,11 +251,8 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
     public componentDidUpdate(prevProps: CVATAppProps): void {
         const {
             verifyAuthenticated,
-            loadOrganization,
             userInitialized,
             userFetching,
-            organizationFetching,
-            organizationInitialized,
             user,
         } = this.props;
 
@@ -310,14 +278,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             }
         }
 
-        if (user && user.isVerified && user?.id) {
-            if (!organizationInitialized && !organizationFetching) {
-                loadOrganization();
-                return;
-            }
-        }
-
-        if (userInitialized && (user == null || !user.isVerified || organizationInitialized)) {
+        if (userInitialized) {
             this.scheduleDeferredInit();
         }
     }
@@ -346,10 +307,8 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             initPlugins,
             initModels,
             initRequests,
-            initInvitations,
             userInitialized,
             user,
-            organizationInitialized,
             serverAPISchemaInitialized,
             serverAPISchemaFetching,
             pluginsInitialized,
@@ -358,9 +317,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             modelsFetching,
             requestsInitialized,
             requestsFetching,
-            invitationsInitialized,
-            invitationsFetching,
-            history,
         } = this.props;
         const { backendIsHealthy } = this.state;
 
@@ -372,7 +328,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             loadServerAPISchema();
         }
 
-        if (user == null || !user.isVerified || !user?.id || !organizationInitialized) {
+        if (user == null || !user.isVerified || !user?.id) {
             return;
         }
 
@@ -386,10 +342,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
 
         if (!requestsInitialized && !requestsFetching) {
             initRequests();
-        }
-
-        if (!invitationsInitialized && !invitationsFetching && history.location.pathname !== '/invitations') {
-            initInvitations();
         }
     }
 
@@ -484,7 +436,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
     public render(): JSX.Element {
         const {
             userInitialized,
-            organizationInitialized,
             pluginComponents,
             user,
             location,
@@ -498,7 +449,8 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
         const notRegisteredUserInitialized = (userInitialized && (user == null || !user.isVerified));
         // The schema tells which sign-in routes exist: without it a password reset link would redirect to login.
         const readyForRender = backendIsHealthy && (
-            (notRegisteredUserInitialized && serverAPISchemaInitialized) || (userInitialized && organizationInitialized)
+            (notRegisteredUserInitialized && serverAPISchemaInitialized) ||
+            (userInitialized && Boolean(user && user.isVerified))
         );
 
         const routesToRender = pluginComponents.router
@@ -541,13 +493,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                             path='/cloudstorages/update/:id'
                                             component={UpdateCloudStoragePageComponent}
                                         />
-                                        <Route
-                                            exact
-                                            path='/organizations/create'
-                                            component={CreateOrganizationComponent}
-                                        />
-                                        <Route exact path='/invitations' component={InvitationsPage} />
-                                        <Route exact path='/organization' component={OrganizationPage} />
                                         <Route exact path='/requests' component={RequestsPage} />
                                         <Route exact path='/import-from-cvat' component={ImportFromCvatPageComponent} />
                                         <Route exact path='/profile' component={ProfilePageComponent} />
@@ -574,10 +519,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                 <ExportBackupModal />
                                 <ImportDatasetModal />
                                 <ImportBackupModal />
-                                <InvitationWatcher />
                                 <UploadFileStatusModal />
-                                <SelectCSUpdatingSchemeModal />
-                                <SelectOrganizationModal />
                                 <BulkProgress />
                                 {/* eslint-disable-next-line */}
                                 <a id='downloadAnchor' target='_blank' style={{ display: 'none' }} download />
@@ -614,7 +556,6 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                 to={location.pathname.length > 1 ? `/auth/login?next=${location.pathname}` : '/auth/login'}
                             />
                         </Switch>
-                        <InvitationWatcher />
                     </>
                 </GlobalErrorBoundary>
             );

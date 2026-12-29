@@ -29,7 +29,7 @@ import {
     SerializedFunctionRequest,
 } from 'cvat-core/src/server-response-types';
 import {
-    OrganizationMembersFilter, ApiTokensFilter, ApiTokenModifiableFields,
+    ApiTokensFilter, ApiTokenModifiableFields,
     AutolabelPresetCreatePayload, AutolabelPresetsFilter, AutolabelPresetUpdatePayload,
     AutolabelSnapshotTarget,
     HubInspectPayload, HubPredictFileParams, HubRegisterModelPayload,
@@ -44,14 +44,13 @@ import { FramesMetaData, FrameData } from 'cvat-core/src/frames';
 import { ServerError, RequestError } from 'cvat-core/src/exceptions';
 import {
     ShapeType, ObjectType, LabelType, ModelKind, ModelProviders, HistoryActions,
-    DimensionType, JobType, Source, MembershipRole,
+    DimensionType, JobType, Source,
     JobStage, JobState, RQStatus, StorageLocation, MediaType,
 } from 'cvat-core/src/enums';
 import { Storage, StorageData } from 'cvat-core/src/storage';
 import Issue from 'cvat-core/src/issue';
 import Comment from 'cvat-core/src/comment';
 import User from 'cvat-core/src/user';
-import Organization, { Membership, Invitation } from 'cvat-core/src/organization';
 import AnnotationGuide from 'cvat-core/src/guide';
 import { JobValidationLayout, TaskValidationLayout } from 'cvat-core/src/validation-layout';
 import AnnotationFormats, { Dumper, Loader } from 'cvat-core/src/annotation-formats';
@@ -107,9 +106,6 @@ export {
     Issue,
     User,
     CloudStorage,
-    Organization,
-    Membership,
-    Invitation,
     Comment,
     MLModel,
     ModelKind,
@@ -137,7 +133,6 @@ export {
     JobValidationLayout,
     TaskValidationLayout,
     StorageLocation,
-    MembershipRole,
     AboutData,
     BaseImageFilter,
     fetchAndAssembleAudio,
@@ -155,7 +150,6 @@ export type {
     ProjectOrTaskOrJob,
     RequestOperation,
     UpdateStatusData,
-    OrganizationMembersFilter,
     MinimalShape,
     InteractorResults,
     TrackerResults,

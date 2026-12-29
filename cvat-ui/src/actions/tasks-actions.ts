@@ -12,7 +12,6 @@ import { filterNull } from 'utils/filter-null';
 import { ThunkDispatch, ThunkAction } from 'utils/redux';
 
 import { ValidationMode } from 'components/create-task-page/quality-configuration-form';
-import { ResourceUpdateTypes } from 'utils/enums';
 import branding from 'branding';
 import { getInferenceStatusAsync } from './models-actions';
 import { updateRequestProgress } from './requests-actions';
@@ -339,13 +338,12 @@ function updateTask(taskId: number): AnyAction {
     };
 }
 
-function updateTaskFailed(taskId: number, error: any, updateType?: ResourceUpdateTypes): AnyAction {
+function updateTaskFailed(taskId: number, error: any): AnyAction {
     return {
         type: TasksActionTypes.UPDATE_TASK_FAILED,
         payload: {
             taskId,
             error,
-            updateType,
         },
     };
 }
@@ -353,7 +351,6 @@ function updateTaskFailed(taskId: number, error: any, updateType?: ResourceUpdat
 export function updateTaskAsync(
     taskInstance: Task,
     fields: Parameters<Task['save']>[0],
-    updateType?: ResourceUpdateTypes,
 ): ThunkAction<Promise<Task>> {
     return async (dispatch: ThunkDispatch): Promise<Task> => {
         try {
@@ -362,7 +359,7 @@ export function updateTaskAsync(
             dispatch(updateTaskInState(updated));
             return updated;
         } catch (error) {
-            dispatch(updateTaskFailed(taskInstance.id, error, updateType));
+            dispatch(updateTaskFailed(taskInstance.id, error));
             throw error;
         }
     };

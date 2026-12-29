@@ -27,9 +27,7 @@ import LayoutGrid from 'components/layout-grid/layout-grid';
 import { logError } from 'cvat-logger';
 import createCVATStore, { getCVATStore } from 'cvat-store';
 import createRootReducer from 'reducers/root-reducer';
-import { activateOrganizationAsync } from 'actions/organization-actions';
 import { resetErrors, resetMessages } from 'actions/notification-actions';
-import { getInvitationsAsync } from 'actions/invitations-actions';
 import { getRequestsAsync } from 'actions/requests-async-actions';
 import { getServerAPISchemaAsync } from 'actions/server-actions';
 import { navigationActions } from 'actions/navigation-actions';
@@ -41,6 +39,20 @@ import {
 import './utils/dayjs-wrapper';
 
 document.title = branding.name;
+
+try {
+    window.localStorage.removeItem('currentOrganization');
+    window.localStorage.removeItem('newInvitation');
+} catch {
+    // Ignore storage errors in restricted environments.
+}
+try {
+    if (document.cookie.includes('currentOrganization=')) {
+        document.cookie = 'currentOrganization=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    }
+} catch {
+    // Ignore cookie errors in restricted environments.
+}
 
 createCVATStore(createRootReducer);
 
@@ -62,13 +74,9 @@ interface StateToProps {
     modelsFetching: boolean;
     userInitialized: boolean;
     userFetching: boolean;
-    organizationFetching: boolean;
-    organizationInitialized: boolean;
     notifications: NotificationsState;
     user: any;
     pluginComponents: PluginsState['components'];
-    invitationsFetching: boolean;
-    invitationsInitialized: boolean;
     requestsFetching: boolean;
     requestsInitialized: boolean;
     serverAPISchemaFetching: boolean;
@@ -83,8 +91,6 @@ interface DispatchToProps {
     initPlugins: () => void;
     resetErrors: () => void;
     resetMessages: () => void;
-    loadOrganization: () => void;
-    initInvitations: () => void;
     initRequests: () => void;
     loadServerAPISchema: () => void;
     onChangeLocation: (from: string, to: string) => void;
@@ -92,14 +98,12 @@ interface DispatchToProps {
 
 function mapStateToProps(state: CombinedState): StateToProps {
     const {
-        plugins, auth, models, organizations, invitations, serverAPI, requests,
+        plugins, auth, models, serverAPI, requests,
     } = state;
 
     return {
         userInitialized: auth.initialized,
         userFetching: auth.fetching,
-        organizationFetching: organizations.fetching,
-        organizationInitialized: organizations.initialized,
         pluginsInitialized: plugins.initialized,
         pluginsFetching: plugins.fetching,
         modelsInitialized: models.initialized,
@@ -107,8 +111,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         notifications: state.notifications,
         user: auth.user,
         pluginComponents: plugins.components,
-        invitationsFetching: invitations.fetching,
-        invitationsInitialized: invitations.initialized,
         requestsFetching: requests.fetching,
         requestsInitialized: requests.initialized,
         serverAPISchemaFetching: serverAPI.fetching,
@@ -125,8 +127,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         initModels: (): void => dispatch(getModelsAsync()),
         resetErrors: (): void => dispatch(resetErrors()),
         resetMessages: (): void => dispatch(resetMessages()),
-        loadOrganization: (): void => dispatch(activateOrganizationAsync()),
-        initInvitations: (): void => dispatch(getInvitationsAsync({}, true)),
         initRequests: (): void => dispatch(getRequestsAsync()),
         loadServerAPISchema: (): void => dispatch(getServerAPISchemaAsync()),
         onChangeLocation: (from: string, to: string): void => dispatch(navigationActions.changeLocation(from, to)),

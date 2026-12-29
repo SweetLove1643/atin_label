@@ -121,13 +121,11 @@ function MyWorkPageComponent(): JSX.Element {
 
     const {
         user,
-        currentOrganization,
         inferences,
         detectors,
         reid,
     } = useSelector((state: CombinedState) => ({
         user: state.auth.user,
-        currentOrganization: state.organizations.current,
         inferences: state.models.inferences,
         detectors: state.models.detectors,
         reid: state.models.reid,
@@ -279,8 +277,6 @@ function MyWorkPageComponent(): JSX.Element {
         });
     }, [dispatch]);
 
-    const workspaceLabel = currentOrganization?.name || currentOrganization?.slug || 'Personal workspace';
-
     return (
         <div className='cvat-my-work-page'>
             <div className='cvat-my-work-container'>
@@ -290,7 +286,7 @@ function MyWorkPageComponent(): JSX.Element {
                             My work
                         </Title>
                         <Text type='secondary'>
-                            {`${user?.username || 'User'} · ${workspaceLabel}`}
+                            {user?.username || 'User'}
                         </Text>
                     </div>
                     <Space wrap>

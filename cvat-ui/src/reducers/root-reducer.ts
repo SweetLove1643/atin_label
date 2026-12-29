@@ -21,8 +21,6 @@ import reviewReducer from './review-reducer';
 import exportReducer from './export-reducer';
 import importReducer from './import-reducer';
 import cloudStoragesReducer from './cloud-storages-reducer';
-import organizationsReducer from './organizations-reducer';
-import invitationsReducer from './invitations-reducer';
 import requestsReducer from './requests-reducer';
 import serverAPIReducer from './server-api-reducer';
 import navigationReducer from './navigation-reducer';
@@ -47,8 +45,6 @@ export default function createRootReducer(): Reducer {
         export: exportReducer,
         import: importReducer,
         cloudStorages: cloudStoragesReducer,
-        organizations: organizationsReducer,
-        invitations: invitationsReducer,
         requests: requestsReducer,
         serverAPI: serverAPIReducer,
         navigation: navigationReducer,

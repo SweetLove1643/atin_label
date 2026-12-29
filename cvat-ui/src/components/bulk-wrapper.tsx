@@ -42,8 +42,6 @@ function BulkWrapper(props: Readonly<BulkWrapperProps>): JSX.Element {
                 return state.jobs.selected;
             case SelectedResourceType.REQUESTS:
                 return state.requests.selected;
-            case SelectedResourceType.MEMBERS:
-                return state.organizations.selectedMembers;
             case SelectedResourceType.CLOUD_STORAGES:
                 return state.cloudStorages.selected;
             case SelectedResourceType.MODELS:

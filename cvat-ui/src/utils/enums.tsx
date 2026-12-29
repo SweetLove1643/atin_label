@@ -29,7 +29,3 @@ export enum ShortcutScope {
     AUDIO_WORKSPACE_CONTROLS = 'AUDIO_WORKSPACE_CONTROLS',
     LABELS_EDITOR = 'LABELS_EDITOR',
 }
-
-export enum ResourceUpdateTypes {
-    UPDATE_ORGANIZATION = 'UPDATE_ORGANIZATION',
-}

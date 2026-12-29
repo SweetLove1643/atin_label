@@ -42,10 +42,6 @@ const defaultState: CloudStoragesState = {
             error: '',
         },
     },
-    updateWorkspace: {
-        instances: null,
-        onUpdate: null,
-    },
     selected: [],
 };
 
@@ -353,25 +349,6 @@ export default (
                         fetching: false,
                         initialized: true,
                     },
-                },
-            };
-        }
-        case CloudStorageActionTypes.OPEN_LINKED_CLOUD_STORAGE_UPDATING_MODAL: {
-            const { instances, onUpdate } = action.payload;
-            return {
-                ...state,
-                updateWorkspace: {
-                    instances,
-                    onUpdate,
-                },
-            };
-        }
-        case CloudStorageActionTypes.CLOSE_LINKED_CLOUD_STORAGE_UPDATING_MODAL: {
-            return {
-                ...state,
-                updateWorkspace: {
-                    instances: null,
-                    onUpdate: null,
                 },
             };
         }

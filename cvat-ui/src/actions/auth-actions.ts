@@ -159,7 +159,6 @@ export const logoutAsync = (): ThunkAction => async (dispatch) => {
     dispatch(authActions.logout());
 
     try {
-        await cvat.organizations.deactivate();
         await cvat.server.logout();
         dispatch(authActions.logoutSuccess());
     } catch (error) {

@@ -23,13 +23,11 @@ import {
 
 import {
     getCore,
-    MembershipRole,
     Project,
     SerializedAutolabelPreset,
 } from 'cvat-core-wrapper';
 import { CombinedState } from 'reducers';
 import { useIsMounted } from 'utils/hooks';
-import { shallowEqual } from 'utils/redux';
 
 const core = getCore();
 const { Text } = Typography;
@@ -44,15 +42,7 @@ export default function AutolabelPresetsSection(
     const { project } = props;
     const isMounted = useIsMounted();
 
-    const {
-        user,
-        currentOrganization,
-        currentRole,
-    } = useSelector((state: CombinedState) => ({
-        user: state.auth.user,
-        currentOrganization: state.organizations.current,
-        currentRole: state.organizations.currentRole,
-    }), shallowEqual);
+    const user = useSelector((state: CombinedState) => state.auth.user);
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -61,20 +51,13 @@ export default function AutolabelPresetsSection(
     const [actionError, setActionError] = useState<string | null>(null);
 
     const isAdmin = Boolean(user?.groups?.includes('admin'));
-    const hasUserPerm = Boolean(user?.groups?.some((g) => g === 'admin' || g === 'user'));
     const hasWorkerPerm = Boolean(user?.groups?.some((g) => ['admin', 'user', 'worker'].includes(g)));
-    const isOrgMaintainer = Boolean(
-        currentOrganization &&
-        project.organizationId === currentOrganization.id &&
-        (currentRole === MembershipRole.OWNER || currentRole === MembershipRole.MAINTAINER) &&
-        hasUserPerm,
-    );
     const isProjectStaff = Boolean(
         user &&
         (project.owner?.id === user.id || project.assignee?.id === user.id) &&
         hasWorkerPerm,
     );
-    const canEditProject = isAdmin || isOrgMaintainer || isProjectStaff;
+    const canEditProject = isAdmin || isProjectStaff;
 
     const fetchPresets = useCallback(async () => {
         setLoading(true);

@@ -258,21 +258,6 @@ function AppBreadcrumbs(): JSX.Element {
             return buildCrumbItems([{ label: 'Storage' }]);
         }
 
-        if (matchPath(pathname, { path: '/organizations/create', exact: true })) {
-            return buildCrumbItems([
-                { label: 'Organization', to: '/organization' },
-                { label: 'Create' },
-            ]);
-        }
-
-        if (matchPath(pathname, { path: '/organization', exact: true })) {
-            return buildCrumbItems([{ label: 'Organization' }]);
-        }
-
-        if (matchPath(pathname, { path: '/invitations', exact: true })) {
-            return buildCrumbItems([{ label: 'Invitations' }]);
-        }
-
         if (matchPath(pathname, { path: '/profile', exact: true })) {
             return buildCrumbItems([{ label: 'Profile' }]);
         }

@@ -24,17 +24,14 @@ import {
     LaptopOutlined,
     LoadingOutlined,
     LogoutOutlined,
-    MailOutlined,
     MenuFoldOutlined,
     MenuUnfoldOutlined,
     MoonOutlined,
-    PlusOutlined,
     ProfileOutlined,
     QuestionCircleOutlined,
     SettingOutlined,
     SunOutlined,
     SyncOutlined,
-    TeamOutlined,
     UserOutlined,
 } from '@ant-design/icons';
 import Button from 'antd/lib/button';
@@ -44,14 +41,12 @@ import Menu from 'antd/lib/menu';
 import Text from 'antd/lib/typography/Text';
 
 import { logoutAsync } from 'actions/auth-actions';
-import { getOrganizationsAsync, organizationActions } from 'actions/organization-actions';
 import { switchSettingsModalVisible as switchSettingsModalVisibleAction } from 'actions/settings-actions';
 import { registerComponentShortcuts, shortcutsActions } from 'actions/shortcuts-actions';
 import branding from 'branding';
 import CVATLogo from 'components/common/cvat-logo';
 import CVATTooltip from 'components/common/cvat-tooltip';
 import SettingsModal from 'components/header/settings-modal/settings-modal';
-import { Organization } from 'cvat-core-wrapper';
 import { CombinedState } from 'reducers';
 import { ThemePreference } from 'theme/theme-config';
 import { useThemeMode } from 'theme/theme-context';
@@ -88,12 +83,6 @@ interface StateToProps {
     settingsModalVisible: boolean;
     shortcutsModalVisible: boolean;
     logoutFetching: boolean;
-    organizationFetching: boolean;
-    currentOrganization: Organization | null;
-    organizationsList: Organization[];
-    organizationsListFetching: boolean;
-    organizationsListSearch: string;
-    organizationsListPage: number;
     modelsInitialized: boolean;
 }
 
@@ -101,8 +90,6 @@ interface DispatchToProps {
     onLogout: () => void;
     switchSettingsModalVisible: (visible: boolean) => void;
     switchShortcutsModalVisible: (visible: boolean) => void;
-    fetchOrganizations: () => void;
-    openSelectOrganizationModal: (onSelectOrgCallback: (org: Organization | null) => void) => void;
 }
 
 interface OwnProps {
@@ -134,16 +121,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         },
         shortcuts: { normalizedKeyMap, keyMap, visibleShortcutsHelp: shortcutsModalVisible },
         settings: { showDialog: settingsModalVisible },
-        organizations: {
-            fetching: organizationFetching,
-            current: currentOrganization,
-            currentArray: organizationsList,
-            currentArrayFetching: organizationsListFetching,
-            gettingQuery: {
-                search: organizationsListSearch,
-                page: organizationsListPage,
-            },
-        },
         models: {
             initialized: modelsInitialized,
         },
@@ -156,12 +133,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         settingsModalVisible,
         shortcutsModalVisible,
         logoutFetching,
-        organizationFetching,
-        currentOrganization: currentOrganization ?? null,
-        organizationsList,
-        organizationsListFetching,
-        organizationsListSearch,
-        organizationsListPage,
         modelsInitialized,
     };
 }
@@ -174,14 +145,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         ),
         switchSettingsModalVisible: (visible: boolean): void => dispatch(
             switchSettingsModalVisibleAction(visible),
-        ),
-        fetchOrganizations: (): void => dispatch(
-            getOrganizationsAsync({}),
-        ),
-        openSelectOrganizationModal: (
-            onSelectOrgCallback: (org: Organization | null) => void,
-        ): void => dispatch(
-            organizationActions.openSelectOrganizationModal(onSelectOrgCallback),
         ),
     };
 }
@@ -209,24 +172,15 @@ function AppShell(props: Readonly<Props>): JSX.Element {
         settingsModalVisible,
         shortcutsModalVisible,
         switchSettingsShortcut,
-        organizationFetching,
-        currentOrganization,
-        organizationsList,
-        organizationsListFetching,
-        organizationsListSearch,
-        organizationsListPage,
         modelsInitialized,
         switchSettingsModalVisible,
         switchShortcutsModalVisible,
-        fetchOrganizations,
-        openSelectOrganizationModal,
     } = props;
 
     const history = useHistory();
     const location = useLocation();
     const [collapsed, setCollapsed] = useState<boolean>(() => readSidebarCollapsed());
     const [aboutModalOpen, setAboutModalOpen] = useState(false);
-    const [organizationsLoaded, setOrganizationsLoaded] = useState(false);
     const { preference: themePreference, resolvedMode, setPreference: setThemePreference } = useThemeMode();
 
     const isAnnotationPage = Boolean(
@@ -266,35 +220,6 @@ function AppShell(props: Readonly<Props>): JSX.Element {
         setAboutModalOpen(false);
     }, []);
 
-    const resetOrganization = useCallback((): void => {
-        localStorage.removeItem('currentOrganization');
-        if (/\d+/.test(window.location.pathname)) {
-            window.location.pathname = '/';
-        } else {
-            window.location.reload();
-        }
-    }, []);
-
-    const setNewOrganization = useCallback((organization: Organization | null): void => {
-        if (currentOrganization && !organization) {
-            resetOrganization();
-        } else if (organization && (!currentOrganization || currentOrganization.slug !== organization.slug)) {
-            localStorage.setItem('currentOrganization', organization.slug);
-            if (/\d+/.test(window.location.pathname)) {
-                window.location.pathname = '/';
-            } else {
-                window.location.reload();
-            }
-        }
-    }, [currentOrganization, resetOrganization]);
-
-    const handleAccountMenuOpenChange = useCallback((open: boolean) => {
-        if (open && (!organizationsLoaded || organizationsListSearch || organizationsListPage !== 1)) {
-            setOrganizationsLoaded(true);
-            fetchOrganizations();
-        }
-    }, [organizationsLoaded, organizationsListSearch, organizationsListPage, fetchOrganizations]);
-
     const userMenuPlugins = usePlugins(
         (state: CombinedState) => state.plugins.components.header.userMenu.items,
         props,
@@ -321,60 +246,6 @@ function AppShell(props: Readonly<Props>): JSX.Element {
             },
             label: 'Profile',
         }, 10]);
-
-        const viewType: 'menu' | 'list' = (organizationsList?.length || 0) > 5 ? 'list' : 'menu';
-
-        items.push([{
-            key: 'organization',
-            icon: organizationFetching || organizationsListFetching ? <LoadingOutlined /> : <TeamOutlined />,
-            label: 'Organization',
-            disabled: organizationFetching || organizationsListFetching,
-            children: [
-                ...(currentOrganization ? [{
-                    key: 'open_organization',
-                    icon: <SettingOutlined />,
-                    label: 'Settings',
-                    className: 'cvat-header-menu-open-organization',
-                    onClick: () => history.push('/organization'),
-                }] : []),
-                {
-                    key: 'invitations',
-                    icon: <MailOutlined />,
-                    label: 'Invitations',
-                    className: 'cvat-header-menu-organization-invitations-item',
-                    onClick: () => history.push('/invitations'),
-                },
-                {
-                    key: 'create_organization',
-                    icon: <PlusOutlined />,
-                    label: 'Create',
-                    className: 'cvat-header-menu-create-organization',
-                    onClick: () => history.push('/organizations/create'),
-                },
-                ...(!!organizationsList && viewType === 'list' ? [{
-                    key: 'switch_organization',
-                    label: 'Switch organization',
-                    onClick: () => {
-                        openSelectOrganizationModal(setNewOrganization);
-                    },
-                }] : []),
-                ...(!!organizationsList && viewType === 'menu' ? [{
-                    type: 'divider' as const,
-                }, {
-                    key: '$personal',
-                    label: 'Personal workspace',
-                    className: !currentOrganization ?
-                        'cvat-header-menu-active-organization-item' : 'cvat-header-menu-organization-item',
-                    onClick: resetOrganization,
-                }, ...organizationsList.map((organization: Organization) => ({
-                    key: organization.slug,
-                    onClick: () => setNewOrganization(organization),
-                    className: currentOrganization?.slug === organization.slug ?
-                        'cvat-header-menu-active-organization-item' : 'cvat-header-menu-organization-item',
-                    label: organization.slug,
-                }))] : []),
-            ],
-        }, 20]);
 
         items.push([{
             key: 'settings',
@@ -408,13 +279,6 @@ function AppShell(props: Readonly<Props>): JSX.Element {
     }, [
         user,
         history,
-        organizationsList,
-        organizationFetching,
-        organizationsListFetching,
-        currentOrganization,
-        openSelectOrganizationModal,
-        setNewOrganization,
-        resetOrganization,
         switchSettingsModalVisible,
         switchSettingsShortcut,
         logoutFetching,
@@ -510,8 +374,7 @@ function AppShell(props: Readonly<Props>): JSX.Element {
 
     const aboutPluginTargetProps = useMemo(() => ({
         user,
-        currentOrganization,
-    }), [user, currentOrganization]);
+    }), [user]);
 
     const accountDropdownTrigger = (
         <Dropdown
@@ -523,7 +386,6 @@ function AppShell(props: Readonly<Props>): JSX.Element {
                 triggerSubMenuAction: 'click',
                 className: 'cvat-header-menu',
             }}
-            onOpenChange={handleAccountMenuOpenChange}
         >
             <Button
                 type='text'
@@ -536,11 +398,6 @@ function AppShell(props: Readonly<Props>): JSX.Element {
                         <Text strong className='cvat-header-menu-user-dropdown-user'>
                             {truncatedUsername}
                         </Text>
-                        {currentOrganization ? (
-                            <Text type='secondary' className='cvat-header-menu-user-dropdown-organization'>
-                                {currentOrganization.slug}
-                            </Text>
-                        ) : null}
                     </span>
                 )}
                 {(!collapsed || isAnnotationPage) && (
