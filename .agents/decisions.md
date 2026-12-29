@@ -42,3 +42,4 @@ Do Claude ghi. "Bạn" = chủ sản phẩm quyết. "Claude" = Claude tự quy�
 | 36 | 2026-12-29 | Giữ Django | Claude | Bạn nhờ cân nhắc. Khoảng 1,5 GB RAM, chuyển ảnh trung vị 58 ms; viết lại rất tốn mà ít lợi |
 | 37 | 2026-12-29 | Gỡ Organization ở giao diện và API, giữ bảng dữ liệu | Claude | Phân quyền còn tham chiếu; trên server không có Organization nào |
 | 38 | 2026-12-29 | Dùng agent Claude Sonnet thay agy cho v1.2; khi hạn mức tuần của Claude còn khoảng 50% thì dừng và hỏi bạn chọn model tiếp theo | Bạn | Đọc mức dùng bằng `claude -p "/usage"` trong PowerShell. Lúc bắt đầu: đã dùng 2% |
+| 39 | 2026-12-29 | Xoá các conversation agy và Claude do Claude mở, sau khi dùng xong; điều cần nhớ ghi vào file .md trong repo | Bạn | Chỉ xoá cái có mã ghi trong `dev/agy/state` hoặc thuộc phiên của Claude |
