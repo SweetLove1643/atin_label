@@ -1091,10 +1091,10 @@ export class CanvasViewImpl implements CanvasView, Listener {
                 }
             }
         }
-        const newIDs = states.map((state: any): number => state.clientID);
+        const newIDs = new Set<number>(states.map((state: any): number => state.clientID));
         const deleted = Object.keys(this.drawnStates)
             .map((clientID: string): number => +clientID)
-            .filter((id: number): boolean => !newIDs.includes(id))
+            .filter((id: number): boolean => !newIDs.has(id))
             .map((id: number): any => this.drawnStates[id]);
 
         if (deleted.length || updated.length || created.length) {
@@ -1118,7 +1118,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
 
             if (this.controller.activeElement.clientID !== null) {
                 const { clientID } = this.controller.activeElement;
-                if (states.map((state: any): number => state.clientID).includes(clientID)) {
+                if (newIDs.has(clientID)) {
                     this.activate(this.controller.activeElement);
                 }
             }
