@@ -28,7 +28,7 @@ export function readLatestDrawing(job: Job): RememberedDrawing | null {
         const label = job.labels.find((_label: Label) => _label.id === drawing?.labelID);
         const shapeIsApplicable = Object.values(ShapeType).includes(drawing?.shapeType) &&
             label && ['any', drawing.shapeType].includes(label.type) &&
-            (drawing.shapeType !== ShapeType.SKELETON || label.type === ShapeType.SKELETON);
+            (drawing.shapeType !== ShapeType.SKELETON || label.type === 'skeleton');
         return shapeIsApplicable ? { labelID: drawing.labelID, shapeType: drawing.shapeType } : null;
     } catch {
         return null;
