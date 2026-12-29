@@ -55,8 +55,8 @@ Nguồn: [review_by_onwer.md](review_by_onwer.md), 2026-12-29. **Trạng thái t
 ## Trạng thái
 | Việc | Trạng thái |
 | :-- | :-- |
-| R1-1 | Đang làm |
-| R1-2 | Đang làm |
+| R1-1 | Đã merge, chưa thử trên trình duyệt |
+| R1-2 | Đã merge, chưa thử trên trình duyệt |
 | R2-1 | Đang làm |
 | R2-2 | Đang làm |
 | R2-3 | Đang làm |
