@@ -15,8 +15,10 @@ from typing import Any, TypeVar
 import requests
 from django.conf import settings
 
+import cvat.apps.dataset_manager as dm
 from cvat.apps.engine.log import ServerLogManager
 from cvat.apps.engine.media_io.frame_provider import TaskFrameProvider
+from cvat.apps.engine.models import Job, JobType, Task
 from cvat.apps.lambda_manager.snapshots import create_snapshot, record_snapshot_post_run
 
 slogger = ServerLogManager(__name__)
@@ -99,6 +101,38 @@ def get_valid_frames(
     """Return frames from frame_set excluding deleted frames while preserving order."""
     deleted = set(deleted_frames)
     return [frame for frame in frame_set if frame not in deleted]
+
+
+def _add_track_frames(track: dict[str, Any], stop_frame: int, frames: set[int]) -> None:
+    keyframes = sorted(track.get("shapes") or (), key=lambda shape: shape["frame"])
+    for idx, shape in enumerate(keyframes):
+        if shape.get("outside"):
+            continue
+        end = keyframes[idx + 1]["frame"] if idx + 1 < len(keyframes) else stop_frame + 1
+        frames.update(range(shape["frame"], end))
+
+    for element in track.get("elements") or ():
+        _add_track_frames(element, stop_frame, frames)
+
+
+def get_annotated_frames(db_task: Task, db_job: Job | None = None) -> set[int]:
+    """Return frames with a tag, a shape or a visible tracked shape in the job or the whole task."""
+    if db_job is not None:
+        db_jobs = [db_job]
+    else:
+        # Jobs are read one by one: a track without an "outside" shape ends with its segment
+        db_jobs = Job.objects.filter(
+            segment__task_id=db_task.id, type=JobType.ANNOTATION
+        ).select_related("segment")
+
+    frames: set[int] = set()
+    for item in db_jobs:
+        data = dm.task.get_job_data(item.id)
+        for annotation in (*(data.get("tags") or ()), *(data.get("shapes") or ())):
+            frames.add(annotation["frame"])
+        for track in data.get("tracks") or ():
+            _add_track_frames(track, item.segment.stop_frame, frames)
+    return frames
 
 
 def _cancel_pending(in_flight: deque[tuple[int, Any, Future[Any]]]) -> None:

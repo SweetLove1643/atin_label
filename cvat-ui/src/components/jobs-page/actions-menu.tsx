@@ -15,6 +15,7 @@ import { useDropdownEditField, usePlugins } from 'utils/hooks';
 import { CombinedState } from 'reducers';
 import { exportActions } from 'actions/export-actions';
 import { importActions } from 'actions/import-actions';
+import { modelsActions } from 'actions/models-actions';
 import { deleteJobAsync, jobsActions, updateJobAsync } from 'actions/jobs-actions';
 import { makeBulkOperationAsync } from 'actions/bulk-actions';
 import { selectionActions } from 'actions/selection-actions';
@@ -81,6 +82,16 @@ function JobActionsComponent(
 
     const onExportAnnotations = useCallback(() => {
         dispatch(exportActions.openExportDatasetModal(jobInstance));
+    }, [jobInstance]);
+
+    const onRunAutoAnnotation = useCallback(() => {
+        dispatch(modelsActions.showBatchRunner(
+            jobsToAct.map((job) => ({ taskID: job.taskId, jobID: job.id })),
+        ));
+    }, [jobsToAct]);
+
+    const onUndoAutoAnnotation = useCallback(() => {
+        dispatch(modelsActions.showAutolabelRuns({ taskID: jobInstance.taskId, jobID: jobInstance.id }));
     }, [jobInstance]);
 
     const onAddReplicas = useCallback(() => {
@@ -212,6 +223,8 @@ function JobActionsComponent(
             onOpenBugTracker: jobInstance.bugTracker ? onOpenBugTracker : null,
             onImportAnnotations,
             onExportAnnotations,
+            onRunAutoAnnotation,
+            onUndoAutoAnnotation,
             onAddReplicas: jobsToAct.every((job) => job.type === JobType.ANNOTATION) ?
                 onAddReplicas : null,
             onDistributeJobs: jobsToAct.length > 1 && currentOrganization ? onDistributeJobs : null,

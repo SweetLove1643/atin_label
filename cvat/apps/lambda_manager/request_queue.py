@@ -108,6 +108,16 @@ def check_and_clear_conflicts(queue, *, task_id: int, job_id: int | None) -> str
     return rq_id
 
 
+def ensure_run_is_unchanged(queue, *, rq_id: str, enqueued_at) -> None:
+    """Raise HTTP 409 if a finished run was replaced or removed since it was read."""
+    rq_job = queue.fetch_job(rq_id)
+    if rq_job is None or rq_job.enqueued_at != enqueued_at or is_rq_job_active(rq_job):
+        raise ValidationError(
+            "The run was started again or removed, reload the list of requests",
+            code=status.HTTP_409_CONFLICT,
+        )
+
+
 def ensure_no_active_runs(queue, *, task_id: int, job_id: int | None) -> None:
     """Raise HTTP 409 ValidationError if an auto-annotation run is active on the target."""
     _check_active_conflicts(

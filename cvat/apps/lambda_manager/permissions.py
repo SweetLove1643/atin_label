@@ -66,6 +66,27 @@ class LambdaPermission(OpenPolicyAgentPermission):
         return None
 
 
+def create_update_annotations_permission(
+    request, task_id: int, job_id: int | None
+) -> TaskPermission | JobPermission:
+    """Build the check that the user may change annotations of the target of a run."""
+    if job_id is not None:
+        permission_class, model, target_id = JobPermission, Job, job_id
+    else:
+        permission_class, model, target_id = TaskPermission, Task, task_id
+
+    try:
+        db_target = model.objects.get(pk=target_id)
+    except model.DoesNotExist as exc:
+        raise NotFound(str(exc)) from exc
+
+    return permission_class(
+        **get_iam_context(request, db_target),
+        obj=db_target,
+        scope=permission_class.Scopes.UPDATE_ANNOTATIONS,
+    )
+
+
 class LambdaRequestPermission(OpenPolicyAgentPermission):
     class Scopes(StrEnum):
         LIST = "list"
@@ -80,7 +101,7 @@ class LambdaRequestPermission(OpenPolicyAgentPermission):
             self = cls.create_base_perm(request, view, scope, iam_context, obj)
             permissions.append(self)
 
-            if scope == cls.Scopes.CREATE:
+            if scope == cls.Scopes.CREATE and obj is None:
                 for field, target_permission_class in (
                     ("job", JobPermission),
                     ("task", TaskPermission),
@@ -99,7 +120,11 @@ class LambdaRequestPermission(OpenPolicyAgentPermission):
                         )
                         break
 
-        if obj:
+        if obj and view.action in ("retrieve", "retry"):
+            permissions.append(
+                create_update_annotations_permission(request, obj.get_task(), obj.get_job())
+            )
+        elif obj:
             if (job_id := obj.get_job()) is not None:
                 permissions.append(JobPermission.create_scope_view(request, job_id, iam_context))
             else:
@@ -121,6 +146,7 @@ class LambdaRequestPermission(OpenPolicyAgentPermission):
                 "list": Scopes.LIST,
                 "create": Scopes.CREATE,
                 "retrieve": Scopes.VIEW,
+                "retry": Scopes.CREATE,
                 "destroy": Scopes.DELETE,
             }[view.action]
         ]

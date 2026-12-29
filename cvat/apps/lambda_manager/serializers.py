@@ -65,6 +65,11 @@ class FunctionCallRequestSerializer(serializers.Serializer):
         required=False,
         help_text="Region of interest as [xtl, ytl, xbr, ybr]",
     )
+    only_unannotated = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="Process only the frames that have no annotations when the run starts",
+    )
 
 
 class FunctionCallParamsSerializer(serializers.Serializer):

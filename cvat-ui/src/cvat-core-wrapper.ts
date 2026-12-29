@@ -25,10 +25,13 @@ import {
     HubModelVersion, HubPredictionResult, HubSystemInfo,
     HubUnloadModelResponse, HubUploadResponse, HubVersionsResponse,
     SerializedAutolabelPreset,
+    SerializedAutolabelSnapshot,
+    SerializedFunctionRequest,
 } from 'cvat-core/src/server-response-types';
 import {
     OrganizationMembersFilter, ApiTokensFilter, ApiTokenModifiableFields,
     AutolabelPresetCreatePayload, AutolabelPresetsFilter, AutolabelPresetUpdatePayload,
+    AutolabelSnapshotTarget,
     HubInspectPayload, HubPredictFileParams, HubRegisterModelPayload,
     HubReplaceWeightsPayload, HubRollbackModelPayload, HubUpdateModelPayload,
     HubUploadOptions,
@@ -167,6 +170,7 @@ export type {
     AutolabelPresetCreatePayload,
     AutolabelPresetsFilter,
     AutolabelPresetUpdatePayload,
+    AutolabelSnapshotTarget,
     HubDeleteModelResponse,
     HubDetection,
     HubDetectionBBox,
@@ -195,4 +199,6 @@ export type {
     HubUploadResponse,
     HubVersionsResponse,
     SerializedAutolabelPreset,
+    SerializedAutolabelSnapshot,
+    SerializedFunctionRequest,
 };
