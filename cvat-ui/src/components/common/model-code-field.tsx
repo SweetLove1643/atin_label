@@ -37,13 +37,18 @@ function ModelCodeField({ instance, onSave }: Readonly<Props>): JSX.Element {
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const savingRef = useRef(false);
+    const synced = useRef({ id: instance.id, code: instance.modelCode ?? null });
 
     useEffect(() => {
         if (!fetching) dispatch(getModelsAsync());
     }, []);
 
     useEffect(() => {
-        setValue(instance.modelCode ?? '');
+        const current = instance.modelCode ?? null;
+        // a refused code is taken back from the instance: the typed text and the error must stay
+        if (savingRef.current || (synced.current.id === instance.id && synced.current.code === current)) return;
+        synced.current = { id: instance.id, code: current };
+        setValue(current ?? '');
         setError(null);
     }, [instance.id, instance.modelCode]);
 
@@ -68,6 +73,7 @@ function ModelCodeField({ instance, onSave }: Readonly<Props>): JSX.Element {
             // eslint-disable-next-line no-param-reassign
             instance.modelCode = code;
             await onSave();
+            synced.current = { id: instance.id, code };
         } catch (exception) {
             // a later save of other fields must not send the refused code again
             // eslint-disable-next-line no-param-reassign
