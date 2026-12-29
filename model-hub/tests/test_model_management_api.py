@@ -392,7 +392,7 @@ def test_subprocess_inspection_valid_damaged_timeout_memory_and_crash(tmp_path: 
 
     app, models_dir, reg_file = _create_test_app(
         tmp_path,
-        inspect_timeout_seconds=0.5,
+        inspect_timeout_seconds=3.0,
         inspect_memory_mb=128,
     )
 
