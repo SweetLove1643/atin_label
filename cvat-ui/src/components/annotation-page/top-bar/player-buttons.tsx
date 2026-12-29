@@ -183,6 +183,8 @@ function PlayerButtons(props: Props): JSX.Element {
         } : {}),
     };
 
+    // the last two are set by the frame filter in the status bar
+    const filteredTypes = [NavigationType.FILTERED, NavigationType.LOW_CONFIDENCE, NavigationType.ISSUES];
     const prevRegularText = 'Go back';
     const prevFilteredText = 'Go back with a filter';
     const prevEmptyText = 'Go back to an empty frame';
@@ -194,7 +196,7 @@ function PlayerButtons(props: Props): JSX.Element {
 
     let prevButton = <Icon className='cvat-player-previous-button' component={PreviousIcon} onClick={onPrevFrame} />;
     let prevButtonTooltipMessage = prevRegularText;
-    if (navigationType === NavigationType.FILTERED) {
+    if (filteredTypes.includes(navigationType)) {
         prevButton = (
             <Icon
                 className='cvat-player-previous-button-filtered'
@@ -217,7 +219,7 @@ function PlayerButtons(props: Props): JSX.Element {
 
     let nextButton = <Icon className='cvat-player-next-button' component={NextIcon} onClick={onNextFrame} />;
     let nextButtonTooltipMessage = nextRegularText;
-    if (navigationType === NavigationType.FILTERED) {
+    if (filteredTypes.includes(navigationType)) {
         nextButton = (
             <Icon className='cvat-player-next-button-filtered' component={NextFilteredIcon} onClick={onNextFrame} />
         );

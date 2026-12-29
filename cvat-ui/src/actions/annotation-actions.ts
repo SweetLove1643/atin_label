@@ -21,6 +21,8 @@ import logger, { EventScope } from 'cvat-logger';
 import { getCVATStore } from 'cvat-store';
 import changeObjectOrientation from 'utils/change-object-orientation';
 import { sanitizeSelectedObjectIDs } from 'utils/multi-selection';
+import { getLowConfidenceFilter } from 'utils/low-confidence';
+import { readLatestDrawing, writeLatestDrawing } from 'utils/remember-drawing';
 
 import {
     ActiveControl,
@@ -167,6 +169,7 @@ export enum AnnotationActionTypes {
     SET_FORCE_EXIT_ANNOTATION_PAGE_FLAG = 'SET_FORCE_EXIT_ANNOTATION_PAGE_FLAG',
     SWITCH_NAVIGATION_BLOCKED = 'SWITCH_NAVIGATION_BLOCKED',
     SET_NAVIGATION_TYPE = 'SET_NAVIGATION_TYPE',
+    KEEP_OBJECT = 'KEEP_OBJECT',
     DELETE_FRAME = 'DELETE_FRAME',
     DELETE_FRAME_SUCCESS = 'DELETE_FRAME_SUCCESS',
     DELETE_FRAME_FAILED = 'DELETE_FRAME_FAILED',
@@ -1466,6 +1469,7 @@ export function getJobAsync({
                     frameData,
                     colors,
                     filters,
+                    latestDrawing: job.dimension === DimensionType.DIMENSION_2D ? readLatestDrawing(job) : null,
                 },
             });
 
@@ -1487,43 +1491,82 @@ export function getJobAsync({
     };
 }
 
-export function saveAnnotationsAsync(): ThunkAction {
+// true while the user draws, edits, drags or resizes something on the canvas
+export function isCanvasBusy(): boolean {
+    const { canvas: { instance }, player: { navigationBlocked } } = getStore().getState().annotation;
+    return navigationBlocked || (instance !== null && instance.mode() !== Canvas2DMode.IDLE);
+}
+
+// updates objects on the canvas after a background save, but only when it does not disturb the user
+function refreshAfterSave(dispatch: ThunkDispatch, savedJob: Job): void {
+    const { instance } = getStore().getState().annotation.job;
+    if (instance?.id !== savedJob.id) {
+        return;
+    }
+
+    if (isCanvasBusy()) {
+        setTimeout(() => refreshAfterSave(dispatch, savedJob), 1000);
+    } else {
+        dispatch(fetchAnnotationsAsync());
+    }
+}
+
+let runningSave: Promise<void> | null = null;
+
+export function saveAnnotationsAsync(background = false): ThunkAction {
     return async (dispatch: ThunkDispatch): Promise<void> => {
-        const { jobInstance } = receiveAnnotationsParameters();
+        // two saves at the same time would create the same new objects twice
+        while (runningSave) {
+            await runningSave;
+        }
 
-        dispatch({
-            type: AnnotationActionTypes.SAVE_ANNOTATIONS,
-            payload: {},
-        });
-
-        try {
-            const saveJobEvent = await jobInstance.logger.log(EventScope.saveJob, {}, true);
-
-            await jobInstance.frames.save();
-            await jobInstance.annotations.save();
-            await saveJobEvent.close();
-            dispatch(saveLogsAsync());
-
-            if (jobInstance instanceof cvat.classes.Job && jobInstance.state === cvat.enums.JobState.NEW) {
-                await dispatch(updateJobAsync(jobInstance, { state: JobState.IN_PROGRESS }));
-            }
+        const save = async (): Promise<void> => {
+            const { jobInstance } = receiveAnnotationsParameters();
 
             dispatch({
-                type: AnnotationActionTypes.SAVE_ANNOTATIONS_SUCCESS,
+                type: AnnotationActionTypes.SAVE_ANNOTATIONS,
                 payload: {},
             });
 
-            dispatch(fetchAnnotationsAsync());
-        } catch (error) {
-            dispatch({
-                type: AnnotationActionTypes.SAVE_ANNOTATIONS_FAILED,
-                payload: {
-                    error,
-                },
-            });
+            try {
+                const saveJobEvent = await jobInstance.logger.log(EventScope.saveJob, {}, true);
 
-            throw error;
-        }
+                await jobInstance.frames.save();
+                await jobInstance.annotations.save();
+                await saveJobEvent.close();
+                dispatch(saveLogsAsync());
+
+                if (jobInstance instanceof cvat.classes.Job && jobInstance.state === cvat.enums.JobState.NEW) {
+                    await dispatch(updateJobAsync(jobInstance, { state: JobState.IN_PROGRESS }));
+                }
+
+                dispatch({
+                    type: AnnotationActionTypes.SAVE_ANNOTATIONS_SUCCESS,
+                    payload: {},
+                });
+
+                if (background) {
+                    refreshAfterSave(dispatch, jobInstance);
+                } else {
+                    dispatch(fetchAnnotationsAsync());
+                }
+            } catch (error) {
+                dispatch({
+                    type: AnnotationActionTypes.SAVE_ANNOTATIONS_FAILED,
+                    payload: {
+                        error,
+                    },
+                });
+
+                throw error;
+            }
+        };
+
+        const result = save();
+        runningSave = result.catch(() => {}).then(() => {
+            runningSave = null;
+        });
+        await result;
     };
 }
 
@@ -1560,6 +1603,15 @@ export function rememberObject(createParams: {
     activeCuboidDrawingMethod?: CuboidDrawingMethod;
     activeSimplifyPoly?: boolean;
 }, updateCurrentControl = true): AnyAction {
+    const { instance: job } = getStore().getState().annotation.job;
+    const { activeObjectType, activeLabelID, activeShapeType } = createParams;
+    if (
+        job?.dimension === DimensionType.DIMENSION_2D && activeObjectType !== ObjectType.TAG &&
+        activeLabelID && activeShapeType
+    ) {
+        writeLatestDrawing(job, { labelID: activeLabelID, shapeType: activeShapeType });
+    }
+
     return {
         type: AnnotationActionTypes.REMEMBER_OBJECT,
         payload: { ...createParams, updateCurrentControl },
@@ -1975,6 +2027,68 @@ export function searchAnnotationsAsync(
                     error,
                 },
             });
+        }
+    };
+}
+
+export function keepObject(clientID: number): AnyAction {
+    return {
+        type: AnnotationActionTypes.KEEP_OBJECT,
+        payload: { clientID },
+    };
+}
+
+// looks for a frame with low-confidence objects or with issues, resolves to true if there is one
+export function searchReviewFrameAsync(
+    navigationType: NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES,
+    frameFrom: number,
+    frameTo: number,
+): ThunkAction<Promise<boolean>> {
+    return async (dispatch: ThunkDispatch, getState): Promise<boolean> => {
+        try {
+            const {
+                settings: {
+                    player: { showDeletedFrames },
+                    workspace: { lowConfidenceThreshold },
+                },
+                annotation: {
+                    annotations: { keptStatesID },
+                },
+                review: { issues, issuesResolvedHidden },
+            } = getState();
+            const { jobInstance } = receiveAnnotationsParameters();
+
+            let frame: number | null = null;
+            if (navigationType === NavigationType.LOW_CONFIDENCE) {
+                frame = await jobInstance.annotations.search(frameFrom, frameTo, {
+                    allowDeletedFrames: showDeletedFrames,
+                    annotationsFilters: [getLowConfidenceFilter(lowConfidenceThreshold, keptStatesID)],
+                });
+            } else {
+                const [min, max] = [Math.min(frameFrom, frameTo), Math.max(frameFrom, frameTo)];
+                const frames: number[] = issues
+                    .filter((issue) => !issuesResolvedHidden || !issue.resolved)
+                    .map((issue) => issue.frame)
+                    .filter((issueFrame: number) => issueFrame >= min && issueFrame <= max);
+                if (frames.length) {
+                    frame = frameFrom <= frameTo ? Math.min(...frames) : Math.max(...frames);
+                }
+            }
+
+            if (frame === null) {
+                return false;
+            }
+
+            await dispatch(changeFrameAsync(frame));
+            return true;
+        } catch (error) {
+            dispatch({
+                type: AnnotationActionTypes.SEARCH_ANNOTATIONS_FAILED,
+                payload: {
+                    error,
+                },
+            });
+            return true;
         }
     };
 }

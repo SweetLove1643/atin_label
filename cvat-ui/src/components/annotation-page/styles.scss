@@ -27,6 +27,7 @@
 
 .cvat-annotation-layout-content {
     height: 100%;
+    min-height: 0;
     overflow-y: clip;
 }
 
