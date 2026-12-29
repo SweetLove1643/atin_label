@@ -305,7 +305,7 @@ export interface CanvasModel {
     mode: Mode;
     exception: Error | null;
 
-    zoom(x: number, y: number, deltaY: number): void;
+    zoom(x: number, y: number, deltaY: number, steps?: number): void;
     move(topOffset: number, leftOffset: number): void;
 
     setup(frameData: any, objectStates: any[], renderData?: RenderData): void;
@@ -509,7 +509,8 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
         };
     }
 
-    public zoom(x: number, y: number, deltaY: number): void {
+    // several wheel events may be merged: deltaY is their sum, steps is the sum of their signs
+    public zoom(x: number, y: number, deltaY: number, steps: number = Math.sign(deltaY)): void {
         const basicZoomCoef = 6 / 5; // historical value
         // less value of adjust coef, means zoomin/zoomout smoother
         // we need a trade-off between speed and smoothness, value 1 / 10 is good enough
@@ -519,7 +520,7 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
 
         if (!this.data.configuration.adaptiveZoom) {
             // old alogithm, just multiplies to 6/5 or 5/6
-            scaleFactor = basicZoomCoef ** (Math.sign(-deltaY));
+            scaleFactor = basicZoomCoef ** (-steps);
         }
         const newScale: number = oldScale * scaleFactor;
         this.data.scale = Math.min(Math.max(newScale, FrameZoom.MIN), FrameZoom.MAX);

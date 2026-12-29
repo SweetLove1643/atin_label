@@ -47,7 +47,7 @@ export interface CanvasController {
     mode: Mode;
     geometry: Geometry;
 
-    zoom(x: number, y: number, deltaY: number): void;
+    zoom(x: number, y: number, deltaY: number, steps?: number): void;
     draw(drawData: DrawData): void;
     edit(editData: MasksEditData | PolyEditData): void;
     selectObjects(selectData: SelectData): void;
@@ -67,8 +67,8 @@ export class CanvasControllerImpl implements CanvasController {
         this.model = model;
     }
 
-    public zoom(x: number, y: number, deltaY: number): void {
-        this.model.zoom(x, y, deltaY);
+    public zoom(x: number, y: number, deltaY: number, steps?: number): void {
+        this.model.zoom(x, y, deltaY, steps);
     }
 
     public fit(): void {

@@ -115,6 +115,13 @@ export class CanvasViewImpl implements CanvasView, Listener {
     private draggableShape: SVG.Shape | null;
     private resizableShape: SVG.Shape | null;
     private skeletonResizerRefreshRequest: number | null;
+    private pendingZoom: {
+        clientX: number;
+        clientY: number;
+        deltaY: number;
+        steps: number;
+        request: number;
+    } | null;
     private ctrlPressed: boolean;
     private pendingSelectionEvent: MouseEvent | null;
     private selectionStartedWithModifier: boolean;
@@ -1397,6 +1404,50 @@ export class CanvasViewImpl implements CanvasView, Listener {
         this.setupSkeletonResizer(selectContainer);
     }
 
+    private applyPendingZoom = (): void => {
+        if (this.pendingZoom === null) {
+            return;
+        }
+
+        const {
+            clientX, clientY, deltaY, steps, request,
+        } = this.pendingZoom;
+        window.cancelAnimationFrame(request);
+        this.pendingZoom = null;
+
+        const { offset } = this.controller.geometry;
+        const point = translateToSVG(this.content, [clientX, clientY]);
+        this.controller.zoom(point[0] - offset, point[1] - offset, deltaY, steps);
+        this.canvas.dispatchEvent(
+            new CustomEvent('canvas.zoom', {
+                bubbles: false,
+                cancelable: true,
+            }),
+        );
+    };
+
+    // Zoom updates every drawn object, so wheel events of one animation frame are applied together.
+    // The image point under a fixed cursor does not move on zoom, that is why their deltas can be summed.
+    private scheduleZoom(clientX: number, clientY: number, deltaY: number): void {
+        if (this.pendingZoom && (this.pendingZoom.clientX !== clientX || this.pendingZoom.clientY !== clientY)) {
+            this.applyPendingZoom();
+        }
+
+        if (this.pendingZoom) {
+            this.pendingZoom.deltaY += deltaY;
+            this.pendingZoom.steps += Math.sign(deltaY);
+            return;
+        }
+
+        this.pendingZoom = {
+            clientX,
+            clientY,
+            deltaY,
+            steps: Math.sign(deltaY),
+            request: window.requestAnimationFrame(this.applyPendingZoom),
+        };
+    }
+
     private scheduleSkeletonResizerRefresh(): void {
         if (this.skeletonResizerRefreshRequest !== null) {
             return;
@@ -2355,6 +2406,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
 
         // setup skeletons supplementary state
         this.skeletonResizerRefreshRequest = null;
+        this.pendingZoom = null;
 
         // Setup content
         this.text.setAttribute('id', 'cvat_canvas_text_content');
@@ -2481,6 +2533,8 @@ export class CanvasViewImpl implements CanvasView, Listener {
                 }
             }
         });
+        // drawing and dragging remember coordinates on mousedown, the geometry must be final before that
+        this.canvas.addEventListener('mousedown', this.applyPendingZoom, true);
         this.canvas.addEventListener('mousedown', this.onContentMouseDown, true);
         this.canvas.addEventListener('mousemove', this.onContentMouseMove, true);
         this.canvas.addEventListener('contextmenu', (event: MouseEvent): void => {
@@ -2521,15 +2575,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
             const LIMIT_DELTA_Y = 8;
             deltaY = clamp(deltaY, -LIMIT_DELTA_Y, LIMIT_DELTA_Y);
 
-            const { offset } = this.controller.geometry;
-            const point = translateToSVG(this.content, [event.clientX, event.clientY]);
-            this.controller.zoom(point[0] - offset, point[1] - offset, deltaY);
-            this.canvas.dispatchEvent(
-                new CustomEvent('canvas.zoom', {
-                    bubbles: false,
-                    cancelable: true,
-                }),
-            );
+            this.scheduleZoom(event.clientX, event.clientY, deltaY);
             event.preventDefault();
         });
 
@@ -3058,6 +3104,10 @@ export class CanvasViewImpl implements CanvasView, Listener {
             this.onError(model.exception, 'data fetching');
         } else if (reason === UpdateReasons.DESTROY) {
             this.cancelSelectionPreview();
+            if (this.pendingZoom) {
+                window.cancelAnimationFrame(this.pendingZoom.request);
+                this.pendingZoom = null;
+            }
             this.canvas.dispatchEvent(
                 new CustomEvent('canvas.destroy', {
                     bubbles: false,
