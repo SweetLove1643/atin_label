@@ -54,14 +54,15 @@ export default function StatisticsView({ statistics, onLabelClick }: Readonly<Pr
     const cards = [{
         title: 'Frames',
         value: formatCount(data.total_frames),
-        details: data.deleted_frames ? `${formatCount(data.deleted_frames)} deleted, not counted` : null,
-        definition: 'Images or video frames, without the deleted ones.',
+        details: data.deleted_frames ? `including ${formatCount(data.deleted_frames)} deleted` : null,
+        definition: 'All images or video frames, including deleted ones.',
     }, {
         title: 'Annotated',
         value: formatCount(data.annotated_frames),
-        details: `${formatPercent(data.annotated_frames, data.total_frames)}, ${
+        details: `${formatPercent(data.annotated_frames, data.annotated_frames + data.empty_frames)}, ${
             formatCount(data.empty_frames)} empty`,
-        definition: 'Frames with at least one tag, shape or visible track.',
+        definition: 'Frames with at least one tag, shape or visible track. ' +
+            'The percentage and the empty frames leave out deleted frames.',
     }, {
         title: 'Objects',
         value: formatCount(objects.total),
@@ -193,7 +194,8 @@ export default function StatisticsView({ statistics, onLabelClick }: Readonly<Pr
                     title={ai.average_score === null ?
                         'Score distribution' : `Score distribution (average ${ai.average_score.toFixed(2)})`}
                     definition={'Confidence given by the model, for auto shapes only. ' +
-                        'Tracks, tags and shapes edited by a person are not included.'}
+                        'Tracks, tags and shapes edited by a person are not included. ' +
+                        'Shapes stored without a score have the default score 1.0.'}
                     fileName={fileName}
                     header={['From', 'To', 'Shapes']}
                     rows={ai.score_distribution.map((bucket) => [
