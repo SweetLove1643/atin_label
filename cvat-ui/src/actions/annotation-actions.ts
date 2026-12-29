@@ -7,7 +7,7 @@ import { AnyAction, Store } from 'redux';
 import { ThunkAction, ThunkDispatch } from 'utils/redux';
 import { isAbleToChangeFrame } from 'utils/annotation';
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
-import { CanvasMode as Canvas3DMode } from 'cvat-canvas3d-wrapper';
+import { CanvasMode as Canvas3DMode, loadCanvas3d } from 'cvat-canvas3d-wrapper';
 import {
     RectDrawingMethod, CuboidDrawingMethod, Canvas, CanvasMode as Canvas2DMode, CanvasHistorySource,
     finalizePastedShapePoints,
@@ -1406,6 +1406,11 @@ export function getJobAsync({
 
             getCore().config.globalObjectsCounter = 0;
             const [job] = await cvat.jobs.get({ jobID });
+            if (job.dimension === DimensionType.DIMENSION_3D) {
+                // the reducer creates the canvas synchronously
+                await loadCanvas3d();
+            }
+
             let gtJob: Job | null = null;
             if (job.type === JobType.ANNOTATION || job.type === JobType.REPLICA) {
                 try {

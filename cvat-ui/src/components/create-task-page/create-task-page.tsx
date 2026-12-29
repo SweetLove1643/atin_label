@@ -9,8 +9,13 @@ import { useLocation } from 'react-router';
 import { Row, Col } from 'antd/lib/grid';
 import Text from 'antd/lib/typography/Text';
 
-import AudioCreateTaskContent from 'audio/components/create-task-page/audio-create-task-content';
+import LazyBoundary from 'components/common/lazy-boundary';
+import { lazyComponent } from 'utils/load-chunk';
 import CreateTaskContent, { CreateTaskData } from './create-task-content';
+
+const AudioCreateTaskContent = lazyComponent(
+    () => import('audio/components/create-task-page/audio-create-task-content'),
+);
 
 interface Props {
     onCreate: (data: CreateTaskData, onProgress?: (status: string) => void) => Promise<any>;
@@ -35,10 +40,12 @@ export default function CreateTaskPage(props: Props): JSX.Element {
             <Col md={20} lg={16} xl={14} xxl={9}>
                 <Text className='cvat-title'>{audio ? 'Create a new audio task' : 'Create a new task'}</Text>
                 {audio ? (
-                    <AudioCreateTaskContent
-                        projectId={projectId}
-                        onCreate={handleCreate}
-                    />
+                    <LazyBoundary>
+                        <AudioCreateTaskContent
+                            projectId={projectId}
+                            onCreate={handleCreate}
+                        />
+                    </LazyBoundary>
                 ) : (
                     <CreateTaskContent
                         projectId={projectId}

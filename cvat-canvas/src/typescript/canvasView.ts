@@ -64,6 +64,19 @@ interface SelectionPreviewShape {
     selectionHandler?: SelectionPreviewHandler;
 }
 
+interface TextPositionOptions {
+    rotation?: { angle: number, cx: number, cy: number };
+}
+
+interface TextPlacement {
+    text: SVG.Text;
+    x: number;
+    y: number;
+    rotation: number;
+    rotX: number;
+    rotY: number;
+}
+
 export interface CanvasView {
     html(): HTMLDivElement;
     setupConflictRegions(clientID: number): number[];
@@ -115,6 +128,13 @@ export class CanvasViewImpl implements CanvasView, Listener {
     private draggableShape: SVG.Shape | null;
     private resizableShape: SVG.Shape | null;
     private skeletonResizerRefreshRequest: number | null;
+    private pendingZoom: {
+        clientX: number;
+        clientY: number;
+        deltaY: number;
+        steps: number;
+        request: number;
+    } | null;
     private ctrlPressed: boolean;
     private pendingSelectionEvent: MouseEvent | null;
     private selectionStartedWithModifier: boolean;
@@ -926,6 +946,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
         }
 
         // Transform all drawn shapes and text
+        const texts: SVG.Text[] = [];
         for (const key of Object.keys(this.svgShapes)) {
             const clientID = +key;
             const object = this.svgShapes[clientID];
@@ -936,9 +957,10 @@ export class CanvasViewImpl implements CanvasView, Listener {
                 object.attr('r', `${this.configuration.controlPointsSize / this.geometry.scale}`);
             }
             if (clientID in this.svgTexts) {
-                this.updateTextPosition(this.svgTexts[clientID]);
+                texts.push(this.svgTexts[clientID]);
             }
         }
+        this.updateTextPositions(texts);
 
         // Transform skeleton edges
         for (const skeletonEdge of window.document.getElementsByClassName('cvat_canvas_skeleton_edge')) {
@@ -1091,10 +1113,10 @@ export class CanvasViewImpl implements CanvasView, Listener {
                 }
             }
         }
-        const newIDs = states.map((state: any): number => state.clientID);
+        const newIDs = new Set<number>(states.map((state: any): number => state.clientID));
         const deleted = Object.keys(this.drawnStates)
             .map((clientID: string): number => +clientID)
-            .filter((id: number): boolean => !newIDs.includes(id))
+            .filter((id: number): boolean => !newIDs.has(id))
             .map((id: number): any => this.drawnStates[id]);
 
         if (deleted.length || updated.length || created.length) {
@@ -1118,7 +1140,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
 
             if (this.controller.activeElement.clientID !== null) {
                 const { clientID } = this.controller.activeElement;
-                if (states.map((state: any): number => state.clientID).includes(clientID)) {
+                if (newIDs.has(clientID)) {
                     this.activate(this.controller.activeElement);
                 }
             }
@@ -1395,6 +1417,50 @@ export class CanvasViewImpl implements CanvasView, Listener {
         }
 
         this.setupSkeletonResizer(selectContainer);
+    }
+
+    private applyPendingZoom = (): void => {
+        if (this.pendingZoom === null) {
+            return;
+        }
+
+        const {
+            clientX, clientY, deltaY, steps, request,
+        } = this.pendingZoom;
+        window.cancelAnimationFrame(request);
+        this.pendingZoom = null;
+
+        const { offset } = this.controller.geometry;
+        const point = translateToSVG(this.content, [clientX, clientY]);
+        this.controller.zoom(point[0] - offset, point[1] - offset, deltaY, steps);
+        this.canvas.dispatchEvent(
+            new CustomEvent('canvas.zoom', {
+                bubbles: false,
+                cancelable: true,
+            }),
+        );
+    };
+
+    // Zoom updates every drawn object, so wheel events of one animation frame are applied together.
+    // The image point under a fixed cursor does not move on zoom, that is why their deltas can be summed.
+    private scheduleZoom(clientX: number, clientY: number, deltaY: number): void {
+        if (this.pendingZoom && (this.pendingZoom.clientX !== clientX || this.pendingZoom.clientY !== clientY)) {
+            this.applyPendingZoom();
+        }
+
+        if (this.pendingZoom) {
+            this.pendingZoom.deltaY += deltaY;
+            this.pendingZoom.steps += Math.sign(deltaY);
+            return;
+        }
+
+        this.pendingZoom = {
+            clientX,
+            clientY,
+            deltaY,
+            steps: Math.sign(deltaY),
+            request: window.requestAnimationFrame(this.applyPendingZoom),
+        };
     }
 
     private scheduleSkeletonResizerRefresh(): void {
@@ -2355,6 +2421,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
 
         // setup skeletons supplementary state
         this.skeletonResizerRefreshRequest = null;
+        this.pendingZoom = null;
 
         // Setup content
         this.text.setAttribute('id', 'cvat_canvas_text_content');
@@ -2481,6 +2548,8 @@ export class CanvasViewImpl implements CanvasView, Listener {
                 }
             }
         });
+        // drawing and dragging remember coordinates on mousedown, the geometry must be final before that
+        this.canvas.addEventListener('mousedown', this.applyPendingZoom, true);
         this.canvas.addEventListener('mousedown', this.onContentMouseDown, true);
         this.canvas.addEventListener('mousemove', this.onContentMouseMove, true);
         this.canvas.addEventListener('contextmenu', (event: MouseEvent): void => {
@@ -2521,15 +2590,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
             const LIMIT_DELTA_Y = 8;
             deltaY = clamp(deltaY, -LIMIT_DELTA_Y, LIMIT_DELTA_Y);
 
-            const { offset } = this.controller.geometry;
-            const point = translateToSVG(this.content, [event.clientX, event.clientY]);
-            this.controller.zoom(point[0] - offset, point[1] - offset, deltaY);
-            this.canvas.dispatchEvent(
-                new CustomEvent('canvas.zoom', {
-                    bubbles: false,
-                    cancelable: true,
-                }),
-            );
+            this.scheduleZoom(event.clientX, event.clientY, deltaY);
             event.preventDefault();
         });
 
@@ -2661,11 +2722,9 @@ export class CanvasViewImpl implements CanvasView, Listener {
             }
 
             if (updateTextPosition) {
-                for (const i in this.drawnStates) {
-                    if (i in this.svgTexts) {
-                        this.updateTextPosition(this.svgTexts[i]);
-                    }
-                }
+                this.updateTextPositions(Object.keys(this.drawnStates)
+                    .filter((clientID) => clientID in this.svgTexts)
+                    .map((clientID) => this.svgTexts[+clientID]));
             }
 
             if (typeof configuration.CSSImageFilter === 'string') {
@@ -3058,6 +3117,10 @@ export class CanvasViewImpl implements CanvasView, Listener {
             this.onError(model.exception, 'data fetching');
         } else if (reason === UpdateReasons.DESTROY) {
             this.cancelSelectionPreview();
+            if (this.pendingZoom) {
+                window.cancelAnimationFrame(this.pendingZoom.request);
+                this.pendingZoom = null;
+            }
             this.canvas.dispatchEvent(
                 new CustomEvent('canvas.destroy', {
                     bubbles: false,
@@ -3487,6 +3550,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
 
     private addObjects(states: any[]): void {
         const { displayAllText } = this.configuration;
+        const createdTexts: SVG.Text[] = [];
         for (const state of states) {
             const points: number[] = state.points as number[];
 
@@ -3532,11 +3596,16 @@ export class CanvasViewImpl implements CanvasView, Listener {
 
             if (displayAllText) {
                 this.addText(state);
-                this.updateTextPosition(this.svgTexts[state.clientID]);
+                if (state.shapeType === 'skeleton') {
+                    this.updateTextPosition(this.svgTexts[state.clientID]);
+                } else {
+                    createdTexts.push(this.svgTexts[state.clientID]);
+                }
             }
 
             this.drawnStates[state.clientID] = this.saveState(state);
         }
+        this.updateTextPositions(createdTexts);
     }
 
     private sortObjects(): void {
@@ -4402,26 +4471,66 @@ export class CanvasViewImpl implements CanvasView, Listener {
     }
 
     // Update text position after corresponding box has been moved, resized, etc.
-    private updateTextPosition(
-        text: SVG.Text,
-        options: { rotation?: { angle: number, cx: number, cy: number } } = {},
-    ): void {
-        const clientID = text.attr('data-client-id');
-        if (!Number.isInteger(clientID)) return;
-        const shape = this.svgShapes[clientID];
-        if (!shape) return;
+    private updateTextPosition(text: SVG.Text, options: TextPositionOptions = {}): void {
+        this.updateTextPositions([text], options);
+    }
 
-        if (text.node.style.display === 'none') return; // wrong transformation matrix
+    // Any reading of sizes after a change in SVG makes the browser recalculate the layout.
+    // So, the font is set for all the texts first, then everything is measured, and only then texts are moved.
+    private updateTextPositions(texts: SVG.Text[], options: TextPositionOptions = {}): void {
         const { textFontSize } = this.configuration;
+        const prepared = new Set<SVG.Text>();
+        const prepareText = (text: SVG.Text): void => {
+            const clientID = text.attr('data-client-id');
+            if (prepared.has(text) || !Number.isInteger(clientID) || !this.svgShapes[clientID]) return;
+            if (text.node.style.display === 'none') return; // wrong transformation matrix
+
+            prepared.add(text);
+            text.untransform();
+            text.style({ 'font-size': `${textFontSize}px` });
+            this.getSkeletonElementTexts(clientID).forEach(prepareText);
+        };
+        texts.forEach(prepareText);
+
+        // text of a skeleton element may be placed twice: together with the skeleton and itself, the last one wins
+        const placements = new Map<SVG.Text, TextPlacement>();
+        const measureText = (text: SVG.Text, textOptions: TextPositionOptions): void => {
+            if (!prepared.has(text)) return;
+            const { placement, childOptions } = this.measureTextPosition(text, textOptions);
+            placements.set(text, placement);
+            this.getSkeletonElementTexts(text.attr('data-client-id')).forEach((elementText) => {
+                measureText(elementText, childOptions);
+            });
+        };
+        texts.forEach((text) => measureText(text, options));
+
+        placements.forEach((placement) => CanvasViewImpl.placeText(placement));
+    }
+
+    private getSkeletonElementTexts(clientID: number): SVG.Text[] {
+        if (this.drawnStates[clientID]?.shapeType !== 'skeleton') {
+            return [];
+        }
+
+        return this.drawnStates[clientID].elements
+            .filter((element: DrawnState) => element.clientID in this.svgTexts)
+            .map((element: DrawnState) => this.svgTexts[element.clientID]);
+    }
+
+    // Only reads from DOM
+    private measureTextPosition(
+        text: SVG.Text,
+        options: TextPositionOptions,
+    ): { placement: TextPlacement; childOptions: TextPositionOptions } {
+        const shape = this.svgShapes[text.attr('data-client-id')];
         let { textPosition } = this.configuration;
         if (shape.type === 'circle') {
             // force auto for skeleton elements
             textPosition = 'auto';
         }
 
-        text.untransform();
-        text.style({ 'font-size': `${textFontSize}px` });
         const rotation = options.rotation?.angle || getRoundedRotation(shape);
+        const textBBox = ((text.node as any) as SVGTextElement).getBBox();
 
         // Find the best place for a text
         let [clientX, clientY, clientCX, clientCY]: number[] = [0, 0, 0, 0];
@@ -4471,10 +4580,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
 
             // first try to put to the top right corner
             [clientX, clientY] = [box.x + box.width, box.y];
-            if (
-                clientX + ((text.node as any) as SVGTextElement)
-                    .getBBox().width + consts.TEXT_MARGIN > this.canvas.offsetWidth
-            ) {
+            if (clientX + textBBox.width + consts.TEXT_MARGIN > this.canvas.offsetWidth) {
                 // if out of visible area, try to put text to top left corner
                 [clientX, clientY] = [box.x, box.y];
             }
@@ -4488,32 +4594,31 @@ export class CanvasViewImpl implements CanvasView, Listener {
             options.rotation?.cy || clientCY,
         ]);
 
-        const textBBox = ((text.node as any) as SVGTextElement).getBBox();
-        // Finally draw a text
-        if (textPosition === 'center') {
-            text.move(x - textBBox.width / 2, y - textBBox.height / 2);
-        } else {
-            text.move(x, y);
-        }
+        // the same calculation as in text.move(), but without reading the box again after a change
+        const baseline = text.attr('y');
+        const baselineOffset = typeof baseline === 'number' ? baseline - textBBox.y : 0;
+        return {
+            placement: {
+                text,
+                x: textPosition === 'center' ? x - textBBox.width / 2 : x,
+                y: (textPosition === 'center' ? y - textBBox.height / 2 : y) + baselineOffset,
+                rotation,
+                rotX,
+                rotY,
+            },
+            childOptions: rotation ? { rotation: { angle: rotation, cx: clientCX, cy: clientCY } } : {},
+        };
+    }
 
-        let childOptions = {};
+    // Only writes to DOM
+    private static placeText(placement: TextPlacement): void {
+        const {
+            text, x, y, rotation, rotX, rotY,
+        } = placement;
+
+        text.attr({ x, y });
         if (rotation) {
             text.rotate(rotation, rotX, rotY);
-            childOptions = {
-                rotation: {
-                    angle: rotation,
-                    cx: clientCX,
-                    cy: clientCY,
-                },
-            };
-        }
-
-        if (clientID in this.drawnStates && this.drawnStates[clientID].shapeType === 'skeleton') {
-            this.drawnStates[clientID].elements.forEach((element: DrawnState) => {
-                if (element.clientID in this.svgTexts) {
-                    this.updateTextPosition(this.svgTexts[element.clientID], childOptions);
-                }
-            });
         }
 
         function applyParentX(parentText: SVGTSpanElement | SVGTextElement): void {
