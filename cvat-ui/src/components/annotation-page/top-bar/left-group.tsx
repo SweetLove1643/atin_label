@@ -22,6 +22,7 @@ import { subKeyMap } from 'utils/component-subkeymap';
 import GlobalHotKeys, { KeyMap } from 'utils/mousetrap-react';
 import { finishDrawAvailable } from 'utils/drawing';
 import SaveAnnotationsButton from './save-annotations-button';
+import ModelSuggestions from './model-suggestions';
 
 interface Props {
     saving: boolean;
@@ -124,6 +125,7 @@ function LeftGroup(props: Props): JSX.Element {
                         Redo
                     </Button>
                 </CVATTooltip>
+                <ModelSuggestions />
                 {includesDoneButton ? (
                     <CVATTooltip overlay={`Press "${drawShortcut}" to finish`}>
                         <Button type='link' className='cvat-annotation-header-done-button cvat-annotation-header-button' onClick={onFinishDraw}>

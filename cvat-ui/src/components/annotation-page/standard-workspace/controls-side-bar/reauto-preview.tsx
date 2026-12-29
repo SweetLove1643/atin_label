@@ -44,7 +44,7 @@ interface Props {
     onDiscard(): void;
 }
 
-function toReautoObject(state: ObjectState): ReautoObject {
+export function toReautoObject(state: ObjectState): ReautoObject {
     return {
         objectType: state.objectType,
         shapeType: state.shapeType,
@@ -132,7 +132,7 @@ function pointPairs(points: number[]): [number, number][] {
     return pairs;
 }
 
-function PreviewShape({ state, scale }: { state: ObjectState; scale: number }): JSX.Element | null {
+export function PreviewShape({ state, scale }: { state: ObjectState; scale: number }): JSX.Element | null {
     const { shapeType } = state;
     const points = state.points ?? [];
     const color = state.label.color ?? 'currentColor';

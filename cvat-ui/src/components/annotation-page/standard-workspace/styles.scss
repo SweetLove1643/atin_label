@@ -225,7 +225,8 @@
     }
 }
 
-.cvat-reauto-preview-overlay {
+.cvat-reauto-preview-overlay,
+.cvat-model-suggestions-overlay {
     position: absolute;
     left: 0;
     top: 0;
@@ -237,6 +238,30 @@
         stroke-width: 0.2em;
         paint-order: stroke;
     }
+}
+
+.cvat-model-suggestion-hovered .cvat-reauto-preview-shape > * {
+    fill-opacity: 0.35;
+}
+
+.cvat-model-suggestion-hovered .cvat-reauto-preview-shape > text {
+    fill-opacity: 1;
+    font-weight: bold;
+}
+
+.cvat-model-suggestions-state,
+.cvat-model-suggestions-tags {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    gap: $grid-unit-size * 0.5;
+    margin-left: $grid-unit-size;
+    white-space: nowrap;
+    color: var(--cvat-color-text-secondary);
+}
+
+.cvat-model-suggestion-tag {
+    cursor: pointer;
 }
 
 .cvat-reauto-preview-removed {
