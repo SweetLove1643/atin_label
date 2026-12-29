@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import secrets
 import threading
 import time
 import uuid
@@ -148,6 +149,48 @@ def ensure_registry_file(registry_file: Path | str | None = None) -> Path:
         if not target.exists():
             write_registry({"models": []}, registry_file=target)
     return target
+
+
+def is_model_code(value: Any) -> bool:
+    """Return True for a string of exactly 5 digits from 10000 to 99999."""
+    return isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{4}", value) is not None
+
+
+def _new_model_code(taken: set[str]) -> str:
+    free = 90000 - len(taken)
+    if free <= 0:
+        raise ValueError("No free model code is left")
+    while True:
+        code = str(10000 + secrets.randbelow(90000))
+        if code not in taken:
+            return code
+
+
+def _assign_model_codes(models: list[dict[str, Any]]) -> int:
+    """Give a code to every record without a valid unique one, return how many."""
+    taken: set[str] = set()
+    missing = []
+    for record in models:
+        code = record.get("code")
+        if is_model_code(code) and code not in taken:
+            taken.add(code)
+        else:
+            missing.append(record)
+
+    for record in missing:
+        record["code"] = _new_model_code(taken)
+        taken.add(record["code"])
+    return len(missing)
+
+
+def ensure_model_codes(registry_file: Path | str | None = None) -> int:
+    """Store a code for the models that have none, return how many were changed."""
+    with registry_lock(registry_file):
+        data = read_registry(registry_file=registry_file)
+        changed = _assign_model_codes(data["models"])
+        if changed:
+            write_registry(data, registry_file=registry_file)
+    return changed
 
 
 def _resolve_models_dir(models_dir: Path | str | None = None) -> Path:
@@ -443,9 +486,12 @@ def register_model(
             model_info["updated_at"] = updated_at
 
         if existing_idx is not None:
+            if "code" in data["models"][existing_idx]:
+                model_info["code"] = data["models"][existing_idx]["code"]
             data["models"][existing_idx] = model_info
         else:
             data["models"].append(model_info)
+        _assign_model_codes(data["models"])
 
         write_registry(data, registry_file=registry_file)
         return model_info
