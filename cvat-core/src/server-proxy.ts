@@ -1678,6 +1678,50 @@ async function getUsers(filter: Record<string, unknown> = {}): Promise<Serialize
     return response.data.results;
 }
 
+async function listUsers(
+    filter: Record<string, unknown> = {},
+): Promise<{ results: SerializedUser[]; count: number }> {
+    const { backendAPI } = config;
+
+    try {
+        const response = await Axios.get(`${backendAPI}/users`, { params: { ...filter } });
+        return response.data;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function createUser(userData: Record<string, unknown>): Promise<SerializedUser> {
+    const { backendAPI } = config;
+
+    try {
+        const response = await Axios.post(`${backendAPI}/users`, userData);
+        return response.data;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function deleteUser(id: number): Promise<void> {
+    const { backendAPI } = config;
+
+    try {
+        await Axios.delete(`${backendAPI}/users/${id}`);
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function setUserPassword(id: number, password: string): Promise<void> {
+    const { backendAPI } = config;
+
+    try {
+        await Axios.post(`${backendAPI}/users/${id}/password`, { password });
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
 async function updateUser(id: number, userData: Partial<SerializedUser>): Promise<SerializedUser> {
     const { backendAPI } = config;
 
@@ -2842,6 +2886,10 @@ export default Object.freeze({
         get: getUsers,
         self: getSelf,
         update: updateUser,
+        list: listUsers,
+        create: createUser,
+        delete: deleteUser,
+        setPassword: setUserPassword,
     }),
 
     apiTokens: Object.freeze({

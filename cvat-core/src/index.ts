@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-import { ApiTokensFilter } from './server-request-types';
+import { ApiTokensFilter, UserData } from './server-request-types';
 import PluginRegistry from './plugins';
 import serverProxy from './server-proxy';
 import lambdaManager from './lambda-manager';
@@ -127,6 +127,16 @@ export default interface CVATCore {
     };
     users: {
         get: any;
+        list: (filter: {
+            search?: string;
+            page?: number;
+            pageSize?: number;
+            sort?: string;
+        }) => Promise<PaginatedResource<User>>;
+        create: (data: UserData & { password: string }) => Promise<User>;
+        update: (id: number, data: Partial<UserData>) => Promise<User>;
+        delete: (id: number) => Promise<void>;
+        setPassword: (id: number, password: string) => Promise<void>;
     };
     apiTokens: {
         get: (filter: ApiTokensFilter) => Promise<PaginatedResource<ApiToken>>;

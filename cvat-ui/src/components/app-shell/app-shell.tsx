@@ -30,6 +30,7 @@ import {
     SettingOutlined,
     SunOutlined,
     SyncOutlined,
+    TeamOutlined,
     UserOutlined,
 } from '@ant-design/icons';
 import Button from 'antd/lib/button';
@@ -158,6 +159,7 @@ function getSelectedNavKey(pathname: string): string[] {
     if (pathname.startsWith('/requests')) return ['requests'];
     if (pathname.startsWith('/cloudstorages')) return ['cloudstorages'];
     if (pathname.startsWith('/import')) return ['import'];
+    if (pathname.startsWith('/users')) return ['users'];
     return [];
 }
 
@@ -332,8 +334,16 @@ function AppShell(props: Readonly<Props>): JSX.Element {
             },
         );
 
+        if (user?.isSuperuser) {
+            items.push({
+                key: 'users',
+                icon: <TeamOutlined />,
+                label: <Link to='/users'>Users</Link>,
+            });
+        }
+
         return items;
-    }, [modelsInitialized]);
+    }, [modelsInitialized, user]);
 
     const themeMenuItems = useMemo((): NonNullable<MenuProps['items']> => {
         const options: { key: ThemePreference; label: string; icon: JSX.Element }[] = [

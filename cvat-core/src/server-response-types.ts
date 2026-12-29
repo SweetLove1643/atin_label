@@ -33,7 +33,7 @@ export interface SerializedUser {
     first_name: string;
     last_name: string;
     email?: string;
-    groups?: ('user' | 'admin')[];
+    groups?: ('user' | 'admin' | 'worker')[];
     is_staff?: boolean;
     is_superuser?: boolean;
     is_active?: boolean;

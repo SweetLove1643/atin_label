@@ -204,6 +204,25 @@ export default function implementAPI(cvat: CVATCore): CVATCore {
         return users;
     });
 
+    implementationMixin(cvat.users.list, async (filter) => {
+        checkFilter(filter, {
+            search: isString,
+            page: isInteger,
+            pageSize: isInteger,
+            sort: isString,
+        });
+
+        const result = await serverProxy.users.list(fieldsToSnakeCase(filter));
+        const users = result.results.map((data) => new User(data));
+        Object.assign(users, { count: result.count });
+        return users as PaginatedResource<User>;
+    });
+
+    implementationMixin(cvat.users.create, async (data) => new User(await serverProxy.users.create({ ...data })));
+    implementationMixin(cvat.users.update, async (id, data) => new User(await serverProxy.users.update(id, data)));
+    implementationMixin(cvat.users.delete, (id) => serverProxy.users.delete(id));
+    implementationMixin(cvat.users.setPassword, (id, password) => serverProxy.users.setPassword(id, password));
+
     implementationMixin(cvat.apiTokens.get, async (filter) => {
         checkFilter(filter, {
             id: isInteger,

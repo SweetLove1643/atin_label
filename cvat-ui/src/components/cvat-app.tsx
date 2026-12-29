@@ -61,6 +61,7 @@ import ServerUnavailableComponent from './server-unavailable/server-unavailable'
 const MyWorkPageComponent = lazyComponent(() => import('components/my-work-page/my-work-page'));
 const JobsPageComponent = lazyComponent(() => import('components/jobs-page/jobs-page'));
 const ModelsPageComponent = lazyComponent(() => import('components/models-page/models-page'));
+const UsersPageComponent = lazyComponent(() => import('components/users-page/users-page'));
 const TasksPageContainer = lazyComponent(() => import('containers/tasks-page/tasks-page'));
 const CreateTaskPageContainer = lazyComponent(() => import('containers/create-task-page/create-task-page'));
 const TaskPageComponent = lazyComponent(() => import('components/task-page/task-page'));
@@ -497,6 +498,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                         <Route exact path='/import' component={ImportFromCvatPageComponent} />
                                         <Redirect exact from='/import-from-cvat' to='/import' />
                                         <Route exact path='/profile' component={ProfilePageComponent} />
+                                        <Route exact path='/users' component={UsersPageComponent} />
                                         { routesToRender }
                                         <Route
                                             path='/models'

@@ -168,6 +168,26 @@ function build(): CVATCore {
                 const result = await PluginRegistry.apiWrapper(cvat.users.get, filter);
                 return result;
             },
+            async list(filter = {}) {
+                const result = await PluginRegistry.apiWrapper(cvat.users.list, filter);
+                return result;
+            },
+            async create(data) {
+                const result = await PluginRegistry.apiWrapper(cvat.users.create, data);
+                return result;
+            },
+            async update(id, data) {
+                const result = await PluginRegistry.apiWrapper(cvat.users.update, id, data);
+                return result;
+            },
+            async delete(id) {
+                const result = await PluginRegistry.apiWrapper(cvat.users.delete, id);
+                return result;
+            },
+            async setPassword(id, password) {
+                const result = await PluginRegistry.apiWrapper(cvat.users.setPassword, id, password);
+                return result;
+            },
         },
         apiTokens: {
             async get(filter = {}) {

@@ -40,6 +40,7 @@ import './components/create-cloud-storage-page/styles.scss';
 import './components/update-cloud-storage-page/styles.scss';
 import './components/requests-page/styles.scss';
 import './components/import-from-cvat-page/styles.scss';
+import './components/users-page/styles.scss';
 import './components/annotation-page/styles.scss';
 import './components/annotation-page/attribute-annotation-workspace/styles.scss';
 import './components/annotation-page/canvas/grid-layout/styles.scss';

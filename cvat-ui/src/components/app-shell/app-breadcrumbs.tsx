@@ -232,6 +232,10 @@ function AppBreadcrumbs(): JSX.Element {
             return buildCrumbItems([{ label: 'Requests' }]);
         }
 
+        if (matchPath(pathname, { path: '/users', exact: true })) {
+            return buildCrumbItems([{ label: 'Users' }]);
+        }
+
         if (matchPath(pathname, { path: '/import', exact: true })) {
             return buildCrumbItems([{ label: 'Import data' }]);
         }
