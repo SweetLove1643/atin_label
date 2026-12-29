@@ -26,6 +26,7 @@ from cvat.apps.engine.tests.utils import (
     get_paginated_collection,
 )
 from cvat.apps.iam.models import User
+from cvat.apps.organizations.models import Membership, Organization
 
 LAMBDA_ROOT_PATH = "/api/lambda"
 LAMBDA_FUNCTIONS_PATH = f"{LAMBDA_ROOT_PATH}/functions"
@@ -68,6 +69,16 @@ with open(path) as f:
 path = os.path.join(os.path.dirname(__file__), "assets", "functions.json")
 with open(path) as f:
     functions = json.load(f)
+
+
+def create_organization(slug: str, owner: User, members: dict[User, str]) -> Organization:
+    # Organizations have no API any more, but the access rules still know them.
+    organization = Organization.objects.create(slug=slug, name=slug, owner=owner)
+    for user, role in {owner: Membership.OWNER, **members}.items():
+        Membership.objects.create(
+            organization=organization, user=user, role=role, is_active=True
+        )
+    return organization
 
 
 class _LambdaTestCaseBase(ApiTestBase):
@@ -1946,35 +1957,8 @@ class Issue4996_Cases(_LambdaTestCaseBase):
     # We need to check that job assignee can call functions in the assigned jobs
     # This requires to pass the job id in the call request.
 
-    def _create_org(self, *, owner: int, members: dict[int, str] = None) -> dict:
-        org = self._post_request(
-            "/api/organizations",
-            user=owner,
-            data={
-                "slug": "testorg",
-                "name": "test Org",
-            },
-        )
-        assert org.status_code == status.HTTP_201_CREATED
-        org = org.json()
-
-        for uid, role in members.items():
-            user = self._get_request("/api/users/self", user=uid)
-            assert user.status_code == status.HTTP_200_OK
-            user = user.json()
-
-            invitation = self._post_request(
-                "/api/invitations",
-                user=owner,
-                data={
-                    "email": user["email"],
-                    "role": role,
-                },
-                query_params={"org_id": org["id"]},
-            )
-            assert invitation.status_code == status.HTTP_201_CREATED
-
-        return org
+    def _create_org(self, *, owner: User, members: dict[User, str]) -> dict:
+        return {"id": create_organization("testorg", owner, members).id}
 
     def _set_task_assignee(self, task: int, assignee: int | None):
         response = self._patch_request(

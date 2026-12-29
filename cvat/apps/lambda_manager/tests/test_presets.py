@@ -11,7 +11,11 @@ from cvat.apps.engine.models import Project
 from cvat.apps.engine.tests.utils import get_paginated_collection
 from cvat.apps.iam.models import User
 from cvat.apps.lambda_manager.models import AutolabelPreset
-from cvat.apps.lambda_manager.tests.test_lambda import LAMBDA_ROOT_PATH, _LambdaTestCaseBase
+from cvat.apps.lambda_manager.tests.test_lambda import (
+    LAMBDA_ROOT_PATH,
+    _LambdaTestCaseBase,
+    create_organization,
+)
 
 PRESETS_PATH = f"{LAMBDA_ROOT_PATH}/presets"
 
@@ -73,22 +77,7 @@ class AutolabelPresetApiTests(_LambdaTestCaseBase):
         return resp.json()
 
     def _create_org_with_members(self, slug: str, owner: User, members: dict[User, str]) -> dict:
-        org_resp = self._post_request(
-            "/api/organizations",
-            owner,
-            data={"slug": slug, "name": f"Org {slug}"},
-        )
-        self.assertEqual(org_resp.status_code, status.HTTP_201_CREATED, org_resp.content)
-        org = org_resp.json()
-        for member_user, role in members.items():
-            inv_resp = self._post_request(
-                "/api/invitations",
-                owner,
-                data={"email": member_user.email, "role": role},
-                query_params={"org_id": org["id"]},
-            )
-            self.assertEqual(inv_resp.status_code, status.HTTP_201_CREATED, inv_resp.content)
-        return org
+        return {"id": create_organization(slug, owner, members).id}
 
     def setUp(self):
         super().setUp()
