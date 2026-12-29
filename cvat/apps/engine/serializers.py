@@ -52,6 +52,7 @@ from cvat.apps.engine.cloud_provider import (
 from cvat.apps.engine.label_colors import get_label_color
 from cvat.apps.engine.log import ServerLogManager
 from cvat.apps.engine.media_io.frame_provider import TaskFrameProvider
+from cvat.apps.engine.model_code import MODEL_CODE_LENGTH, validate_new_model_code
 from cvat.apps.engine.permissions import ProjectPermission, TaskPermission
 from cvat.apps.engine.rq import RunningBackgroundProcessesError, update_org_related_data_in_rq_jobs
 from cvat.apps.engine.statistics import (
@@ -1406,6 +1407,9 @@ class JobReadSerializer(serializers.ModelSerializer):
     bug_tracker = serializers.CharField(
         max_length=2000, source="get_bug_tracker", allow_null=True, read_only=True
     )
+    effective_model_code = serializers.CharField(
+        source="segment.task.effective_model_code", allow_null=True, read_only=True
+    )
     labels = LabelsSummarySerializer(source="*")
     issues = IssuesSummarySerializer(source="*")
     target_storage = StorageSerializer(required=False, allow_null=True)
@@ -1428,6 +1432,7 @@ class JobReadSerializer(serializers.ModelSerializer):
             "mode",
             "media_type",
             "bug_tracker",
+            "effective_model_code",
             "status",
             "stage",
             "state",
@@ -3279,7 +3284,9 @@ class TaskReadListSerializer(serializers.ListSerializer):
             visible_projects_queryset = models.Project.objects.filter(id__in=page_project_ids)
             visible_projects = {
                 p.id: p
-                for p in visible_projects_perm.filter(visible_projects_queryset).only("id", "name")
+                for p in visible_projects_perm.filter(visible_projects_queryset).only(
+                    "id", "name", "model_code"
+                )
             }
 
             page_storage_ids = set(
@@ -3322,6 +3329,7 @@ class TaskReadListSerializer(serializers.ListSerializer):
 
 @extend_schema_serializer(deprecate_fields=["organization"])
 class TaskReadSerializer(serializers.ModelSerializer):
+    effective_model_code = serializers.CharField(allow_null=True, read_only=True)
     data_chunk_size = serializers.ReadOnlyField(source="data.chunk_size", required=False)
     data_compressed_chunk_type = serializers.ChoiceField(
         source="data.compressed_chunk_type",
@@ -3382,6 +3390,8 @@ class TaskReadSerializer(serializers.ModelSerializer):
             "owner",
             "assignee",
             "bug_tracker",
+            "model_code",
+            "effective_model_code",
             "created_date",
             "updated_date",
             "overlap",
@@ -3468,6 +3478,9 @@ class TaskWriteSerializer(WriteOnceMixin, serializers.ModelSerializer, OrgTransf
     labels = LabelSerializer(many=True, source="label_set", partial=True, required=False)
     owner_id = serializers.IntegerField(write_only=True, allow_null=True, required=False)
     assignee_id = serializers.IntegerField(write_only=True, allow_null=True, required=False)
+    model_code = serializers.CharField(
+        required=False, allow_null=True, max_length=MODEL_CODE_LENGTH
+    )
     project_id = serializers.IntegerField(required=False, allow_null=True)
     organization_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     target_storage = StorageSerializer(required=False, allow_null=False)
@@ -3494,6 +3507,7 @@ class TaskWriteSerializer(WriteOnceMixin, serializers.ModelSerializer, OrgTransf
             "owner_id",
             "assignee_id",
             "bug_tracker",
+            "model_code",
             "overlap",
             "segment_size",
             "labels",
@@ -3519,6 +3533,11 @@ class TaskWriteSerializer(WriteOnceMixin, serializers.ModelSerializer, OrgTransf
         if getattr(self.context.get("view"), "action", "") == "create":
             for field in self.Meta.update_only_fields:
                 self.fields.pop(field)
+
+    def validate_model_code(self, value):
+        return validate_new_model_code(
+            value, current=self.instance.model_code if self.instance else None
+        )
 
     def to_representation(self, instance):
         serializer = TaskReadSerializer(instance, context=self.context)
@@ -3597,7 +3616,8 @@ class TaskWriteSerializer(WriteOnceMixin, serializers.ModelSerializer, OrgTransf
         validated_data: dict[str, Any],
         update_fields: list[str],
     ):
-        for field_name in ("name", "bug_tracker", "subset", "owner_id", "assignee_id"):
+        field_names = ("name", "bug_tracker", "model_code", "subset", "owner_id", "assignee_id")
+        for field_name in field_names:
             if field_name in validated_data and (
                 field_value := validated_data[field_name]
             ) != getattr(instance, field_name):
@@ -3872,6 +3892,7 @@ class ProjectReadSerializer(serializers.ModelSerializer):
             "assignee",
             "guide_id",
             "bug_tracker",
+            "model_code",
             "task_subsets",
             "created_date",
             "updated_date",
@@ -3918,6 +3939,9 @@ class ProjectWriteSerializer(serializers.ModelSerializer, OrgTransferableMixin):
     )
     owner_id = serializers.IntegerField(write_only=True, allow_null=True, required=False)
     assignee_id = serializers.IntegerField(write_only=True, allow_null=True, required=False)
+    model_code = serializers.CharField(
+        required=False, allow_null=True, max_length=MODEL_CODE_LENGTH
+    )
     organization_id = serializers.IntegerField(write_only=True, allow_null=True, required=False)
 
     target_storage = StorageSerializer(write_only=True, required=False)
@@ -3931,6 +3955,7 @@ class ProjectWriteSerializer(serializers.ModelSerializer, OrgTransferableMixin):
             "owner_id",
             "assignee_id",
             "bug_tracker",
+            "model_code",
             "target_storage",
             "source_storage",
             "organization_id",
@@ -3943,6 +3968,11 @@ class ProjectWriteSerializer(serializers.ModelSerializer, OrgTransferableMixin):
         if not self.partial:
             for field in self.Meta.update_only_fields:
                 self.fields.pop(field)
+
+    def validate_model_code(self, value):
+        return validate_new_model_code(
+            value, current=self.instance.model_code if self.instance else None
+        )
 
     def to_representation(self, instance):
         serializer = ProjectReadSerializer(instance, context=self.context)
@@ -3990,7 +4020,7 @@ class ProjectWriteSerializer(serializers.ModelSerializer, OrgTransferableMixin):
         validated_data: dict[str, Any],
         update_fields: list[str],
     ):
-        for field_name in ("name", "bug_tracker", "owner_id", "assignee_id"):
+        for field_name in ("name", "bug_tracker", "model_code", "owner_id", "assignee_id"):
             if field_name in validated_data and (
                 field_value := validated_data[field_name]
             ) != getattr(instance, field_name):

@@ -47,6 +47,7 @@ from cvat.apps.dataset_manager.views import (
 from cvat.apps.engine import models
 from cvat.apps.engine.cache import MediaCache
 from cvat.apps.engine.log import ServerLogManager
+from cvat.apps.engine.model_code import is_model_code
 from cvat.apps.engine.models import DataChoice, StorageChoice, TaskMode
 from cvat.apps.engine.serializers import (
     AnnotationGuideWriteSerializer,
@@ -221,9 +222,13 @@ class _TaskBackupBase(_BackupBase):
     DATA_DIRNAME = "data"
 
     def _prepare_task_meta(self, task):
+        if not is_model_code(task.get("model_code")):
+            task.pop("model_code", None)
+
         allowed_fields = {
             "name",
             "bug_tracker",
+            "model_code",
             "status",
             "subset",
             "labels",
@@ -1339,8 +1344,12 @@ class _ProjectBackupBase(_BackupBase):
     TASKNAME_TEMPLATE = "task_{}"
 
     def _prepare_project_meta(self, project):
+        if not is_model_code(project.get("model_code")):
+            project.pop("model_code", None)
+
         allowed_fields = {
             "bug_tracker",
+            "model_code",
             "labels",
             "name",
             "status",

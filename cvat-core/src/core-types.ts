@@ -37,6 +37,7 @@ export interface MLModelLabel {
 export interface SerializedModel {
     id?: string | number;
     name?: string;
+    code?: string;
     labels_v2?: MLModelLabel[];
     supported_shape_types?: ShapeType[];
     description?: string;
