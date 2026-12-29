@@ -19,9 +19,12 @@
 
         > .cvat-project-page-tasks-filters-wrapper {
             display: flex;
+            flex-wrap: wrap;
             justify-content: space-between;
             align-items: center;
-            width: 100%;
+            gap: $grid-unit-size;
+            flex: 1;
+            min-width: 0;
 
             > div {
                 > *:not(:last-child) {
@@ -35,7 +38,11 @@
                 width: $grid-unit-size * 32;
             }
 
-            margin-right: $grid-unit-size * 4;
+            margin-right: $grid-unit-size * 2;
+        }
+
+        > .cvat-create-task-dropdown {
+            flex: none;
         }
     }
 }
