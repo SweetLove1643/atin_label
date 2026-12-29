@@ -194,7 +194,7 @@ export class SuggestionStore<Result, Handled> {
                     this.results.delete(this.results.keys().next().value as string);
                 }
             }
-        } catch (error: unknown) {
+        } catch {
             if (signature === this.signature) this.failed.add(key);
         } finally {
             this.running = false;
