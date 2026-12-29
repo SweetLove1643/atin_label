@@ -154,3 +154,13 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - **22:46 Hết quota 5 giờ** (cấp lại 02:58). P5-4, P7-2, P4-3 đang dở. P4-3 không còn `chart.js` nên vẽ biểu đồ bằng SVG.
 - **Cần chỉnh:** nút "+" ở trang project bị bóp hẹp khi cửa sổ rộng 1440.
 - **23:35 Tạm dừng theo yêu cầu của bạn:** huỷ lịch hẹn 03:04, dừng 3 bộ chạy agy đang chờ quota. Code dở của P7-2 lưu ở nhánh `agy/P7-2-sam2`; P5-4 và P4-3 chưa có code. Xoá CVAT gốc dựng tạm trên máy dev (chỉ có dữ liệu mẫu). Script kiểm tra chuyển vào `dev/qc/`. App trên server vẫn chạy.
+
+## 2026-12-29: làm nốt các task còn lại
+
+- **18:47–19:06** Theo yêu cầu, thay agy bằng 6 agent Claude chạy song song, mỗi agent một worktree: P5-4 + giao diện P7-3, P7-2 + engine P7-3, P4-3, P5-2, P5-5, P7-1. Bạn báo hết token tuần nên 19:06 dừng 4 agent còn chạy; code của cả 6 đã commit và gộp trước đó.
+- **Gộp code:** 1 xung đột (`detector-runner.tsx`), giữ cả hai phía. Sửa 1 lỗi kiểu, 1 lỗi lint.
+- **Test tự động trên bản gộp:** backend `lambda_manager` 142 đạt (5 bỏ qua sẵn có), AI engine 110/110, kiểm tra kiểu, lint, build đạt.
+- **Tìm ra nguyên nhân test engine lúc đạt lúc lỗi:** bài test chỉ cho 0,5 giây để đọc file model, máy bận là quá giờ. Đã nâng lên 3 giây.
+- **Thử thật trên trình duyệt:** K1, K5, K7, K8 (3 tài khoản) đạt; zoom, vẽ, kéo box đúng toạ độ; lưu lỗi hiện "Save failed"; phím `w`/`y`/`u` chạy đúng.
+- **JavaScript lần tải đầu:** 10,1 MB xuống 6,4 MB (giảm 37%, chỉ tiêu 40%).
+
