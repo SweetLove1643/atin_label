@@ -56,6 +56,8 @@ import ConfidenceThreshold from 'components/annotation-page/standard-workspace/c
 import ReautoPreview, {
     mergeReautoStates, ReautoModeSelect, type ReautoOptions, type ReautoPreviewData,
 } from './reauto-preview';
+import createStatesFromDetections, { type DetectorResults } from './detection-states';
+import { setReautoPreviewOpen } from './reauto-preview-flag';
 import TextPromptRunner from './text-prompt-runner';
 import withVisibilityHandling from './handle-popover-visibility';
 import ToolsTooltips from './interactor-tooltips';
@@ -232,11 +234,6 @@ interface State {
     reautoOptions: ReautoOptions;
     reautoAccepting: boolean;
 }
-
-type DetectorResults = Extract<
-    Awaited<ReturnType<typeof core.lambda.call>>,
-    { tags: unknown[]; shapes: unknown[]; tracks: unknown[] }
->;
 
 function trackedRectangleMapper(shape: MinimalShape): MinimalShape {
     return {
@@ -458,11 +455,13 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
 
         this.checkTrackedStates(prevProps);
         this.checkReautoPreview(prevProps);
+        setReautoPreviewOpen(!!this.state.reautoPreview);
     }
 
     public componentWillUnmount(): void {
         this.mounted = false;
         this.detectorRequestID += 1;
+        setReautoPreviewOpen(false);
         this.updateTrackerControls(null);
         const { canvasInstance } = this.props;
         onRemoveAnnotations(null);
@@ -1543,65 +1542,6 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
         }
     };
 
-    private createStatesFromDetections(result: DetectorResults, frame: number): ObjectState[] {
-        const { jobInstance, currentZOrder } = this.props;
-
-        function loadAttributes(attributes: { spec_id: number; value: string }[]): Record<number, string> {
-            return Object.fromEntries(attributes.map((a) => [a.spec_id, a.value]));
-        }
-
-        const tagStates = result.tags.map((tag) => {
-            const jobLabel = jobInstance.labels
-                .find((jLabel) => jLabel.id === tag.label_id)!;
-
-            return new core.classes.ObjectState({
-                attributes: loadAttributes(tag.attributes),
-                frame,
-                label: jobLabel,
-                objectType: ObjectType.TAG,
-                source: core.enums.Source.AUTO,
-            });
-        });
-
-        const shapeStates = result.shapes.map((shape) => {
-            const jobLabel = jobInstance.labels
-                .find((jLabel) => jLabel.id === shape.label_id)!;
-
-            return new core.classes.ObjectState({
-                attributes: loadAttributes(shape.attributes),
-                elements: shape.elements?.map((element) => {
-                    const jobSublabel = jobLabel.structure!.sublabels
-                        .find((sublabel) => sublabel.id === element.label_id)!;
-
-                    return {
-                        attributes: loadAttributes(element.attributes),
-                        frame,
-                        label: jobSublabel,
-                        objectType: ObjectType.SHAPE,
-                        occluded: element.occluded,
-                        outside: element.outside,
-                        points: element.points,
-                        score: element.score,
-                        shapeType: element.type,
-                        source: core.enums.Source.AUTO,
-                    };
-                }),
-                frame,
-                label: jobLabel,
-                objectType: ObjectType.SHAPE,
-                occluded: shape.occluded,
-                points: shape.points,
-                rotation: shape.rotation,
-                score: shape.score,
-                shapeType: shape.type,
-                source: core.enums.Source.AUTO,
-                zOrder: currentZOrder,
-            });
-        });
-
-        return [...tagStates, ...shapeStates];
-    }
-
     private async runDetector(
         model: MLModel,
         body: Partial<AnnotateTaskRequestBody> & { text_prompts?: string[] },
@@ -1626,7 +1566,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             }) as DetectorResults;
             if (isOutdated()) return;
 
-            const results = this.createStatesFromDetections(result, frame);
+            const results = createStatesFromDetections(result, frame, jobInstance.labels, this.props.currentZOrder);
             const existing = await jobInstance.annotations.get(frame, false, []);
             if (isOutdated()) return;
 
