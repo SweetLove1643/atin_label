@@ -65,9 +65,9 @@ Nguồn: [review_by_onwer.md](review_by_onwer.md), 2026-12-29. **Trạng thái t
 | R3-2 | Đã merge, đã mở thử mọi trang |
 | R3-3 | Đã merge, đã mở thử mọi trang |
 | R3-4 | Đã merge, đã mở thử mọi trang |
-| R4-1 | Đã merge, chưa thử trên trình duyệt |
-| R4-2 | Đã merge, chưa thử trên trình duyệt |
-| R4-3 | Đã merge, chưa thử trên trình duyệt |
-| R4-4 | Đã merge, chưa thử trên trình duyệt |
-| R5 | Đang làm |
+| R4-1 | Đã merge, đã thử |
+| R4-2 | Đã merge, đã thử |
+| R4-3 | Đã merge, đã thử |
+| R4-4 | Đã merge, đã thử |
+| R5 | Đã merge, đang thử với model thật |
 | R6 | Xong |

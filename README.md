@@ -6,11 +6,13 @@
 
 | Nhóm | Có gì |
 | :-- | :-- |
+| Model gợi ý khi mở ảnh | Gắn mã 5 số của model vào project/task; mở ảnh là có gợi ý. Apply all (`Shift+A`), Reject all (`Shift+R`), hoặc bấm nhận từng object |
 | Autolabel | Chạy cho task, job hoặc nhiều task cùng lúc; chạy lại riêng ảnh lỗi; hoàn tác cả lượt |
 | Re-autolabel từng ảnh | Xem trước, kéo ngưỡng để lọc, 3 chế độ: thay nhãn auto, chỉ thêm phần thiếu, thay tất cả |
 | SAM 2 | Bấm vào vật thể để ra mask |
 | Tìm bằng chữ | Nhập mô tả bằng tiếng Anh, ví dụ `bus`, để tìm vật thể |
 | Quản lý model | Thêm, thử, bật/tắt, thay weight, quay lại bản cũ, xoá ngay trên web |
+| Quản lý tài khoản | Trang Users cho admin: tạo, sửa, khoá, xoá, đặt mật khẩu mới |
 | Thống kê | Project, task, job; xuất CSV |
 | Editor | Tự lưu mỗi 2 phút, trạng thái lưu, duyệt box kém tin cậy (`w` tới, `y` giữ, `u` xoá) |
 | Chuyển dữ liệu | Import file Backup từ CVAT |
@@ -19,7 +21,7 @@
 
 - Cài đặt, cập nhật, backup, quay lại bản cũ: [docs/van-hanh.md](docs/van-hanh.md).
 - Tải model SAM 2 và tìm bằng chữ (một lần): `docker exec atinlabel-ai_engine-1 python -m scripts.download_weights sam2-small text-small`.
-- Kế hoạch và tình trạng: [docs/README.md](docs/README.md), [docs/10-tinh-trang-va-viec-con-lai.md](docs/10-tinh-trang-va-viec-con-lai.md).
+- Kế hoạch và tình trạng: [docs/README.md](docs/README.md), [docs/11-ke-hoach-v1.2.md](docs/11-ke-hoach-v1.2.md).
 
 ## Mã nguồn
 
