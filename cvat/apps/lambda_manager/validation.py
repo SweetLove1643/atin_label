@@ -13,6 +13,8 @@ from rest_framework import status
 SAFE_MODEL_NAME_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$")
 SAFE_UPLOAD_ID_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 SAFE_SHA256_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
+MAX_TEXT_PROMPTS = 10
+MAX_TEXT_PROMPT_LENGTH = 64
 
 
 def validate_safe_model_name(name: str) -> str:
@@ -93,3 +95,26 @@ def validate_sha256_hex(value: str) -> str:
             code=status.HTTP_400_BAD_REQUEST,
         )
     return cleaned.lower()
+
+
+def validate_text_prompts(prompts: object) -> list[str]:
+    """Validate text prompts; return them stripped and without duplicates, in order."""
+
+    def fail(message: str) -> ValidationError:
+        return ValidationError(message, code=status.HTTP_400_BAD_REQUEST)
+
+    if not isinstance(prompts, list) or not prompts:
+        raise fail("text_prompts must be a non-empty list of strings")
+    if len(prompts) > MAX_TEXT_PROMPTS:
+        raise fail(f"text_prompts must contain at most {MAX_TEXT_PROMPTS} items")
+
+    result: list[str] = []
+    for prompt in prompts:
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise fail("text_prompts must contain non-empty strings")
+        cleaned = prompt.strip()
+        if len(cleaned) > MAX_TEXT_PROMPT_LENGTH:
+            raise fail(f"Each text prompt must be at most {MAX_TEXT_PROMPT_LENGTH} characters long")
+        if cleaned not in result:
+            result.append(cleaned)
+    return result

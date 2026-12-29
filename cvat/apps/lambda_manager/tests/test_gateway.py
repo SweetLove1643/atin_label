@@ -702,6 +702,95 @@ class AIEngineGatewayUnitTests(_LambdaTestCaseBase):
         # Must not attempt /interact-file when /interact failed with 500
         self.assertFalse(any(c["url"].endswith("/interact-file") for c in err_session.calls))
 
+    def test_interactor_frame_key_changes_when_the_image_of_a_frame_is_replaced(self):
+        task = self._create_task(
+            {"name": "sam2_replaced_frame", "labels": [{"name": "object"}]},
+            self._generate_task_images(2),
+            owner=self.owner,
+        )
+        db_task = Task.objects.get(pk=task["id"])
+        build_key = LambdaFunction._build_interactor_frame_key
+        original = build_key(db_task, 0, None)
+        self.assertEqual(build_key(db_task, 0, None), original)
+
+        # this is what choosing other honeypot frames does
+        other = db_task.data.images.get(frame=1)
+        db_task.data.images.filter(frame=0).update(path=other.path, real_frame=1)
+        self.assertNotEqual(build_key(db_task, 0, None), original)
+
+        roi = {"xtl": 0, "ytl": 0, "xbr": 200, "ybr": 200}
+        long_key = build_key(db_task, 0, roi)
+        self.assertLessEqual(len(long_key), 256)
+
+    def test_text_detector_returns_prompts_as_labels(self):
+        task = self._create_task(
+            {"name": "text_detector", "labels": [{"name": "object"}]},
+            self._generate_task_images(1),
+            owner=self.owner,
+        )
+        meta = {"kind": "detector", "output_type": "rectangle", "version": 1, "labels": []}
+        functions = {
+            "text_model": {**meta, "id": "text_model", "supports_text_prompts": True},
+            "plain_model": {**meta, "id": "plain_model"},
+        }
+
+        def responder(method, url, **kwargs):
+            if method == "GET":
+                if url.endswith("/v1/functions"):
+                    return _MockResponse(200, list(functions.values()))
+                return _MockResponse(200, functions[url.rsplit("/", 1)[1]])
+            return _MockResponse(
+                200,
+                [
+                    {
+                        "confidence": "0.420000",
+                        "label": prompt,
+                        "points": [1.0, 2.0, 5.0, 6.0],
+                        "type": "rectangle",
+                    }
+                    for prompt in json.loads(kwargs["data"]["text_prompts"])
+                ],
+            )
+
+        session = _FakeSession(responder)
+        with (
+            override_settings(AI_ENGINE_URL="http://ai-engine:8081", AI_ENGINE_API_KEY="k"),
+            mock.patch(
+                "cvat.apps.lambda_manager.gateways._get_thread_session", return_value=session
+            ),
+        ):
+            listed = self._get_request(LAMBDA_FUNCTIONS_PATH, self.admin).json()
+            self.assertEqual(
+                {f["id"]: f["supports_text_prompts"] for f in listed},
+                {"text_model": True, "plain_model": False},
+            )
+
+            def call(func_id="text_model", **data):
+                return self._post_request(
+                    f"{LAMBDA_FUNCTIONS_PATH}/{func_id}",
+                    self.admin,
+                    data={"task": task["id"], "frame": 0, **data},
+                )
+
+            response = call(text_prompts=[" red helmet ", "red helmet", "dog"], roi=[10, 10, 25, 25])
+            self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+            shapes = response.json()["shapes"]
+            self.assertEqual([s["label"] for s in shapes], ["red helmet", "dog"])
+            self.assertEqual(shapes[0]["score"], 0.42)
+            self.assertEqual(shapes[0]["confidence"], 0.42)
+            self.assertEqual(shapes[0]["points"], [11.0, 12.0, 15.0, 16.0])
+
+            posts = sum(1 for c in session.calls if c["method"] == "POST")
+            for prompts in (None, [], "dog", [1], [" "], ["x" * 65], [f"p{i}" for i in range(11)]):
+                with self.subTest(prompts=prompts):
+                    response = call(text_prompts=prompts)
+                    self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                    self.assertIn("text_prompts" if prompts != ["x" * 65] else "64", str(response.data))
+            response = call("plain_model", text_prompts=["dog"])
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertIn("does not support text prompts", str(response.data))
+            self.assertEqual(sum(1 for c in session.calls if c["method"] == "POST"), posts)
+
     def test_interactor_online_call_with_browser_session_and_csrf(self):
         model_id = "atin_model_sam21_tiny_interactor"
         task = self._create_task(

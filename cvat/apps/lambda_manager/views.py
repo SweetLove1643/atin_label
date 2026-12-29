@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import math
@@ -106,6 +107,7 @@ from cvat.apps.lambda_manager.utils import ROIHelper
 from cvat.apps.lambda_manager.validation import (
     validate_safe_model_name,
     validate_sha256_hex,
+    validate_text_prompts,
     validate_upload_filename,
     validate_upload_id,
 )
@@ -219,6 +221,9 @@ class LambdaFunction:
         self.name = data.get("name") or self.id
         self.output_type = data.get("output_type") or "auto"
         self.defaults = data.get("defaults") or {}
+        self.supports_text_prompts = (
+            self.kind is FunctionKind.DETECTOR and data.get("supports_text_prompts") is True
+        )
         self.min_pos_points = int(data.get("min_pos_points", 1))
         self.min_neg_points = int(data.get("min_neg_points", -1))
         self.startswith_box = bool(data.get("startswith_box", False))
@@ -261,7 +266,9 @@ class LambdaFunction:
             "version": self.version,
         }
 
-        if self.kind is FunctionKind.INTERACTOR:
+        if self.kind is FunctionKind.DETECTOR:
+            response["supports_text_prompts"] = self.supports_text_prompts
+        elif self.kind is FunctionKind.INTERACTOR:
             response.update(
                 {
                     "min_pos_points": self.min_pos_points,
@@ -337,7 +344,17 @@ class LambdaFunction:
         threshold = data.get("threshold")
         if threshold is not None:
             payload.update({"threshold": threshold})
-        mapping = data.get("mapping", {})
+        if self.kind == FunctionKind.DETECTOR and (
+            self.supports_text_prompts or "text_prompts" in data
+        ):
+            if not self.supports_text_prompts:
+                raise ValidationError(
+                    f"`{self.id}` lambda function does not support text prompts",
+                    code=status.HTTP_400_BAD_REQUEST,
+                )
+            data["text_prompts"] = validate_text_prompts(mandatory_arg("text_prompts"))
+            payload["text_prompts"] = data["text_prompts"]
+        mapping = {} if self.supports_text_prompts else data.get("mapping", {})
         requested_roi = data.get("roi")
         roi = None
         signer = None
@@ -572,11 +589,6 @@ class LambdaFunction:
                     ),
                 }
             )
-            if "output_type" in data:
-                payload["output_type"] = data["output_type"]
-            text_prompts = data.get("text_prompts", None)
-            if text_prompts:
-                payload["text_prompts"] = text_prompts
         elif self.kind == FunctionKind.REID:
             payload.update(
                 {
@@ -716,7 +728,14 @@ class LambdaFunction:
                     attributes.append({"name": db_attr["name"], "value": attr["value"]})
             return attributes
 
-        if self.kind == FunctionKind.DETECTOR:
+        if self.kind == FunctionKind.DETECTOR and self.supports_text_prompts:
+            # Prompts are not task labels: the user chooses a label for the results in the UI.
+            response = self._convert_text_detections(response, frame=data["frame"])
+            if roi:
+                ROIHelper.translate_detector_shapes(
+                    response["shapes"], dx=roi["xtl"], dy=roi["ytl"]
+                )
+        elif self.kind == FunctionKind.DETECTOR:
             response_filtered = []
 
             for item in response:
@@ -791,18 +810,49 @@ class LambdaFunction:
         return self is not None and self.kind == FunctionKind.DETECTOR
 
     @staticmethod
+    def _convert_text_detections(items: list, *, frame: int) -> dict[str, list]:
+        shapes = []
+        for item in items:
+            score = DetectionResultConverter._parse_score(item.get("confidence"))
+            shapes.append(
+                {
+                    "frame": frame,
+                    "label": item["label"],
+                    "label_id": None,
+                    "type": item["type"],
+                    "points": item["points"],
+                    "score": score,
+                    "confidence": score,
+                    "source": "auto",
+                    "attributes": [],
+                    "group": None,
+                    "occluded": False,
+                    "outside": False,
+                    "z_order": 0,
+                    "rotation": 0,
+                }
+            )
+        return {"tags": [], "shapes": shapes}
+
+    @staticmethod
     def _build_interactor_frame_key(
         db_task: Task,
         frame: int,
         roi: dict[str, Any] | None,
     ) -> str:
-        data_id = getattr(db_task, "data_id", None) or 0
+        key = f"task:{db_task.id}:data:{db_task.data_id or 0}:frame:{frame}"
+        # A validation (honeypot) frame can be replaced by another image under the same number.
+        image = (
+            db_task.data.images.filter(frame=frame).values_list("path", "real_frame").first()
+            if db_task.data
+            else None
+        )
+        if image is not None:
+            path_hash = hashlib.sha256(image[0].encode()).hexdigest()[:16]
+            key += f":image:{path_hash}:{image[1]}"
         if roi is not None:
-            return (
-                f"task:{db_task.id}:data:{data_id}:frame:{frame}:"
-                f"roi:{roi['xtl']},{roi['ytl']},{roi['xbr']},{roi['ybr']}"
-            )
-        return f"task:{db_task.id}:data:{data_id}:frame:{frame}:full"
+            return f"{key}:roi:{roi['xtl']},{roi['ytl']},{roi['xbr']},{roi['ybr']}"
+        return f"{key}:full"
 
     @staticmethod
     def _get_frame_dimensions(db_task: Task, frame: int) -> tuple[int, int] | None:

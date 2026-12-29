@@ -323,7 +323,16 @@ async def _execute_predict_file(
     output_format: str = "standard",
     cvat_output_type: str = "auto",
     polygon_epsilon: float = 1.0,
+    text_prompts: str | None = None,
 ) -> Any:
+    parsed_prompts = None
+    if text_prompts is not None:
+        try:
+            parsed_prompts = json.loads(text_prompts)
+        except json.JSONDecodeError as exc:
+            raise ValueError("'text_prompts' must be a JSON list of strings") from exc
+        if parsed_prompts is None:
+            raise ValueError("'text_prompts' must be a JSON list of strings")
     parsed_imgsz = normalize_imgsz(imgsz) if imgsz is not None else None
     return await asyncio.to_thread(
         svc.predict_bytes,
@@ -337,6 +346,7 @@ async def _execute_predict_file(
         output_format=output_format,
         cvat_output_type=cvat_output_type,
         polygon_epsilon=polygon_epsilon,
+        **({"text_prompts": parsed_prompts} if parsed_prompts is not None else {}),
     )
 
 
@@ -929,6 +939,7 @@ def create_app(
         format: str = Query(default="standard", pattern="^(standard|cvat)$"),
         output_type: str = Query(default="auto", pattern="^(auto|rectangle|polygon)$"),
         polygon_epsilon: float = Query(default=1.0, ge=0.0),
+        text_prompts: str | None = Form(default=None, description="JSON list of strings"),
     ) -> Any:
         raw_bytes = await file.read()
         try:
@@ -945,6 +956,7 @@ def create_app(
                 output_format=format,
                 cvat_output_type=output_type,
                 polygon_epsilon=polygon_epsilon,
+                text_prompts=text_prompts,
             )
         except Exception as exc:
             _raise_http(exc)

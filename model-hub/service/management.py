@@ -25,6 +25,7 @@ from registry.manager import (
     get_default_registry_file,
     get_model,
     list_models,
+    TEXT_PROMPT_FRAMEWORKS,
     normalize_imgsz,
     register_model,
     registry_lock,
@@ -543,6 +544,8 @@ class ModelManager:
             )
         if resolved_framework == "ultralytics" and ext not in (".pt", ".onnx"):
             raise ValueError("Ultralytics loader expects .pt or .onnx weights")
+        if resolved_framework in TEXT_PROMPT_FRAMEWORKS:
+            raise ValueError("Text detectors are installed with scripts.download_weights")
         if resolved_framework == "sam2" and ext not in (".pt", ".pth"):
             raise ValueError("SAM 2 loader expects local .pt or .pth checkpoint files")
         resolved_kind = resolve_model_kind(kind, framework=resolved_framework)
@@ -831,8 +834,12 @@ class ModelManager:
         meta, staged_weight_path = self._read_upload_meta(valid_id)
         ext = staged_weight_path.suffix.lower()
 
+        if existing["framework"] in TEXT_PROMPT_FRAMEWORKS:
+            raise ValueError("Text detectors are installed with scripts.download_weights")
         if framework is not None and framework != "auto":
             resolved_framework = str(framework)
+        elif existing["framework"] == "sam2":
+            resolved_framework = "sam2"  # the file extension alone would suggest ultralytics
         else:
             try:
                 resolved_framework = infer_framework_from_path(staged_weight_path)

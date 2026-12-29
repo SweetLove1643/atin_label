@@ -6,7 +6,7 @@ Licences:
 - This Model Hub integration: MIT License.
 
 Checkpoints are NEVER downloaded at run time. Download them once using
-``python -m scripts.download_sam2_weights`` before loading a ``sam2`` model.
+``python -m scripts.download_weights`` before loading a ``sam2`` model.
 """
 
 from __future__ import annotations

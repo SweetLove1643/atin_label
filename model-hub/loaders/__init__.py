@@ -8,13 +8,14 @@ from typing import Any
 
 from loaders.base import BaseInteractorLoader, BaseLoader, ImageEmbedding
 
-SUPPORTED_FRAMEWORKS = ("ultralytics", "onnx", "pytorch", "sam2")
+SUPPORTED_FRAMEWORKS = ("ultralytics", "onnx", "pytorch", "sam2", "yolo_world")
 
 _BUILTIN_LOADER_PATHS: dict[str, tuple[str, str]] = {
     "ultralytics": ("loaders.ultralytics_loader", "UltralyticsLoader"),
     "onnx": ("loaders.onnx_loader", "OnnxLoader"),
     "pytorch": ("loaders.pytorch_loader", "PyTorchLoader"),
     "sam2": ("loaders.sam2_loader", "Sam2Loader"),
+    "yolo_world": ("loaders.yolo_world_loader", "YoloWorldLoader"),
 }
 
 _CUSTOM_LOADERS: dict[str, type[BaseLoader]] = {}

@@ -314,25 +314,19 @@ Model Hub hỗ trợ loại `interactor` (`framework: "sam2"`) với bước mã
 - **Trọng số SAM 2.1 (`sam2.1_hiera_*.pt`):** Apache License 2.0.
 - **Mã tích hợp Model Hub / CVAT:** MIT License.
 
-### Chuẩn bị môi trường & tải weight 1 lần (không tải lúc chạy)
-Model Hub **không bao giờ tự tải weight khi đang chạy**. Hãy đo VRAM trống thực tế trước khi chọn cỡ model (`nvidia-smi` hoặc `GET /v1/system`):
+### Tải weight 1 lần (engine không tải lúc chạy)
+Gói `sam2` và `clip` đã có trong image (commit cố định trong `Dockerfile`). Trên máy chủ, chạy script trong một container tạm của image engine, tại thư mục chứa `docker-compose.yml`:
 
 ```bash
-# Xem danh sách biến thể, SHA-256 checksum và giấy phép:
-python3 -m scripts.download_sam2_weights --list
-
-# Tải 1 lần, kiểm tra SHA-256 và tự đăng ký kind=interactor vào registry/models.json:
-python3 -m scripts.download_sam2_weights --variant tiny --register
-# Tuỳ chọn cỡ lớn hơn nếu VRAM còn dư: --variant small | base_plus | large
-
-# Kiểm tra lại checksum bất kỳ lúc nào (không tải mạng):
-python3 -m scripts.download_sam2_weights --variant tiny --verify-only
+# Danh sách model, giấy phép, SHA-256
+docker compose run --rm --no-deps ai_engine python -m scripts.download_weights --list
+# Tải, kiểm tra SHA-256 và đăng ký
+docker compose run --rm --no-deps ai_engine python -m scripts.download_weights sam2-small text-small
+# Kiểm tra lại, không dùng mạng
+docker compose run --rm --no-deps ai_engine python -m scripts.download_weights --verify-only sam2-small text-small
 ```
 
-Cài đặt thư viện SAM 2 trong image hoặc môi trường `cvat_model_hub` (cùng PyTorch CUDA):
-```bash
-pip install "git+https://github.com/facebookresearch/sam2.git"
-```
+File nằm ở `${ATINLABEL_DATA_DIR}/ai_engine/models`, registry ở `${ATINLABEL_DATA_DIR}/ai_engine/registry`. Không cần khởi động lại engine.
 
 ### Giới hạn cache & VRAM dùng chung trên RTX A4000 16 GB
 - `MODEL_HUB_VRAM_FRACTION` (mặc định `0.4`): giới hạn tổng VRAM tiến trình PyTorch cho cả weights detector + weights SAM 2 + tensor embedding GPU đang cache.
@@ -343,3 +337,14 @@ pip install "git+https://github.com/facebookresearch/sam2.git"
 Sau khi đăng ký model `interactor` (vd `atin_model_sam21_tiny_interactor`), nhấn F5 trên trình duyệt, mở **AI Tools (cây đũa thần) -> Prompting**:
 - Lần bấm đầu trên một frame: CVAT gửi `frame_key` + điểm bấm tới `/interact`; khi Model Hub báo thiếu (`428 embedding_not_found`), CVAT mới gửi ảnh để encode và cache.
 - Từ lần bấm thứ hai trên cùng frame (điểm dương, điểm âm, hoặc bounding box): CVAT chỉ gửi `frame_key` + prompts mới, **không gửi lại ảnh** và **không chạy lại image encoder**.
+
+---
+
+## 11. Tìm bằng chữ (YOLO-World v2)
+
+Detector `framework: "yolo_world"` nhận 1 đến 10 cụm từ (mỗi cụm tối đa 64 ký tự, nên dùng tiếng Anh) qua trường form `text_prompts` (JSON list) của `/predict-file`, trả box có `label` là chính cụm từ đó.
+
+- **Lý do chọn:** chạy bằng `ultralytics` đã có trong image. Grounding DINO cần thêm thư viện; YOLOE dùng MobileCLIP, có giấy phép riêng của Apple cho weight.
+- **Giấy phép:** weight YOLO-World v2 và mã `ultralytics` là AGPL-3.0 (giống detector YOLO đang dùng); mã và weight CLIP ViT-B/32 là MIT.
+- Ultralytics không công bố checksum của weight YOLO-World, nên script ghi hash lần tải đầu vào `<file>.sha256` và so sánh ở các lần sau.
+- Bộ mã hoá chữ chạy trên CPU, không dùng VRAM. Loader không gọi `set_classes` của ultralytics vì hàm đó tự cài gói và tải CLIP.

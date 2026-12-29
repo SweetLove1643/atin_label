@@ -1,8 +1,7 @@
-"""Unit and HTTP integration tests for SAM 2 interactor, EmbeddingCache, and downloader."""
+"""Unit and HTTP integration tests for SAM 2 interactor and EmbeddingCache."""
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import sys
@@ -30,14 +29,6 @@ from loaders.base import (
 )
 from loaders.sam2_loader import SAM2_MODEL_CONFIGS, Sam2Loader, infer_sam2_model_cfg
 from registry.manager import get_model, register_model, update_model, validate_model_record
-from scripts.download_sam2_weights import (
-    INTEGRATION_CODE_LICENSE,
-    SAM2_CODE_LICENSE,
-    SAM2_VARIANTS,
-    SAM2_WEIGHTS_LICENSE,
-    compute_sha256,
-    download_sam2_weights,
-)
 from service.functions import build_cvat_function_metadata
 from service.inspector import inspect_weights_in_process
 from service.runtime import (
@@ -797,74 +788,3 @@ def test_sam2_loader_local_only_mocked_runtime_and_inspector(tmp_path: Path, mon
         eng.close()
     finally:
         _CUSTOM_LOADERS.pop("sam2", None)
-
-
-def test_download_sam2_weights_verify_idempotent_mismatch_and_register(tmp_path: Path):
-    assert SAM2_CODE_LICENSE.startswith("Apache-2.0")
-    assert SAM2_WEIGHTS_LICENSE.startswith("Apache-2.0")
-    assert INTEGRATION_CODE_LICENSE.startswith("MIT")
-    assert set(SAM2_VARIANTS) == {"tiny", "small", "base_plus", "large"}
-
-    models_dir = tmp_path / "models"
-    reg_file = tmp_path / "models.json"
-    payload = b"fake-sam2-checkpoint-payload"
-    good_sha = hashlib.sha256(payload).hexdigest()
-    opener_calls: list[str] = []
-
-    class _FakeHttpResp(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            self.close()
-            return False
-
-    def fake_opener(url: str):
-        opener_calls.append(url)
-        return _FakeHttpResp(payload)
-
-    # 1. Checksum mismatch deletes .part and leaves no target file
-    with pytest.raises(ValueError, match="SHA-256 mismatch"):
-        download_sam2_weights(
-            variant="tiny",
-            models_dir=models_dir,
-            expected_sha256="0" * 64,
-            opener=fake_opener,
-        )
-    assert not (models_dir / "sam2.1_hiera_tiny.pt").exists()
-    assert list(models_dir.glob(".*.part")) == []
-
-    # 2. First valid download + registration
-    opener_calls.clear()
-    res1 = download_sam2_weights(
-        variant="tiny",
-        models_dir=models_dir,
-        expected_sha256=good_sha,
-        register=True,
-        registry_file=reg_file,
-        opener=fake_opener,
-    )
-    assert res1["status"] == "downloaded"
-    assert len(opener_calls) == 1
-    assert compute_sha256(res1["path"]) == good_sha
-    rec = get_model(res1["registered_model"], registry_file=reg_file)
-    assert rec["kind"] == "interactor"
-    assert rec["framework"] == "sam2"
-
-    # 3. Repeat call skips network download cleanly
-    res2 = download_sam2_weights(
-        variant="tiny",
-        models_dir=models_dir,
-        expected_sha256=good_sha,
-        opener=lambda _url: (_ for _ in ()).throw(AssertionError("Should not re-download")),
-    )
-    assert res2["status"] == "already_verified"
-
-    # 4. --verify-only verifies existing file without network
-    res3 = download_sam2_weights(
-        variant="tiny",
-        models_dir=models_dir,
-        expected_sha256=good_sha,
-        verify_only=True,
-    )
-    assert res3["status"] == "verified"

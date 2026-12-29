@@ -639,11 +639,17 @@ class AIEngineGateway:
         if output_type in _VALID_OUTPUT_TYPES:
             params["output_type"] = output_type
 
+        text_prompts = payload.get("text_prompts")
+        extra: dict[str, Any] = {}
+        if text_prompts:
+            extra["data"] = {"text_prompts": json.dumps(text_prompts)}
+
         quoted_id = urllib.parse.quote(str(func.id), safe="")
         return self._request(
             "POST",
             f"/v1/models/{quoted_id}/predict-file",
             timeout=(self.connect_timeout, self.read_timeout),
             params=params,
+            **extra,
             files={"file": (filename, image_bytes, content_type)},
         )

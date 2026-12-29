@@ -30,6 +30,7 @@ from loaders.base import ImageEmbedding, normalize_interactor_prompts
 from registry.manager import (
     MODELS_DIR,
     REGISTRY_FILE,
+    TEXT_PROMPT_FRAMEWORKS,
     get_default_registry_file,
     get_model,
     get_model_defaults,
@@ -282,6 +283,30 @@ class _EmbeddingEntry:
     is_gpu: bool
     model_token: int
     last_used: float
+
+
+MAX_TEXT_PROMPTS = 10
+MAX_TEXT_PROMPT_LENGTH = 64
+
+
+def normalize_text_prompts(prompts: Any) -> list[str]:
+    """Validate text prompts; return them stripped and without duplicates, in order."""
+    if not isinstance(prompts, list) or not prompts:
+        raise ValueError("text_prompts must be a non-empty list of strings")
+    if len(prompts) > MAX_TEXT_PROMPTS:
+        raise ValueError(f"text_prompts must contain at most {MAX_TEXT_PROMPTS} items")
+    result: list[str] = []
+    for prompt in prompts:
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("text_prompts must contain non-empty strings")
+        cleaned = prompt.strip()
+        if len(cleaned) > MAX_TEXT_PROMPT_LENGTH:
+            raise ValueError(
+                f"Each text prompt must be at most {MAX_TEXT_PROMPT_LENGTH} characters long"
+            )
+        if cleaned not in result:
+            result.append(cleaned)
+    return result
 
 
 def _validate_frame_key(frame_key: str) -> str:
@@ -1502,9 +1527,13 @@ class PredictionService:
         output_format: str = "standard",
         cvat_output_type: str = "auto",
         polygon_epsilon: float = 1.0,
+        text_prompts: list[str] | None = None,
     ) -> dict[str, Any] | list[dict[str, Any]]:
         if not raw_bytes:
             raise ValueError("Empty image bytes")
+        extra_params: dict[str, Any] = {}
+        if text_prompts is not None:
+            extra_params["text_prompts"] = normalize_text_prompts(text_prompts)
         try:
             with Image.open(io.BytesIO(raw_bytes)) as img:
                 pil_img = ImageOps.exif_transpose(img).convert("RGB")
@@ -1520,6 +1549,11 @@ class PredictionService:
                     f"Model '{model_name}' is an interactor; use /encode and /interact endpoints"
                 )
             model_info = getattr(engine, "model_info", None)
+            if extra_params and (
+                not isinstance(model_info, dict)
+                or model_info.get("framework") not in TEXT_PROMPT_FRAMEWORKS
+            ):
+                raise ValueError(f"Model '{model_name}' does not support text prompts")
             model_default_device = (
                 get_model_defaults(model_info).get("device")
                 if isinstance(model_info, dict)
@@ -1550,6 +1584,7 @@ class PredictionService:
                 imgsz=imgsz,
                 device=effective_device,
                 polygon_epsilon=polygon_epsilon,
+                **extra_params,
             )
 
         prediction = self.cache.run_locked(model_name, _infer)

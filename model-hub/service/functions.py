@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from adapters.cvat.converter import resolve_output_type
-from registry.manager import get_model_defaults, resolve_model_kind
+from registry.manager import TEXT_PROMPT_FRAMEWORKS, get_model_defaults, resolve_model_kind
 
 
 def build_cvat_spec(
@@ -113,6 +113,7 @@ def build_cvat_function_metadata(
         "output_type": resolved_output_type,
         "description": description,
         "help_message": help_message,
+        "supports_text_prompts": framework in TEXT_PROMPT_FRAMEWORKS,
         "labels": labels,
         "defaults": defaults,
     }

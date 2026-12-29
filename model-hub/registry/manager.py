@@ -30,7 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 MODELS_DIR = ROOT / "models"
 REGISTRY_FILE = ROOT / "registry" / "models.json"
 
-SUPPORTED_FRAMEWORKS = ("ultralytics", "onnx", "pytorch", "sam2")
+SUPPORTED_FRAMEWORKS = ("ultralytics", "onnx", "pytorch", "sam2", "yolo_world")
+# Detectors that take their classes from text prompts at every call.
+TEXT_PROMPT_FRAMEWORKS = ("yolo_world",)
 SUPPORTED_TASKS = ("detection", "segmentation", "pose", "classification")
 SUPPORTED_KINDS = ("detector", "interactor")
 DEFAULT_INFERENCE_PARAMS: dict[str, Any] = {
