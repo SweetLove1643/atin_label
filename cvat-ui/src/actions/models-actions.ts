@@ -5,7 +5,7 @@
 
 import { ActionUnion, createAction, ThunkAction } from 'utils/redux';
 import {
-    ActiveInference, HubModelActionState, ModelsQuery,
+    ActiveInference, AutolabelTarget, HubModelActionState, ModelsQuery,
 } from 'reducers';
 import {
     getCore,
@@ -15,6 +15,7 @@ import {
     LambdaRequestProgress,
     MLModel,
     RQStatus,
+    SerializedFunctionRequest,
     ServerError,
 } from 'cvat-core-wrapper';
 import resolveModelPreviewFallback from 'utils/model-preview';
@@ -36,6 +37,10 @@ export enum ModelsActionTypes {
     FETCH_META_FAILED = 'FETCH_META_FAILED',
     SHOW_RUN_MODEL_DIALOG = 'SHOW_RUN_MODEL_DIALOG',
     CLOSE_RUN_MODEL_DIALOG = 'CLOSE_RUN_MODEL_DIALOG',
+    SHOW_BATCH_RUNNER = 'SHOW_BATCH_RUNNER',
+    CLOSE_BATCH_RUNNER = 'CLOSE_BATCH_RUNNER',
+    SHOW_AUTOLABEL_RUNS = 'SHOW_AUTOLABEL_RUNS',
+    CLOSE_AUTOLABEL_RUNS = 'CLOSE_AUTOLABEL_RUNS',
     CANCEL_INFERENCE_SUCCESS = 'CANCEL_INFERENCE_SUCCESS',
     CANCEL_INFERENCE_FAILED = 'CANCEL_INFERENCE_FAILED',
     GET_MODEL_PROVIDERS = 'GET_MODEL_PROVIDERS',
@@ -105,6 +110,14 @@ export const modelsActions = {
             taskInstance,
         })
     ),
+    showBatchRunner: (targets: AutolabelTarget[]) => (
+        createAction(ModelsActionTypes.SHOW_BATCH_RUNNER, { targets })
+    ),
+    closeBatchRunner: () => createAction(ModelsActionTypes.CLOSE_BATCH_RUNNER),
+    showAutolabelRuns: (target: AutolabelTarget) => (
+        createAction(ModelsActionTypes.SHOW_AUTOLABEL_RUNS, { target })
+    ),
+    closeAutolabelRuns: () => createAction(ModelsActionTypes.CLOSE_AUTOLABEL_RUNS),
     getModelPreview: (modelID: string | number) => (
         createAction(ModelsActionTypes.GET_MODEL_PREVIEW, { modelID })
     ),
@@ -287,6 +300,26 @@ export function startInferenceAsync(taskId: number, model: MLModel, body: object
             dispatch(modelsActions.getInferencesSuccess({ [functionRequest.id]: true }));
         } catch (error) {
             dispatch(modelsActions.startInferenceFailed(taskId, error));
+        }
+    };
+}
+
+// Shows the progress of an already queued request on the pages with tasks
+export function trackInferenceAsync(functionRequest: SerializedFunctionRequest): ThunkAction {
+    return async (dispatch): Promise<void> => {
+        listen(functionRequest, (action: ModelsActions): void => {
+            dispatch(action);
+        });
+        dispatch(modelsActions.getInferencesSuccess({ [functionRequest.id]: true }));
+    };
+}
+
+export function cancelInferenceByIDAsync(requestID: string, taskID: number): ThunkAction {
+    return async (dispatch, getState): Promise<void> => {
+        await core.lambda.cancel(requestID);
+        const inference = getState().models.inferences[taskID];
+        if (inference?.id === requestID) {
+            dispatch(modelsActions.cancelInferenceSuccess(taskID, inference));
         }
     };
 }

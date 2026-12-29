@@ -283,6 +283,24 @@ function build(): CVATCore {
                 const result = await PluginRegistry.apiWrapper(cvat.lambda.requests);
                 return result;
             },
+            async status(requestID) {
+                const result = await PluginRegistry.apiWrapper(cvat.lambda.status, requestID);
+                return result;
+            },
+            async retry(requestID) {
+                const result = await PluginRegistry.apiWrapper(cvat.lambda.retry, requestID);
+                return result;
+            },
+            snapshots: {
+                async list(target) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.snapshots.list, target);
+                    return result;
+                },
+                async restore(snapshotID, target) {
+                    const result = await PluginRegistry.apiWrapper(cvat.lambda.snapshots.restore, snapshotID, target);
+                    return result;
+                },
+            },
             hub: {
                 async systemInfo() {
                     const result = await PluginRegistry.apiWrapper(cvat.lambda.hub.systemInfo);
@@ -586,6 +604,7 @@ function build(): CVATCore {
     cvat.capabilities = Object.freeze(cvat.capabilities);
     Object.freeze(cvat.lambda.hub);
     Object.freeze(cvat.lambda.presets);
+    Object.freeze(cvat.lambda.snapshots);
     cvat.lambda = Object.freeze(cvat.lambda);
     // logger: todo: logger storage implemented other way
     cvat.config = Object.freeze(cvat.config);

@@ -20,6 +20,7 @@ import {
     HubUploadResponse,
     HubVersionsResponse,
     SerializedAutolabelPreset,
+    SerializedAutolabelSnapshot,
     SerializedCollection,
     SerializedFunctionRequest,
 } from './server-response-types';
@@ -27,6 +28,7 @@ import {
     AutolabelPresetCreatePayload,
     AutolabelPresetsFilter,
     AutolabelPresetUpdatePayload,
+    AutolabelSnapshotTarget,
     HubInspectPayload,
     HubPredictFileParams,
     HubRegisterModelPayload,
@@ -413,6 +415,27 @@ export class LambdaManager {
 
         await serverProxy.lambda.cancel(requestID);
         this.stopListening(requestID);
+    }
+
+    // One request for the current state, unlike "requests" works for finished and failed requests too
+    async status(requestID: string): Promise<SerializedFunctionRequest> {
+        return serverProxy.lambda.status(requestID);
+    }
+
+    async retry(requestID: string): Promise<SerializedFunctionRequest> {
+        if (typeof requestID !== 'string') {
+            throw new ArgumentError(`Request id argument is required to be a string. But got ${requestID}`);
+        }
+
+        return serverProxy.lambda.retry(requestID);
+    }
+
+    async listSnapshots(target: AutolabelSnapshotTarget): Promise<SerializedAutolabelSnapshot[]> {
+        return serverProxy.lambda.snapshots.list(target);
+    }
+
+    async restoreSnapshot(snapshotID: string, target: AutolabelSnapshotTarget): Promise<void> {
+        await serverProxy.lambda.snapshots.restore(snapshotID, target);
     }
 
     async listen(

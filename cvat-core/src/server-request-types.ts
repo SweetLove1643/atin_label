@@ -146,3 +146,9 @@ export type AutolabelPresetUpdatePayload = Partial<Pick<
     SerializedAutolabelPreset,
     'name' | 'function_id' | 'threshold' | 'mapping' | 'conv_mask_to_poly' | 'cleanup' | 'is_default'
 >>;
+
+// Exactly one of the fields is expected
+export interface AutolabelSnapshotTarget {
+    task?: number;
+    job?: number;
+}

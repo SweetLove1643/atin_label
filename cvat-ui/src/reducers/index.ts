@@ -519,6 +519,11 @@ export interface ModelsHubState {
     modelActions: Record<string, HubModelActionState>;
 }
 
+export interface AutolabelTarget {
+    taskID: number;
+    jobID: number | null;
+}
+
 export interface ModelsState {
     initialized: boolean;
     fetching: boolean;
@@ -536,6 +541,8 @@ export interface ModelsState {
     };
     modelRunnerIsVisible: boolean;
     modelRunnerTask: any;
+    batchRunnerTargets: AutolabelTarget[];
+    autolabelRunsTarget: AutolabelTarget | null;
     query: ModelsQuery;
     previews: {
         [index: string]: Preview;

@@ -544,6 +544,18 @@ export interface SerializedFunctionRequest {
     };
 }
 
+export interface SerializedAutolabelSnapshot {
+    id: string;
+    task_id: number;
+    job_id: number | null;
+    created_at: string | null;
+    run_finished_at: string | null;
+    function_id: string | null;
+    reason: string;
+    annotations_changed: boolean;
+    counts: { shapes: number; tags: number; tracks: number; intervals: number };
+}
+
 export interface SerializedJobValidationLayout {
     honeypot_count?: number;
     honeypot_frames?: number[];

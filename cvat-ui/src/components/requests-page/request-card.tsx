@@ -20,6 +20,7 @@ import { useContextMenuClick } from 'utils/hooks';
 
 import StatusMessage from './request-status';
 import RequestActionsComponent from './actions-menu';
+import FailedFramesRetry from './failed-frames-retry';
 
 export interface Props {
     request: Request;
@@ -234,6 +235,10 @@ function RequestCard(props: Readonly<Props>): JSX.Element {
                                         {renderEllipsisText(operation.format, 'secondary')}
                                     </Col>
                                 </Row>
+                            )}
+                            {type.startsWith('autoannotate') && !cancelled &&
+                                [RQStatus.FINISHED, RQStatus.FAILED].includes(request.status) && (
+                                <FailedFramesRetry request={request} />
                             )}
                             {operation?.lightweight && (
                                 <Row>

@@ -24,6 +24,8 @@ import AppShell from 'components/app-shell/app-shell';
 import GlobalErrorBoundary from 'components/global-error-boundary/global-error-boundary';
 
 import ShortcutsDialog from 'components/shortcuts-dialog/shortcuts-dialog';
+import AutolabelRunsModal from 'components/model-runner-modal/autolabel-runs-modal';
+import BatchRunnerDialog from 'components/model-runner-modal/batch-runner-dialog';
 import ExportDatasetModal from 'components/export-dataset/export-dataset-modal';
 import ExportBackupModal from 'components/export-backup/export-backup-modal';
 import ImportDatasetModal from 'components/import-dataset/import-dataset-modal';
@@ -567,6 +569,8 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                     </Switch>
                                 </LazyBoundary>
                                 <ExportDatasetModal />
+                                <BatchRunnerDialog />
+                                <AutolabelRunsModal />
                                 <ExportBackupModal />
                                 <ImportDatasetModal />
                                 <ImportBackupModal />

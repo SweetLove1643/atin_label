@@ -105,6 +105,7 @@
 }
 
 .cvat-detector-runner-clean-previous-annotations-wrapper,
+.cvat-detector-runner-only-unannotated-wrapper,
 .cvat-detector-runner-convert-masks-to-polygons-wrapper {
     span {
         margin-left: $grid-unit-size;
@@ -112,6 +113,7 @@
 }
 
 .cvat-detector-runner-clean-previous-annotations-wrapper,
+.cvat-detector-runner-only-unannotated-wrapper,
 .cvat-detector-runner-convert-masks-to-polygons-wrapper,
 .cvat-detector-runner-mapping-header {
     margin-bottom: $grid-unit-size;
@@ -186,4 +188,42 @@
     align-items: center;
     justify-content: space-between;
     gap: $grid-unit-size;
+}
+
+.cvat-batch-runner-dialog {
+    .ant-modal-body {
+        max-height: 70vh;
+        overflow: auto;
+    }
+
+    .ant-alert {
+        margin-bottom: $grid-unit-size;
+    }
+}
+
+.cvat-batch-runner-group {
+    border: 1px solid $border-color-1;
+    border-radius: $border-radius-base;
+    padding: $grid-unit-size * 2;
+    margin-bottom: $grid-unit-size;
+}
+
+.cvat-batch-runner-group-header {
+    display: flex;
+    justify-content: space-between;
+    gap: $grid-unit-size;
+    margin-bottom: $grid-unit-size;
+}
+
+.cvat-batch-runner-hint {
+    margin-right: $grid-unit-size;
+}
+
+.cvat-batch-runs-message {
+    display: block;
+    max-width: $grid-unit-size * 30;
+}
+
+.cvat-undo-autolabel-changed-warning {
+    margin-bottom: $grid-unit-size;
 }

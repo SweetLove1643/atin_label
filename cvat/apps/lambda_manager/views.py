@@ -38,6 +38,8 @@ from drf_spectacular.utils import (
 )
 from PIL import Image
 from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound
 from rest_framework.parsers import BaseParser
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
@@ -55,7 +57,7 @@ from cvat.apps.engine.models import (
     SourceType,
     Task,
 )
-from cvat.apps.engine.permissions import TaskPermission
+from cvat.apps.engine.permissions import JobPermission, TaskPermission
 from cvat.apps.engine.rq import define_dependent_job
 from cvat.apps.engine.serializers import LabeledDataSerializer
 from cvat.apps.engine.task import ensure_task_is_initialized
@@ -63,7 +65,12 @@ from cvat.apps.engine.types import ExtendedRequest
 from cvat.apps.engine.utils import get_rq_lock_by_user, get_rq_lock_for_job, take_by
 from cvat.apps.events.handlers import handle_function_call
 from cvat.apps.iam.filters import ORGANIZATION_OPEN_API_PARAMETERS
-from cvat.apps.lambda_manager.execution import get_valid_frames, invoke_with_retry, run_detector
+from cvat.apps.lambda_manager.execution import (
+    get_annotated_frames,
+    get_valid_frames,
+    invoke_with_retry,
+    run_detector,
+)
 from cvat.apps.lambda_manager.gateways import (
     AIEngineAuthError,
     AIEngineGateway,
@@ -78,12 +85,15 @@ from cvat.apps.lambda_manager.permissions import (
     LambdaPresetPermission,
     LambdaRequestPermission,
     LambdaSnapshotPermission,
+    create_update_annotations_permission,
     resolve_snapshot_target,
 )
 from cvat.apps.lambda_manager.request_queue import (
     build_request_id,
     check_and_clear_conflicts,
     ensure_no_active_runs,
+    ensure_run_is_unchanged,
+    is_rq_job_active,
 )
 from cvat.apps.lambda_manager.rq import LambdaRQMeta
 from cvat.apps.lambda_manager.serializers import (
@@ -987,6 +997,9 @@ class LambdaQueue:
         *,
         job: int | None = None,
         roi: list | None = None,
+        frames: list[int] | None = None,
+        only_unannotated: bool = False,
+        retry_of: LambdaJob | None = None,
     ) -> LambdaJob:
         queue = self._get_queue()
         task_rq_id = build_request_id(task)
@@ -994,6 +1007,10 @@ class LambdaQueue:
         # Ensure that there is no race condition when processing parallel requests,
         # including task vs child-job conflicts, by locking on the parent task.
         with get_rq_lock_for_job(queue, task_rq_id):
+            if retry_of is not None:
+                ensure_run_is_unchanged(
+                    queue, rq_id=retry_of.job.id, enqueued_at=retry_of.job.enqueued_at
+                )
             rq_id = check_and_clear_conflicts(queue, task_id=task, job_id=job)
 
             # LambdaJob(None) is a workaround for python-rq. It has multiple issues
@@ -1007,10 +1024,13 @@ class LambdaQueue:
                 db_job = Job.objects.select_related("segment").get(pk=job) if job else None
                 total_frames: int | None = None
                 if db_task.data is not None:
-                    if lambda_func.kind == FunctionKind.DETECTOR:
+                    if only_unannotated:
+                        # Known only when the run starts: earlier runs in the queue add labels
+                        total_frames = None
+                    elif lambda_func.kind == FunctionKind.DETECTOR:
                         total_frames = len(
                             get_valid_frames(
-                                LambdaJob._get_frame_set(db_task, db_job),
+                                LambdaJob._select_frames(db_task, db_job, frames=frames),
                                 db_task.data.deleted_frames,
                             )
                         )
@@ -1038,6 +1058,8 @@ class LambdaQueue:
                         "mapping": mapping,
                         "max_distance": max_distance,
                         "roi": roi,
+                        "frames": frames,
+                        "only_unannotated": only_unannotated,
                     },
                     depends_on=define_dependent_job(queue, user_id, rq_id=rq_id),
                     result_ttl=self.RESULT_TTL.total_seconds(),
@@ -1319,6 +1341,9 @@ class LambdaJob:
         return self.get_status() == rq.job.JobStatus.SCHEDULED
 
     def delete(self):
+        if settings.ONE_RUNNING_JOB_IN_QUEUE_PER_USER and is_rq_job_active(self.job):
+            # Later runs of the user wait for this one and would never start after its deletion
+            self.job.cancel(enqueue_dependents=True)
         self.job.delete()
 
     @classmethod
@@ -1334,10 +1359,14 @@ class LambdaJob:
         roi: list | None = None,
         cleanup: bool = False,
         delete_existing: Callable[[], None] | None = None,
+        frames: list[int] | None = None,
+        only_unannotated: bool = False,
     ) -> int:
         collector = DetectionResultCollector(db_task, db_job)
         converter = DetectionResultConverter(db_task)
-        frame_set = cls._get_frame_set(db_task, db_job)
+        frame_set = cls._select_frames(
+            db_task, db_job, frames=frames, only_unannotated=only_unannotated
+        )
 
         return run_detector(
             function,
@@ -1395,6 +1424,25 @@ class LambdaJob:
             )
         else:
             frame_set = range(db_task.data.size)
+
+        return frame_set
+
+    @classmethod
+    def _select_frames(
+        cls,
+        db_task: Task,
+        db_job: Job | None,
+        *,
+        frames: list[int] | None = None,
+        only_unannotated: bool = False,
+    ):
+        frame_set = cls._get_frame_set(db_task, db_job)
+        if frames is not None:
+            requested = set(frames)
+            frame_set = [frame for frame in frame_set if frame in requested]
+        if only_unannotated:
+            annotated = get_annotated_frames(db_task, db_job)
+            frame_set = [frame for frame in frame_set if frame not in annotated]
 
         return frame_set
 
@@ -1563,6 +1611,8 @@ class LambdaJob:
                 roi=kwargs.get("roi"),
                 cleanup=cleanup,
                 delete_existing=delete_existing,
+                frames=kwargs.get("frames"),
+                only_unannotated=kwargs.get("only_unannotated", False),
             )
         else:
             snapshot_path = create_snapshot(
@@ -1806,7 +1856,10 @@ class RequestViewSet(viewsets.ViewSet):
     def list(self, request):
         queue = LambdaQueue()
         queued_jobs = queue.get_jobs()
-        queued_task_ids = set(job.get_task() for job in queued_jobs if job.get_task())
+        queued_task_ids = set(
+            job.get_task() for job in queued_jobs if job.get_task() and job.get_job() is None
+        )
+        queued_job_ids = set(job.get_job() for job in queued_jobs if job.get_job() is not None)
         visible_task_ids = set()
         if queued_task_ids:
             perm = TaskPermission.create_scope_list(request)
@@ -1817,7 +1870,39 @@ class RequestViewSet(viewsets.ViewSet):
             for queued_task_ids_chunk in take_by(sorted(queued_task_ids), 1000):
                 visible_task_ids.update(queryset.filter(id__in=queued_task_ids_chunk))
 
-        rq_jobs = [job.to_dict() for job in queued_jobs if job.get_task() in visible_task_ids]
+        # An assignee of a job does not have to see the whole task
+        visible_job_ids = set()
+        if queued_job_ids:
+            perm = JobPermission.create_scope_list(request)
+
+            queryset = perm.filter(Job.objects).values_list("id", flat=True)
+
+            for queued_job_ids_chunk in take_by(sorted(queued_job_ids), 1000):
+                visible_job_ids.update(queryset.filter(id__in=queued_job_ids_chunk))
+
+        # Runs are shown only to users who may change annotations of their target
+        editable_targets: dict[tuple[int, int | None], bool] = {}
+
+        def is_visible(job: LambdaJob) -> bool:
+            if job.get_job() is not None:
+                return job.get_job() in visible_job_ids
+            return job.get_task() in visible_task_ids
+
+        def is_editable(job: LambdaJob) -> bool:
+            target = (job.get_task(), job.get_job())
+            if target not in editable_targets:
+                try:
+                    permission = create_update_annotations_permission(request, *target)
+                    editable_targets[target] = permission.check_access().allow
+                except NotFound:
+                    editable_targets[target] = False
+            return editable_targets[target]
+
+        rq_jobs = [
+            job.to_dict()
+            for job in queued_jobs
+            if is_visible(job) and is_editable(job)
+        ]
 
         response_serializer = FunctionCallSerializer(rq_jobs, many=True)
         return response_serializer.data
@@ -1838,10 +1923,17 @@ class RequestViewSet(viewsets.ViewSet):
             mapping = request_data.get("mapping")
             max_distance = request_data.get("max_distance")
             roi = request_data.get("roi")
+            only_unannotated = request_data.get("only_unannotated", False)
         except KeyError as err:
             raise ValidationError(
                 "`{}` lambda function was run ".format(request_data.get("function", "undefined"))
                 + "with wrong arguments ({})".format(str(err)),
+                code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if only_unannotated and cleanup:
+            raise ValidationError(
+                "Existing annotations cannot be removed in a run on frames without annotations",
                 code=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1869,6 +1961,11 @@ class RequestViewSet(viewsets.ViewSet):
             )
         if roi is not None and lambda_func.kind == FunctionKind.DETECTOR:
             ROIHelper.validate_task_roi(task, roi)
+        if only_unannotated and lambda_func.kind != FunctionKind.DETECTOR:
+            raise ValidationError(
+                f"Frames cannot be selected for {lambda_func.kind} functions",
+                code=status.HTTP_400_BAD_REQUEST,
+            )
 
         rq_job = queue.enqueue(
             lambda_func,
@@ -1881,9 +1978,69 @@ class RequestViewSet(viewsets.ViewSet):
             request,
             job=job,
             roi=roi,
+            only_unannotated=only_unannotated,
         )
 
         handle_function_call(function, job or task, category="batch")
+
+        response_serializer = FunctionCallSerializer(rq_job.to_dict())
+        return response_serializer.data
+
+    @extend_schema(
+        operation_id="lambda_retry_requests",
+        summary="Method runs the function again on the failed frames of a finished request",
+        parameters=[
+            OpenApiParameter(
+                "id",
+                location=OpenApiParameter.PATH,
+                type=OpenApiTypes.STR,
+                description="Request id",
+            ),
+        ],
+        request=None,
+        responses={
+            "200": FunctionCallSerializer,
+            "409": OpenApiResponse(description="The request is active or has been replaced"),
+        },
+    )
+    @action(detail=True, methods=["POST"], serializer_class=None)
+    @return_response()
+    def retry(self, request, pk):
+        queue = LambdaQueue()
+        previous_run = queue.fetch_job(pk)
+        self.check_object_permissions(request, previous_run)
+
+        if is_rq_job_active(previous_run.job):
+            raise ValidationError(
+                "The request has not finished yet", code=status.HTTP_409_CONFLICT
+            )
+
+        failed_frames = LambdaRQMeta.for_job(previous_run.job).failed_frames
+        if not failed_frames:
+            raise ValidationError(
+                "The request has no failed frames", code=status.HTTP_400_BAD_REQUEST
+            )
+
+        params = previous_run.job.kwargs
+        lambda_func = AIEngineGateway().get(params["function"].id)
+        rq_job = queue.enqueue(
+            lambda_func,
+            params.get("threshold"),
+            params["task"],
+            params.get("mapping"),
+            False,  # the other frames of the run must keep their annotations
+            params.get("conv_mask_to_poly", False),
+            params.get("max_distance"),
+            request,
+            job=params.get("job"),
+            roi=params.get("roi"),
+            frames=list(failed_frames),
+            retry_of=previous_run,
+        )
+
+        handle_function_call(
+            lambda_func.id, params.get("job") or params["task"], category="batch"
+        )
 
         response_serializer = FunctionCallSerializer(rq_job.to_dict())
         return response_serializer.data
