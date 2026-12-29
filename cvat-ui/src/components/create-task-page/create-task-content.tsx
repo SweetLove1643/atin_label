@@ -13,7 +13,7 @@ import Text from 'antd/lib/typography/Text';
 import Alert from 'antd/lib/alert';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { ValidateErrorEntity } from 'rc-field-form/lib/interface';
-import LabelsEditor from 'components/labels-editor/labels-editor';
+import LabelsEditor, { LabelsEditorHandle } from 'components/labels-editor/labels-editor';
 import FileManagerComponent, { Files } from 'components/file-manager/file-manager';
 import { RemoteFile } from 'components/file-manager/remote-browser';
 import { getFileContentType, getContentTypeRemoteFile, getFileNameFromPath } from 'utils/files';
@@ -137,12 +137,14 @@ function filterFiles(remoteFiles: RemoteFile[], many: boolean): RemoteFile[] {
 
 class CreateTaskContent extends React.PureComponent<Props & RouteComponentProps, State> {
     private basicConfigurationComponent: RefObject<BasicConfigurationForm>;
+    private labelsEditorRef: RefObject<LabelsEditorHandle>;
     private fileManagerComponent: any;
 
     public constructor(props: Props & RouteComponentProps) {
         super(props);
         this.state = { ...defaultState };
         this.basicConfigurationComponent = React.createRef<BasicConfigurationForm>();
+        this.labelsEditorRef = React.createRef<LabelsEditorHandle>();
     }
 
     public componentDidMount(): void {
@@ -342,34 +344,56 @@ class CreateTaskContent extends React.PureComponent<Props & RouteComponentProps,
         }
     };
 
-    private validateBlocks = (): Promise<any> => new Promise((resolve, reject) => {
+    private flushPendingLabels = async (): Promise<boolean> => {
+        if (!this.labelsEditorRef.current) {
+            return true;
+        }
+
+        const result = await this.labelsEditorRef.current.commitPending();
+        if (!result.ok) {
+            return false;
+        }
+
+        await new Promise<void>((resolve) => {
+            this.setState({ labels: result.labels }, resolve);
+        });
+        return true;
+    };
+
+    private validateBlocks = async (): Promise<any> => {
         if (!this.validateFiles()) {
             notification.error({
                 message: 'Could not create a task',
                 description: 'A task must contain at least one file',
                 className: 'cvat-notification-create-task-fail',
             });
-            reject();
-            return;
+            return Promise.reject();
         }
 
         if (!this.basicConfigurationComponent.current) {
-            reject();
-            return;
+            return Promise.reject();
         }
 
-        this.basicConfigurationComponent.current
-            .submit()
-            .then(resolve)
-            .catch((error: Error | ValidateErrorEntity): void => {
-                notification.error({
-                    message: 'Could not create a task',
-                    description: formFieldsError(error).map((text: string): JSX.Element => <div>{text}</div>),
-                    className: 'cvat-notification-create-task-fail',
-                });
-                reject(error);
+        let basicValues: any;
+        try {
+            basicValues = await this.basicConfigurationComponent.current.submit();
+        } catch (error) {
+            notification.error({
+                message: 'Could not create a task',
+                description: formFieldsError(error as Error | ValidateErrorEntity)
+                    .map((text: string): JSX.Element => <div>{text}</div>),
+                className: 'cvat-notification-create-task-fail',
             });
-    });
+            return Promise.reject(error);
+        }
+
+        const labelsValid = await this.flushPendingLabels();
+        if (!labelsValid) {
+            return Promise.reject();
+        }
+
+        return basicValues;
+    };
 
     private handleSubmitAndOpen = (): void => {
         const { history } = this.props;
@@ -510,7 +534,8 @@ class CreateTaskContent extends React.PureComponent<Props & RouteComponentProps,
                             ''} total: ${countAll}, `,
                     className: 'cvat-notification-create-task-success',
                 });
-            });
+            })
+            .catch(() => {});
     };
 
     private handleCancelMultiTasks = (): void => {
@@ -680,6 +705,7 @@ class CreateTaskContent extends React.PureComponent<Props & RouteComponentProps,
             <Col span={24}>
                 <Text className='cvat-text-color'>Labels</Text>
                 <LabelsEditor
+                    ref={this.labelsEditorRef}
                     labels={labels}
                     onSubmit={(newLabels): void => {
                         this.setState({

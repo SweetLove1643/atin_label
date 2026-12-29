@@ -16,7 +16,7 @@ import Input from 'antd/lib/input';
 import notification from 'antd/lib/notification';
 import { createProjectAsync } from 'actions/projects-actions';
 import { Storage } from 'cvat-core-wrapper';
-import LabelsEditor from 'components/labels-editor/labels-editor';
+import LabelsEditor, { LabelsEditorHandle } from 'components/labels-editor/labels-editor';
 
 type InputRef = React.ComponentRef<typeof Input>;
 
@@ -47,6 +47,7 @@ export default function CreateProjectContent(): JSX.Element {
     const [projectLabels, setProjectLabels] = useState<any[]>([]);
     const nameFormRef = useRef<FormInstance>(null);
     const nameInputRef = useRef<InputRef>(null);
+    const labelsEditorRef = useRef<LabelsEditorHandle>(null);
     const dispatch = useDispatch();
     const history = useHistory();
 
@@ -69,6 +70,14 @@ export default function CreateProjectContent(): JSX.Element {
                 projectData.name = basicValues.name;
                 projectData.source_storage = Storage.buildLocalStorage().toJSON();
                 projectData.target_storage = Storage.buildLocalStorage().toJSON();
+            }
+
+            if (labelsEditorRef.current) {
+                const pending = await labelsEditorRef.current.commitPending();
+                if (!pending.ok) {
+                    return false;
+                }
+                projectData.labels = pending.labels;
             }
 
             const createdProject = await dispatch(createProjectAsync(projectData));
@@ -109,6 +118,7 @@ export default function CreateProjectContent(): JSX.Element {
             <Col span={24}>
                 <Text className='cvat-text-color'>Labels:</Text>
                 <LabelsEditor
+                    ref={labelsEditorRef}
                     labels={projectLabels}
                     onSubmit={(newLabels): void => {
                         setProjectLabels(newLabels);
