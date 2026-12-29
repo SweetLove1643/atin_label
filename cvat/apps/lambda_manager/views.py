@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import textwrap
 import time
 import urllib.parse
@@ -239,6 +240,9 @@ class LambdaFunction:
         self.animated_gif = data.get("animated_gif", "")
         raw_version = data.get("version")
         self.version = 1 if raw_version is None else int(raw_version)
+        # 5 digit model code of the AI engine, older engines do not send it
+        code = data.get("code")
+        self.code = code if isinstance(code, str) and re.fullmatch(r"[1-9][0-9]{4}", code) else None
         self.help_message = data.get("help_message", "")
         self.supports_text_prompts = self.kind == FunctionKind.DETECTOR and bool(
             data.get("supports_text_prompts", False)
@@ -276,6 +280,9 @@ class LambdaFunction:
             "name": self.name,
             "version": self.version,
         }
+
+        if self.code:
+            response["code"] = self.code
 
         if self.supports_text_prompts:
             response["supports_text_prompts"] = True

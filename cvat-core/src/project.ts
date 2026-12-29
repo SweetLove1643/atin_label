@@ -21,6 +21,7 @@ export default class Project {
     public organizationId: number | null;
     public assignee: User | null;
     public bugTracker: string;
+    public modelCode: string | null;
     public sourceStorage: Storage;
     public targetStorage: Storage;
     public readonly status: ProjectStatus;
@@ -62,6 +63,7 @@ export default class Project {
             organization_id: undefined,
             owner: undefined,
             bug_tracker: undefined,
+            model_code: undefined,
             created_date: undefined,
             updated_date: undefined,
             task_subsets: undefined,
@@ -148,6 +150,13 @@ export default class Project {
                     set: (tracker) => {
                         data.bug_tracker = tracker;
                         updateTrigger.update('bugTracker');
+                    },
+                },
+                modelCode: {
+                    get: () => data.model_code,
+                    set: (code) => {
+                        data.model_code = code;
+                        updateTrigger.update('modelCode');
                     },
                 },
                 createdDate: {

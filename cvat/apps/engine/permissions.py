@@ -150,10 +150,12 @@ class UserPermission(OpenPolicyAgentPermission):
     obj: User | None
 
     class Scopes(StrEnum):
+        CREATE = "create"
         LIST = "list"
         VIEW = "view"
         UPDATE = "update"
         UPDATE_EMAIL = "update:email"
+        UPDATE_PASSWORD = "update:password"
         UPDATE_PERMISSIONS = "update:permissions"
         UPDATE_PERSONAL_DATA = "update:personal_data"
         DELETE = "delete"
@@ -177,10 +179,12 @@ class UserPermission(OpenPolicyAgentPermission):
     def _get_scopes(cls, request: ExtendedRequest, view: ViewSet, obj: User | None):
         Scopes = cls.Scopes
         scope = {
+            "create": Scopes.CREATE,
             "list": Scopes.LIST,
             "self": Scopes.VIEW,
             "retrieve": Scopes.VIEW,
             "partial_update": Scopes.UPDATE,
+            "password": Scopes.UPDATE_PASSWORD,
             "destroy": Scopes.DELETE,
         }[view.action]
 
@@ -191,6 +195,7 @@ class UserPermission(OpenPolicyAgentPermission):
                     request,
                     {
                         "email": Scopes.UPDATE_EMAIL,
+                        "password": Scopes.UPDATE_PASSWORD,
                         "first_name": Scopes.UPDATE_PERSONAL_DATA,
                         "cvat_usage_reason": Scopes.UPDATE_PERSONAL_DATA,
                         "primary_role": Scopes.UPDATE_PERSONAL_DATA,
@@ -463,6 +468,7 @@ class ProjectPermission(
                         "name": Scopes.UPDATE_DESC,
                         "labels": Scopes.UPDATE_DESC,
                         "bug_tracker": Scopes.UPDATE_DESC,
+                        "model_code": Scopes.UPDATE_DESC,
                         "organization_id": Scopes.UPDATE_ORGANIZATION,
                         "source_storage": Scopes.UPDATE_ASSOCIATED_STORAGE,
                         "target_storage": Scopes.UPDATE_ASSOCIATED_STORAGE,
@@ -779,6 +785,7 @@ class TaskPermission(
                         "name": Scopes.UPDATE_DESC,
                         "labels": Scopes.UPDATE_DESC,
                         "bug_tracker": Scopes.UPDATE_DESC,
+                        "model_code": Scopes.UPDATE_DESC,
                         "subset": Scopes.UPDATE_DESC,
                         "organization_id": Scopes.UPDATE_ORGANIZATION,
                         "source_storage": Scopes.UPDATE_ASSOCIATED_STORAGE,

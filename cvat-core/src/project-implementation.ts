@@ -19,6 +19,7 @@ export default function implementProject(Project: typeof ProjectClass): typeof P
             if (typeof this.id !== 'undefined') {
                 const projectData = this._updateTrigger.getUpdated(this, {
                     bugTracker: 'bug_tracker',
+                    modelCode: 'model_code',
                     assignee: 'assignee_id',
                     organizationId: 'organization_id',
                     sourceStorage: 'source_storage',
@@ -80,6 +81,10 @@ export default function implementProject(Project: typeof ProjectClass): typeof P
 
             if (this.bugTracker) {
                 projectSpec.bug_tracker = this.bugTracker;
+            }
+
+            if (this.modelCode) {
+                projectSpec.model_code = this.modelCode;
             }
 
             if (this.targetStorage) {

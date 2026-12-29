@@ -990,7 +990,8 @@ class UserDeleteAPITestCase(UserAPITestCase):
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
 
         response = self._run_api_v2_users_id(self.admin, self.admin.id)
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertTrue(User.objects.filter(pk=self.admin.pk).exists())
 
     def test_api_v2_users_id_user(self):
         response = self._run_api_v2_users_id(self.user, self.owner.id)

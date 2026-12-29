@@ -788,6 +788,7 @@ export function implementTask(Task: typeof TaskClass): typeof TaskClass {
                 const taskData = {
                     ...this._updateTrigger.getUpdated(this, {
                         bugTracker: 'bug_tracker',
+                        modelCode: 'model_code',
                         projectId: 'project_id',
                         assignee: 'assignee_id',
                         organizationId: 'organization_id',
@@ -859,6 +860,10 @@ export function implementTask(Task: typeof TaskClass): typeof TaskClass {
 
             if (typeof this.bugTracker !== 'undefined') {
                 taskSpec.bug_tracker = this.bugTracker;
+            }
+
+            if (this.modelCode) {
+                taskSpec.model_code = this.modelCode;
             }
 
             if (typeof this.segmentSize !== 'undefined') {

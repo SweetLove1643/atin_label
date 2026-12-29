@@ -660,6 +660,7 @@ export class Job extends Session {
         data_compressed_chunk_type?: ChunkType;
         data_chunk_size?: number;
         bug_tracker: string | null;
+        effective_model_code: string | null;
         mode?: TaskMode;
         created_date?: string,
         updated_date?: string,
@@ -692,6 +693,7 @@ export class Job extends Session {
             data_compressed_chunk_type: undefined,
             data_chunk_size: undefined,
             bug_tracker: null,
+            effective_model_code: null,
             mode: undefined,
             created_date: undefined,
             updated_date: undefined,
@@ -772,6 +774,9 @@ export class Job extends Session {
         this.#data.guide_id = data.guide_id ?? this.#data.guide_id;
         this.#data.updated_date = data.updated_date ?? this.#data.updated_date;
         this.#data.bug_tracker = data.bug_tracker ?? this.#data.bug_tracker;
+        if (data.effective_model_code !== undefined) {
+            this.#data.effective_model_code = data.effective_model_code;
+        }
 
         // TODO: labels also may get changed, but it will affect many code within the application
         // so, need to think on this additionally
@@ -847,6 +852,10 @@ export class Job extends Session {
 
     public get dataChunkSize(): number {
         return this.#data.data_chunk_size;
+    }
+
+    public get effectiveModelCode(): string | null {
+        return this.#data.effective_model_code;
     }
 
     public get bugTracker(): string | null {
@@ -929,6 +938,8 @@ export class Task extends Session {
     public organizationId: number | null;
     public assignee: User | null;
     public bugTracker: string;
+    public modelCode: string | null;
+    public readonly effectiveModelCode: string | null;
     public subset: string;
     public readonly labels: Label[];
     public sourceStorage: Storage;
@@ -999,6 +1010,8 @@ export class Task extends Session {
             created_date: undefined,
             updated_date: undefined,
             bug_tracker: undefined,
+            model_code: undefined,
+            effective_model_code: undefined,
             subset: undefined,
             overlap: undefined,
             segment_size: undefined,
@@ -1097,6 +1110,7 @@ export class Task extends Session {
                     project_name: data.project_name,
                     labels: data.labels,
                     bug_tracker: data.bug_tracker,
+                    effective_model_code: data.effective_model_code,
                     mode: data.mode,
                     dimension: data.dimension,
                     media_type: data.media_type,
@@ -1184,6 +1198,16 @@ export class Task extends Session {
                         updateTrigger.update('bugTracker');
                         data.bug_tracker = tracker;
                     },
+                },
+                modelCode: {
+                    get: () => data.model_code,
+                    set: (code) => {
+                        updateTrigger.update('modelCode');
+                        data.model_code = code;
+                    },
+                },
+                effectiveModelCode: {
+                    get: () => data.effective_model_code,
                 },
                 subset: {
                     get: () => data.subset,

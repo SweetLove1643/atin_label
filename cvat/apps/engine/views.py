@@ -11,6 +11,7 @@ import shutil
 import textwrap
 import zlib
 from abc import ABCMeta, abstractmethod
+from collections.abc import Mapping
 from contextlib import suppress
 from copy import copy
 from datetime import datetime, timezone
@@ -24,6 +25,8 @@ from django.core.files.storage import storages
 from django.db import IntegrityError, transaction
 from django.db.models.query import Prefetch, prefetch_related_objects
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseNotFound
+from django.utils.decorators import method_decorator
+from django.views.decorators.debug import sensitive_post_parameters
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiExample,
@@ -147,6 +150,8 @@ from cvat.apps.engine.serializers import (
     TaskValidationLayoutReadSerializer,
     TaskValidationLayoutWriteSerializer,
     TaskWriteSerializer,
+    UserCreateSerializer,
+    UserPasswordSerializer,
     UserSerializer,
 )
 from cvat.apps.engine.statistics import (
@@ -158,6 +163,14 @@ from cvat.apps.engine.statistics import (
 from cvat.apps.engine.task import ensure_task_is_initialized
 from cvat.apps.engine.tus import TusFile
 from cvat.apps.engine.types import ExtendedRequest
+from cvat.apps.engine.user_management import (
+    lock_user,
+    lock_user_and_active_admins,
+    revoke_user_sessions,
+    set_user_password_and_revoke_credentials,
+    validate_user_delete_guards,
+    validate_user_update_guards,
+)
 from cvat.apps.engine.utils import parse_exception_message, sendfile
 from cvat.apps.engine.view_utils import (
     get_410_response_for_export_api,
@@ -1215,12 +1228,12 @@ class TaskViewSet(
         if self.action == "list":
             perm = TaskPermission.create_scope_list(self.request)
             queryset = perm.filter(queryset)
-            queryset = queryset.select_related("assignee", "owner")
+            queryset = queryset.select_related("assignee", "owner", "project")
             # with_job_summary() is optimized in the serializer
         elif self.action == "validation_layout":
             queryset = Task.objects.select_related("data", "data__validation_layout")
         elif self.action not in ("metadata", "annotations"):
-            queryset = queryset.select_related("data")
+            queryset = queryset.select_related("data", "project")
 
             if self.action in ("create", "retrieve", "update", "partial_update", "destroy"):
                 queryset = queryset.select_related(
@@ -3351,6 +3364,13 @@ class LabelViewSet(
 
 @extend_schema(tags=["users"])
 @extend_schema_view(
+    create=extend_schema(
+        summary="Create a user",
+        request=UserCreateSerializer,
+        responses={
+            "201": UserSerializer,
+        },
+    ),
     list=extend_schema(
         summary="List users",
         responses={
@@ -3399,8 +3419,10 @@ class LabelViewSet(
         },
     ),
 )
+@method_decorator(sensitive_post_parameters("password"), name="dispatch")
 class UserViewSet(
     viewsets.GenericViewSet,
+    mixins.CreateModelMixin,
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
     PartialUpdateModelMixin,
@@ -3412,11 +3434,27 @@ class UserViewSet(
     iam_supports_organization_params = True
     iam_permission_class = UserPermission
 
-    search_fields = ("username", "first_name", "last_name")
+    search_fields = ("username", "first_name", "last_name", "email")
     simple_filters = (*search_fields, "is_active")
-    filter_fields = (*simple_filters, "id")
+    filter_fields = (*simple_filters, "id", "last_login", "date_joined")
     ordering_fields = list(filter_fields)
     ordering = "-id"
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+
+        if not self._is_admin():
+            # other users do not see these fields, so they must not be able to query by them
+            hidden = {"email", "last_login", "date_joined"}
+            for attr in ("search_fields", "simple_filters", "filter_fields", "ordering_fields"):
+                setattr(self, attr, [f for f in getattr(self, attr) if f not in hidden])
+
+    def _is_admin(self) -> bool:
+        iam_context = getattr(self.request, "iam_context", None) or {}
+        return bool(
+            self.request.user.is_superuser
+            or iam_context.get("privilege") == settings.IAM_ADMIN_ROLE
+        )
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -3432,13 +3470,86 @@ class UserViewSet(
         if getattr(self, "swagger_fake_view", False):
             return UserSerializer
 
-        user = self.request.user
-        is_self = int(self.kwargs.get("pk", 0)) == user.id or self.action == "self"
+        if self.action == "create":
+            return UserCreateSerializer
+        if self.action == "password":
+            return UserPasswordSerializer
 
-        if is_self or user.is_superuser:
+        user = self.request.user
+        is_self = str(self.kwargs.get("pk", "")) == str(user.id) or self.action == "self"
+        if is_self or self._is_admin():
             return UserSerializer
         else:
             return BasicUserSerializer
+
+    def partial_update(self, request: ExtendedRequest, *args, **kwargs):
+        instance = self.get_object()
+        lock_admins = isinstance(request.data, Mapping) and bool(
+            {"is_active", "groups", "is_staff", "is_superuser"} & set(request.data.keys())
+        )
+        with transaction.atomic():
+            target = (
+                lock_user_and_active_admins(instance.pk)
+                if lock_admins
+                else lock_user(instance.pk)
+            )
+            if target is None:
+                raise NotFound()
+
+            serializer = self.get_serializer(target, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            validate_user_update_guards(request.user, target, serializer.validated_data)
+            self.perform_update(serializer)
+            target = self.get_queryset().get(pk=target.pk)
+            response_data = self.get_serializer(target).data
+
+        return Response(response_data)
+
+    def destroy(self, request: ExtendedRequest, *args, **kwargs):
+        instance = self.get_object()
+        with transaction.atomic():
+            target = lock_user_and_active_admins(instance.pk)
+            if target is None:
+                raise NotFound()
+
+            validate_user_delete_guards(request.user, target)
+            is_self = target.pk == request.user.pk
+            revoke_user_sessions(target)
+            self.perform_destroy(target)
+
+        if is_self:
+            # otherwise the session middleware answers 400 for the session deleted above
+            request.session.flush()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        summary="Set a user's password",
+        request=UserPasswordSerializer,
+        responses={
+            "204": OpenApiResponse(description="The password has been updated"),
+        },
+    )
+    @action(detail=True, methods=["POST"], url_path="password")
+    def password(self, request: ExtendedRequest, pk: int):
+        instance = self.get_object()
+        serializer = self.get_serializer(
+            data=request.data,
+            context={**self.get_serializer_context(), "user": instance},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        with transaction.atomic():
+            target = lock_user(instance.pk)
+            if target is None:
+                raise NotFound()
+
+            set_user_password_and_revoke_credentials(target, serializer.validated_data["password"])
+
+        if instance.pk == request.user.pk:
+            request.session.flush()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
         summary="Get details of the current user",

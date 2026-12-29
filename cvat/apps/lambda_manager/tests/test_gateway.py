@@ -110,6 +110,17 @@ class AIEngineGatewayUnitTests(_LambdaTestCaseBase):
         self.assertGreater(settings.AI_ENGINE_READ_TIMEOUT, 0)
         self.assertGreater(settings.AI_ENGINE_LIST_TIMEOUT, 0)
 
+    def test_model_code_is_passed_through_only_when_valid(self):
+        engine_func = {"id": "a", "kind": "detector", "labels": []}
+        gateway = AIEngineGateway(session=_FakeSession(lambda *args, **kwargs: None))
+
+        func = LambdaFunction(gateway, {**engine_func, "code": "12345"})
+        self.assertEqual(func.to_dict()["code"], "12345")
+
+        for data in ({}, {"code": None}, {"code": "1234"}, {"code": 12345}):
+            func = LambdaFunction(gateway, {**engine_func, **data})
+            self.assertNotIn("code", func.to_dict())
+
     def test_list_get_and_invoke_multipart_file_with_real_engine_metadata(self):
         secret = "super-secret-engine-key-123"
         engine_func = {

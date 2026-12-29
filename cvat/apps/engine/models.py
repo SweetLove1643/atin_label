@@ -840,6 +840,7 @@ class Project(DirtyFieldsMixin, TimestampedModel, AssignableModel, FileSystemRel
     )
 
     bug_tracker = models.CharField(max_length=2000, blank=True, default="")
+    model_code = models.CharField(max_length=5, null=True, blank=True, default=None)
     status = models.CharField(
         max_length=32, choices=StatusChoice.choices(), default=StatusChoice.ANNOTATION
     )
@@ -969,6 +970,7 @@ class Task(DirtyFieldsMixin, TimestampedModel, AssignableModel, FileSystemRelate
         related_query_name="task",
     )
     bug_tracker = models.CharField(max_length=2000, blank=True, default="")
+    model_code = models.CharField(max_length=5, null=True, blank=True, default=None)
     status = models.CharField(
         max_length=32, choices=StatusChoice.choices(), default=StatusChoice.ANNOTATION
     )
@@ -1016,6 +1018,11 @@ class Task(DirtyFieldsMixin, TimestampedModel, AssignableModel, FileSystemRelate
     # Extend default permission model
     class Meta:
         default_permissions = ()
+
+    @property
+    def effective_model_code(self) -> str | None:
+        """The model code of the task, else the one of its project"""
+        return self.model_code or (self.project.model_code if self.project_id else None)
 
     def get_labels(self, prefetch=False):
         project = self.project

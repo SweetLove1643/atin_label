@@ -26,6 +26,10 @@ export default class MLModel {
         return this.serialized.name;
     }
 
+    public get code(): string | undefined {
+        return this.serialized.code;
+    }
+
     public get labels(): MLModelLabel[] {
         return Array.isArray(this.serialized.labels_v2) ? [...this.serialized.labels_v2] : [];
     }

@@ -14,6 +14,7 @@ import Divider from 'antd/lib/divider';
 import Button from 'antd/lib/button';
 import { MenuProps } from 'antd/lib/menu';
 
+import CopyableModelCode from 'components/common/copyable-model-code';
 import Preview from 'components/common/preview';
 import ResourceCard from 'components/common/resource-card';
 import { useCardHeightHOC, useContextMenuClick } from 'utils/hooks';
@@ -115,6 +116,7 @@ function DeployedModelItem(props: Readonly<Props>): JSX.Element {
                         <div className='cvat-model-info-hero-tags'>
                             <Tag>{providerName}</Tag>
                             <Tag>{model.displayKind}</Tag>
+                            {model.code && <CopyableModelCode code={model.code} />}
                         </div>
                         <Title level={2}>
                             {model.name}

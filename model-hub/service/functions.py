@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from adapters.cvat.converter import resolve_output_type
-from registry.manager import TEXT_PROMPT_FRAMEWORKS, get_model_defaults, resolve_model_kind
+from registry.manager import (
+    TEXT_PROMPT_FRAMEWORKS,
+    get_model_defaults,
+    is_model_code,
+    resolve_model_kind,
+)
 
 
 def build_cvat_spec(
@@ -48,6 +53,7 @@ def build_cvat_function_metadata(
     defaults = get_model_defaults(model_info)
     raw_version = model_info.get("version")
     version = 1 if raw_version is None else int(raw_version)
+    code_field = {"code": model_info["code"]} if is_model_code(model_info.get("code")) else {}
 
     if kind == "interactor":
         loader_cfg = dict(model_info.get("loader_config") or {})
@@ -90,6 +96,7 @@ def build_cvat_function_metadata(
             "animated_gif": str(model_info.get("animated_gif", loader_cfg.get("animated_gif", ""))),
             "labels": labels,
             "defaults": defaults,
+            **code_field,
         }
 
     resolved_output_type = resolve_output_type(task, output_type)
@@ -116,4 +123,5 @@ def build_cvat_function_metadata(
         "supports_text_prompts": framework in TEXT_PROMPT_FRAMEWORKS,
         "labels": labels,
         "defaults": defaults,
+        **code_field,
     }

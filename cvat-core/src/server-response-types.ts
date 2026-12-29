@@ -158,6 +158,7 @@ export interface SerializedProject {
     assignee: SerializedUser | null;
     id: number;
     bug_tracker: string;
+    model_code: string | null;
     created_date: string;
     updated_date: string;
     dimension: DimensionType;
@@ -177,6 +178,8 @@ export interface SerializedProject {
 export interface SerializedTask {
     assignee: SerializedUser | null;
     bug_tracker: string;
+    model_code: string | null;
+    effective_model_code: string | null;
     created_date: string;
     data: number;
     data_chunk_size: number | null;
@@ -217,6 +220,7 @@ export interface SerializedTask {
 export interface SerializedJob {
     assignee: SerializedUser | null;
     bug_tracker: string;
+    effective_model_code: string | null;
     data_chunk_size: number | null;
     data_compressed_chunk_type: ChunkType
     dimension: DimensionType;
@@ -588,6 +592,7 @@ export interface HubModelVersion {
 
 export interface HubModelRecord {
     id: string;
+    code?: string;
     name: string;
     display_name?: string | null;
     description?: string | null;

@@ -46,7 +46,7 @@ ORG_ROLES = ["owner", "maintainer", "supervisor", "worker", None]
 
 
 def RESOURCES(scope):
-    if scope == "list":
+    if scope in ("list", "create"):
         return [None]
     else:
         return [
@@ -129,7 +129,7 @@ def get_name(scope, context, ownership, privilege, membership, resource):
 def is_valid(scope, context, ownership, privilege, membership, resource):
     if context == "sandbox" and membership:
         return False
-    if scope == "list":
+    if scope in ("list", "create"):
         return not ownership == "self"
     if context == "sandbox" and resource["membership"]["role"] is not None:
         return False

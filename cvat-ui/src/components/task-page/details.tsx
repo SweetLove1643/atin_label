@@ -16,6 +16,7 @@ import {
 } from 'cvat-core-wrapper';
 import AutomaticAnnotationProgress from 'components/tasks-page/automatic-annotation-progress';
 import MdGuideControl from 'components/md-guide/md-guide-control';
+import ModelCodeField from 'components/common/model-code-field';
 import Preview from 'components/common/preview';
 import { cancelInferenceAsync } from 'actions/models-actions';
 import { CombinedState, ActiveInference } from 'reducers';
@@ -179,6 +180,7 @@ class DetailsComponent extends React.PureComponent<Props, State> {
                     <Col>
                         <Text type='secondary'>Assigned to</Text>
                         {assigneeSelect}
+                        <ModelCodeField instance={taskInstance} onSave={() => onUpdateTask(taskInstance)} />
                     </Col>
                 </Row>
                 <Row justify='end' className='cvat-task-details-cloud-storage'>

@@ -56,7 +56,15 @@ SILKY_AUTHENTICATION = True
 SILKY_AUTHORISATION = True
 SILKY_MAX_REQUEST_BODY_SIZE = 1024
 SILKY_MAX_RESPONSE_BODY_SIZE = 1024
+
+
+def _silky_intercept_func(request):
+    # request bodies of the user management API contain passwords
+    return not request.path.startswith("/api/users")
+
+
 SILKY_IGNORE_PATHS = ["/admin", "/documentation", "/django-rq", "/auth"]
+SILKY_INTERCEPT_FUNC = _silky_intercept_func
 SILKY_MAX_RECORDED_REQUESTS = 10**4
 
 # Database

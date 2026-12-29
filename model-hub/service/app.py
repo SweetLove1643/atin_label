@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from registry.manager import (
     _UNSET,
+    ensure_model_codes,
     ensure_registry_file,
     get_default_registry_file,
     normalize_imgsz,
@@ -547,9 +548,16 @@ def create_app(
         if not is_valid_api_key(x_api_key, resolved_key):
             raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
 
+    def _assign_missing_codes() -> None:
+        try:
+            ensure_model_codes(resolved_registry_file)
+        except (OSError, ValueError):
+            logger.exception("Could not store the model codes in the registry")
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         await asyncio.to_thread(manager.cleanup_stale_staging)
+        await asyncio.to_thread(_assign_missing_codes)
         if resolved_preload:
             logger.info("Preloading models at startup: %s", resolved_preload)
             await asyncio.to_thread(svc.preload_models, resolved_preload)
@@ -776,6 +784,7 @@ def create_app(
                 _require_safe_model_name(target)
             except Exception as exc:
                 _raise_http(exc)
+        _assign_missing_codes()
         return svc.reload_models(model_name=target)
 
     @app.get("/v1/models/{model_name}", dependencies=[Depends(verify_api_key)])
