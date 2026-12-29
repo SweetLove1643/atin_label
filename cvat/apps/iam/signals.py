@@ -28,10 +28,22 @@ if settings.IAM_TYPE == "BASIC":
             instance.groups.add(db_group)
 
             # create and verify EmailAddress for superuser accounts
-            if is_signup_email_required():
-                EmailAddress.objects.get_or_create(
-                    user=instance, email=instance.email, primary=True, verified=True
-                )
+            if is_signup_email_required() and instance.email:
+                existing = EmailAddress.objects.filter(
+                    user=instance, email__iexact=instance.email
+                ).first()
+                if existing is None:
+                    EmailAddress.objects.filter(user=instance, primary=True).update(primary=False)
+                    EmailAddress.objects.create(
+                        user=instance, email=instance.email, primary=True, verified=True
+                    )
+                elif not (existing.primary and existing.verified):
+                    EmailAddress.objects.filter(user=instance, primary=True).exclude(
+                        pk=existing.pk
+                    ).update(primary=False)
+                    existing.primary = True
+                    existing.verified = True
+                    existing.save(update_fields=["primary", "verified"])
         else:  # don't need to add default groups for superuser
             if created and not getattr(instance, "skip_group_assigning", None):
                 db_group = Group.objects.get(name=settings.IAM_DEFAULT_ROLE)

@@ -14,7 +14,7 @@ import textwrap
 import uuid
 import warnings
 from collections import OrderedDict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import closing
 from copy import copy
 from datetime import datetime
@@ -25,14 +25,18 @@ from typing import Any, cast
 from urllib.parse import urlparse
 
 import django_rq
+from allauth.account import app_settings as allauth_settings
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth.models import Group
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.db.models import Count, Prefetch, QuerySet, prefetch_related_objects
 from django.utils import timezone
 from django.utils.functional import cached_property
+from django.views.decorators.debug import sensitive_variables
 from drf_spectacular.utils import OpenApiExample, extend_schema_field, extend_schema_serializer
 from numpy import random
 from PIL import Image
@@ -59,6 +63,12 @@ from cvat.apps.engine.statistics import (
 from cvat.apps.engine.task import create_replica_jobs, ensure_task_is_initialized
 from cvat.apps.engine.task_validation import HoneypotFrameSelector
 from cvat.apps.engine.types import ExtendedRequest
+from cvat.apps.engine.user_management import (
+    normalize_and_validate_user_email,
+    resolve_admin_change,
+    revoke_user_sessions_and_tokens,
+    sync_user_email_address,
+)
 from cvat.apps.engine.utils import (
     CvatChunkTimestampMismatchError,
     av_scan_paths,
@@ -381,6 +391,11 @@ DATA_TYPES = {"images", "video", "point_clouds_3d", "audio", NOT_SURE_OPTION}
 
 
 class UserSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(
+        required=False,
+        allow_blank=True,
+        max_length=allauth_settings.EMAIL_MAX_LENGTH,
+    )
     groups = serializers.SlugRelatedField(
         many=True, slug_field="name", queryset=Group.objects.all()
     )
@@ -459,8 +474,24 @@ class UserSerializer(serializers.ModelSerializer):
             "has_analytics_access",
             "created_via",
         )
-        write_only_fields = ("password",)
         extra_kwargs = {"last_login": {"allow_null": True}}
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping) and "password" in data:
+            raise serializers.ValidationError(
+                {
+                    "password": (
+                        "Password cannot be changed with PATCH; "
+                        "use POST /api/users/{id}/password."
+                    )
+                }
+            )
+        return super().to_internal_value(data)
+
+    def validate_email(self, value):
+        return normalize_and_validate_user_email(
+            value, exclude_user_id=self.instance.pk if self.instance else None
+        )
 
     def validate_primary_role(self, value):
         if value == OTHER_OPTION:
@@ -527,13 +558,40 @@ class UserSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def update(self, instance, validated_data):
         profile_data = validated_data.pop("profile", {})
+        email_updated = "email" in validated_data
+        groups_updated = "groups" in validated_data
+        locking = validated_data.get("is_active") is False
+
+        add_admin_group = False
+        remove_admin_group = False
+        new_is_admin = resolve_admin_change(validated_data)
+        if new_is_admin is not None:
+            validated_data["is_staff"] = new_is_admin
+            validated_data["is_superuser"] = new_is_admin
+            if not groups_updated:
+                add_admin_group = new_is_admin
+                remove_admin_group = not new_is_admin
+
         instance = super().update(instance, validated_data)
+
+        if add_admin_group:
+            instance.groups.add(Group.objects.get(name=settings.IAM_ADMIN_ROLE))
+        elif remove_admin_group:
+            admin_group = Group.objects.filter(name=settings.IAM_ADMIN_ROLE).first()
+            if admin_group is not None:
+                instance.groups.remove(admin_group)
+
+        if email_updated:
+            sync_user_email_address(instance, instance.email)
 
         if profile_data:
             for field_name, value in profile_data.items():
                 setattr(instance.profile, field_name, value)
 
             instance.profile.save(update_fields=profile_data.keys())
+
+        if locking:
+            revoke_user_sessions_and_tokens(instance)
 
         return instance
 
@@ -552,6 +610,109 @@ class UserSerializer(serializers.ModelSerializer):
                 return email_address.verified
 
         return None
+
+
+class UserCreateSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=allauth_settings.EMAIL_MAX_LENGTH,
+    )
+    first_name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=User._meta.get_field("first_name").max_length,
+    )
+    last_name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=User._meta.get_field("last_name").max_length,
+    )
+    password = serializers.CharField(
+        write_only=True,
+        allow_blank=False,
+        trim_whitespace=False,
+        style={"input_type": "password"},
+    )
+    groups = serializers.SlugRelatedField(
+        many=True,
+        slug_field="name",
+        queryset=Group.objects.all(),
+        required=False,
+    )
+    is_active = serializers.BooleanField(required=False, default=True)
+
+    class Meta:
+        model = User
+        fields = (
+            "username",
+            "email",
+            "first_name",
+            "last_name",
+            "password",
+            "groups",
+            "is_active",
+        )
+
+    def validate_email(self, value):
+        return normalize_and_validate_user_email(value)
+
+    @sensitive_variables("password")
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        password = attrs.get("password")
+        candidate_user = User(
+            username=attrs.get("username", ""),
+            email=attrs.get("email", ""),
+            first_name=attrs.get("first_name", ""),
+            last_name=attrs.get("last_name", ""),
+        )
+        try:
+            validate_password(password, user=candidate_user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)})
+
+        return attrs
+
+    @transaction.atomic
+    @sensitive_variables("password")
+    def create(self, validated_data):
+        groups = validated_data.pop("groups", None)
+        password = validated_data.pop("password")
+        if groups is None:
+            groups = [Group.objects.get(name=settings.IAM_DEFAULT_ROLE)]
+
+        has_admin = any(group.name == settings.IAM_ADMIN_ROLE for group in groups)
+        user = User(**validated_data, is_staff=has_admin, is_superuser=has_admin)
+        user.skip_group_assigning = True
+        user.set_password(password)
+        user.save()
+        user.groups.set(groups)
+        sync_user_email_address(user, user.email)
+        return user
+
+    def to_representation(self, instance):
+        return UserSerializer(instance, context=self.context).data
+
+
+class UserPasswordSerializer(serializers.Serializer):
+    password = serializers.CharField(
+        write_only=True,
+        allow_blank=False,
+        trim_whitespace=False,
+        style={"input_type": "password"},
+    )
+
+    @sensitive_variables("value")
+    def validate_password(self, value: str) -> str:
+        try:
+            validate_password(value, user=self.context.get("user"))
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages))
+        return value
 
 
 class DelimitedStringListField(serializers.ListField):
