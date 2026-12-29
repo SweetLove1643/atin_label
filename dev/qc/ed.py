@@ -1,6 +1,6 @@
 from ses import *
 s=Ses(); r=s.c.request; A=lambda j: r.get(f'{B}/api/jobs/{j}/annotations').json()['shapes']
-b=A(8); g=s.go('/tasks/4/jobs/8',4500); st=lambda: g.inner_text('.cvat-annotation-status-bar').split('\n')[0]; z=lambda: g.inner_text('.cvat-status-bar-zoom')
+b=A(8); import time; t=time.time(); g=s.go('/tasks/4/jobs/8',0); g.wait_for_selector('#cvat_canvas_background',timeout=30000); print('canvas after',round(time.time()-t,1)); g.wait_for_timeout(1500); st=lambda: g.inner_text('.cvat-annotation-status-bar').split('\n')[0]; z=lambda: g.inner_text('.cvat-status-bar-zoom')
 bg=lambda: g.query_selector('#cvat_canvas_background').bounding_box()
 g.mouse.move(700,500); q=bg(); f=((700-q['x'])/q['width'],(500-q['y'])/q['height'])
 for _ in range(6): g.mouse.wheel(0,-100)
