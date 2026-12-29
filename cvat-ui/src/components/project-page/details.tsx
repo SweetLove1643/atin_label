@@ -14,6 +14,7 @@ import LabelsEditor from 'components/labels-editor/labels-editor';
 import BugTrackerEditor from 'components/task-page/bug-tracker-editor';
 import UserSelector from 'components/task-page/user-selector';
 import MdGuideControl from 'components/md-guide/md-guide-control';
+import ModelCodeField from 'components/common/model-code-field';
 import { CombinedState } from 'reducers';
 import { usePlugins } from 'utils/hooks';
 import AutolabelPresetsSection from './autolabel-presets-section';
@@ -84,6 +85,7 @@ export default function DetailsComponent(props: DetailsComponentProps): JSX.Elem
                             onUpdateProject(project);
                         }}
                     />
+                    <ModelCodeField instance={project} onSave={() => onUpdateProject(project)} />
                 </Col>
             </Row>
             <LabelsEditor

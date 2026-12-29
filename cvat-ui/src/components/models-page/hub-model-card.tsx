@@ -22,6 +22,7 @@ import {
     SwapOutlined,
 } from '@ant-design/icons';
 
+import CopyableModelCode from 'components/common/copyable-model-code';
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { HubModelRecord } from 'cvat-core-wrapper';
 import { HubModelActionState } from 'reducers';
@@ -229,6 +230,7 @@ function HubModelCard(props: Readonly<HubModelCardProps>): JSX.Element {
                         {statusTag}
                     </CVATTooltip>
                 ) : statusTag}
+                {model.code && <CopyableModelCode code={model.code} />}
                 <Tag>{model.task}</Tag>
                 <Tag>{model.framework}</Tag>
                 <Tag>{`v${model.version}`}</Tag>

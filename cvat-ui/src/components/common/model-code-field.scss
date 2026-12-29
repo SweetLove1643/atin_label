@@ -1,0 +1,12 @@
+// Copyright (C) CVAT.ai Corporation
+//
+// SPDX-License-Identifier: MIT
+
+@import 'base';
+
+.cvat-model-code-field {
+    display: flex;
+    flex-direction: column;
+    max-width: $grid-unit-size * 30;
+    margin-top: $grid-unit-size;
+}

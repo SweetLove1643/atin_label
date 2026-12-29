@@ -15,6 +15,7 @@ import Typography from 'antd/lib/typography';
 
 import { HubModelRecord } from 'cvat-core-wrapper';
 import { HubModelActionState } from 'reducers';
+import CopyableModelCode from 'components/common/copyable-model-code';
 import {
     formatImgsz,
     getHubModelDisplayName,
@@ -184,6 +185,9 @@ export default function HubModelDetailsModal(
 
             <Descriptions bordered size='small' column={2}>
                 <Descriptions.Item label='Model ID'>{model.name}</Descriptions.Item>
+                <Descriptions.Item label='Model code'>
+                    {model.code ? <CopyableModelCode code={model.code} /> : '—'}
+                </Descriptions.Item>
                 <Descriptions.Item label='Version'>{`v${model.version}`}</Descriptions.Item>
                 <Descriptions.Item label='Framework'>{model.framework}</Descriptions.Item>
                 <Descriptions.Item label='Task'>{model.task}</Descriptions.Item>
