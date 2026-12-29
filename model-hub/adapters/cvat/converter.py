@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+
+from inference.schema import binary_mask_to_polygons, encode_binary_mask_rle
+
 
 def resolve_output_type(task: str, output_type: str = "auto") -> str:
     """Resolve CVAT shape type ('rectangle' or 'polygon') from task/override."""
@@ -155,3 +159,63 @@ def prediction_to_cvat_api_shapes(
         )
 
     return shapes, sorted(unmapped)
+
+
+def binary_mask_to_cvat_interactor_response(
+    mask: np.ndarray,
+    *,
+    output_type: str = "mask",
+    polygon_epsilon: float = 1.0,
+    min_polygon_area: float = 4.0,
+) -> dict[str, Any]:
+    """Convert a 2D binary mask into CVAT interactor response (`shapes` of mask RLE or polygon)."""
+    normalized = str(output_type or "auto").strip().lower()
+    if normalized == "auto":
+        normalized = "mask"
+    if normalized not in ("mask", "polygon"):
+        raise ValueError(
+            f"Unsupported interactor output_type '{output_type}' (expected auto, mask, polygon)"
+        )
+
+    arr = (np.asarray(mask) > 0).astype(np.uint8)
+    if arr.ndim != 2:
+        raise ValueError(f"Expected 2D mask, got shape {arr.shape}")
+    if arr.size == 0 or not np.any(arr):
+        return {"shapes": []}
+
+    if normalized == "mask":
+        ys, xs = np.nonzero(arr)
+        left = int(xs.min())
+        right = int(xs.max())
+        top = int(ys.min())
+        bottom = int(ys.max())
+        cropped = arr[top : bottom + 1, left : right + 1]
+        rle_counts = encode_binary_mask_rle(cropped)["counts"]
+        points = [int(v) for v in rle_counts] + [left, top, right, bottom]
+        return {
+            "shapes": [
+                {
+                    "type": "mask",
+                    "points": points,
+                    "attributes": [],
+                }
+            ]
+        }
+
+    polygons = binary_mask_to_polygons(
+        arr,
+        epsilon=polygon_epsilon,
+        min_area=min_polygon_area,
+    )
+    shapes: list[dict[str, Any]] = []
+    for poly in polygons:
+        flat = _flatten_polygon(poly)
+        if len(flat) >= 6:
+            shapes.append(
+                {
+                    "type": "polygon",
+                    "points": flat,
+                    "attributes": [],
+                }
+            )
+    return {"shapes": shapes}

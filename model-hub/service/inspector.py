@@ -96,7 +96,7 @@ def validate_weight_file_structure(weights_path: Path, framework: str) -> None:
     if framework == "onnx" or suffix == ".onnx":
         return
 
-    if framework in ("ultralytics", "pytorch"):
+    if framework in ("ultralytics", "pytorch", "sam2"):
         with open(path, "rb") as f:
             header = f.read(16)
 
@@ -275,6 +275,14 @@ def inspect_weights_in_process(
             warnings.append(
                 "PyTorch checkpoint does not expose class names; provide labels explicitly"
             )
+
+    elif resolved_framework == "sam2":
+        # Checkpoints are loaded only from local files; no runtime download happens here.
+        inferred_task = "segmentation"
+        imgsz = 1024
+        warnings.append(
+            "SAM 2 interactor predicts class-agnostic masks from point/box prompts"
+        )
 
     return {
         "framework": resolved_framework,
@@ -487,7 +495,8 @@ def infer_defaults_for_framework(
     extra_defaults: dict[str, Any] = {}
 
     should_inspect = not skip_inspect and (
-        framework in ("ultralytics", "onnx") or (framework == "pytorch" and inspect_pytorch)
+        framework in ("ultralytics", "onnx", "sam2")
+        or (framework == "pytorch" and inspect_pytorch)
     )
     if should_inspect:
         if inspector is not None:
@@ -516,7 +525,7 @@ def infer_defaults_for_framework(
     if requested_task == "auto":
         if inferred_task:
             task = str(inferred_task)
-        elif preset in ("yolo_seg", "yolo_e2e_seg", "torchvision_seg"):
+        elif framework == "sam2" or preset in ("yolo_seg", "yolo_e2e_seg", "torchvision_seg"):
             task = "segmentation"
         else:
             task = "detection"

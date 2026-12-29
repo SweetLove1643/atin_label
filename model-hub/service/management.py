@@ -25,9 +25,11 @@ from registry.manager import (
     get_default_registry_file,
     get_model,
     list_models,
+    TEXT_PROMPT_FRAMEWORKS,
     normalize_imgsz,
     register_model,
     registry_lock,
+    resolve_model_kind,
     unregister_model,
     update_model,
 )
@@ -503,6 +505,7 @@ class ModelManager:
         arch: str | None = None,
         purpose: str | None = None,
         allow_custom_name: bool = False,
+        kind: str | None = None,
         display_name: str | None = None,
         description: str | None = None,
         framework: str = "auto",
@@ -541,6 +544,11 @@ class ModelManager:
             )
         if resolved_framework == "ultralytics" and ext not in (".pt", ".onnx"):
             raise ValueError("Ultralytics loader expects .pt or .onnx weights")
+        if resolved_framework in TEXT_PROMPT_FRAMEWORKS:
+            raise ValueError("Text detectors are installed with scripts.download_weights")
+        if resolved_framework == "sam2" and ext not in (".pt", ".pth"):
+            raise ValueError("SAM 2 loader expects local .pt or .pth checkpoint files")
+        resolved_kind = resolve_model_kind(kind, framework=resolved_framework)
         if task != "auto" and task not in SUPPORTED_TASKS:
             raise ValueError(
                 f"Unsupported task '{task}'. Supported: {', '.join(SUPPORTED_TASKS)}"
@@ -595,14 +603,15 @@ class ModelManager:
             if task == "auto":
                 final_task = (
                     "segmentation"
-                    if preset in ("yolo_seg", "yolo_e2e_seg", "torchvision_seg")
+                    if resolved_framework == "sam2"
+                    or preset in ("yolo_seg", "yolo_e2e_seg", "torchvision_seg")
                     else "detection"
                 )
             else:
                 final_task = task
             final_labels = dict(user_labels)
 
-        if not final_labels and resolved_framework in ("onnx", "pytorch"):
+        if not final_labels and resolved_kind != "interactor" and resolved_framework in ("onnx", "pytorch"):
             raise ValueError(
                 "Labels could not be auto-detected from weights; provide labels explicitly"
             )
@@ -610,7 +619,7 @@ class ModelManager:
         defaults: dict[str, Any] = {
             "conf": DEFAULT_INFERENCE_PARAMS["conf"],
             "iou": DEFAULT_INFERENCE_PARAMS["iou"],
-            "imgsz": DEFAULT_INFERENCE_PARAMS["imgsz"],
+            "imgsz": 1024 if resolved_framework == "sam2" else DEFAULT_INFERENCE_PARAMS["imgsz"],
         }
         if inspected is not None and inspected.get("imgsz") is not None:
             defaults["imgsz"] = normalize_imgsz(inspected["imgsz"])
@@ -648,6 +657,7 @@ class ModelManager:
             created_at = datetime.now(timezone.utc).isoformat()
             v1_entry = {
                 "version": 1,
+                "kind": resolved_kind,
                 "weights": rel_weight,
                 "framework": resolved_framework,
                 "task": final_task,
@@ -665,6 +675,7 @@ class ModelManager:
                     framework=resolved_framework,
                     task=final_task,
                     labels=final_labels,
+                    kind=resolved_kind,
                     display_name=display_name,
                     description=description,
                     defaults=cleaned_defaults,
@@ -823,8 +834,12 @@ class ModelManager:
         meta, staged_weight_path = self._read_upload_meta(valid_id)
         ext = staged_weight_path.suffix.lower()
 
+        if existing["framework"] in TEXT_PROMPT_FRAMEWORKS:
+            raise ValueError("Text detectors are installed with scripts.download_weights")
         if framework is not None and framework != "auto":
             resolved_framework = str(framework)
+        elif existing["framework"] == "sam2":
+            resolved_framework = "sam2"  # the file extension alone would suggest ultralytics
         else:
             try:
                 resolved_framework = infer_framework_from_path(staged_weight_path)
@@ -1140,6 +1155,7 @@ class ModelManager:
                 "max_cached_models": self.cache.max_models,
                 "idle_unload_seconds": self.cache.idle_unload_seconds,
             },
+            "embeddings": self.cache.embedding_cache.stats(),
             "disk": {
                 "models_dir": str(self.models_dir),
                 "total_bytes": int(usage.total),

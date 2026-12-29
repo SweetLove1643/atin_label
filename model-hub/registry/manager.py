@@ -30,8 +30,11 @@ ROOT = Path(__file__).resolve().parents[1]
 MODELS_DIR = ROOT / "models"
 REGISTRY_FILE = ROOT / "registry" / "models.json"
 
-SUPPORTED_FRAMEWORKS = ("ultralytics", "onnx", "pytorch")
+SUPPORTED_FRAMEWORKS = ("ultralytics", "onnx", "pytorch", "sam2", "yolo_world")
+# Detectors that take their classes from text prompts at every call.
+TEXT_PROMPT_FRAMEWORKS = ("yolo_world",)
 SUPPORTED_TASKS = ("detection", "segmentation", "pose", "classification")
+SUPPORTED_KINDS = ("detector", "interactor")
 DEFAULT_INFERENCE_PARAMS: dict[str, Any] = {
     "conf": 0.25,
     "iou": 0.45,
@@ -308,6 +311,24 @@ def _resolve_relative_weights(weights: Path | str, models_dir: Path) -> str:
         ) from exc
 
 
+def resolve_model_kind(
+    kind: str | None = None,
+    *,
+    framework: str | None = None,
+) -> str:
+    """Resolve and validate model kind ('detector' or 'interactor')."""
+    if kind is not None:
+        normalized = str(kind).strip().lower()
+        if normalized not in SUPPORTED_KINDS:
+            raise ValueError(
+                f"Unsupported model kind '{kind}'. Supported: {', '.join(SUPPORTED_KINDS)}"
+            )
+        return normalized
+    if framework is not None and str(framework).strip().lower() == "sam2":
+        return "interactor"
+    return "detector"
+
+
 def register_model(
     name: str,
     weights: Path | str,
@@ -315,6 +336,7 @@ def register_model(
     task: str,
     labels: dict[Any, Any] | list[Any] | None = None,
     *,
+    kind: str | None = None,
     display_name: str | None = None,
     description: str | None = None,
     defaults: dict[str, Any] | None = None,
@@ -334,6 +356,10 @@ def register_model(
         raise ValueError(
             f"Unsupported framework '{framework}'. Supported: {', '.join(SUPPORTED_FRAMEWORKS)}"
         )
+    if kind is not None:
+        explicit_kind = resolve_model_kind(kind, framework=framework)
+    else:
+        explicit_kind = None
     if not isinstance(enabled, bool):
         raise ValueError("enabled must be a boolean")
     if version is not None and isinstance(version, bool):
@@ -367,6 +393,14 @@ def register_model(
                 else existing.get("versions")
             )
             resolved_sha256 = sha256 if sha256 is not None else existing.get("sha256")
+            if explicit_kind is not None:
+                resolved_kind = explicit_kind
+            elif framework == "sam2":
+                resolved_kind = "interactor"
+            elif existing.get("kind") is not None:
+                resolved_kind = resolve_model_kind(str(existing["kind"]), framework=framework)
+            else:
+                resolved_kind = "detector"
         else:
             model_id = str(uuid.uuid4())
             created_at = now_iso
@@ -374,10 +408,16 @@ def register_model(
             resolved_version = int(version) if version is not None else None
             resolved_versions = [dict(v) for v in versions] if versions is not None else None
             resolved_sha256 = sha256
+            resolved_kind = (
+                explicit_kind
+                if explicit_kind is not None
+                else resolve_model_kind(None, framework=framework)
+            )
 
         model_info: dict[str, Any] = {
             "id": model_id,
             "name": name,
+            "kind": resolved_kind,
             "framework": framework,
             "task": task,
             "weights": relative_path,
@@ -435,6 +475,7 @@ def list_models(
 def update_model(
     name: str,
     *,
+    kind: Any = _UNSET,
     display_name: Any = _UNSET,
     description: Any = _UNSET,
     task: Any = _UNSET,
@@ -461,6 +502,9 @@ def update_model(
             raise KeyError(f"Model not found: {name}")
 
         record = dict(data["models"][target_idx])
+
+        if kind is not _UNSET and kind is not None:
+            record["kind"] = resolve_model_kind(kind, framework=record.get("framework"))
 
         if display_name is not _UNSET:
             if display_name is None:
@@ -626,6 +670,12 @@ def validate_model_record(
     if framework and framework not in SUPPORTED_FRAMEWORKS:
         errors.append(
             f"Unsupported framework '{framework}' (expected one of {SUPPORTED_FRAMEWORKS})"
+        )
+
+    kind = model_info.get("kind")
+    if kind is not None and kind not in SUPPORTED_KINDS:
+        errors.append(
+            f"Unsupported kind '{kind}' (expected one of {SUPPORTED_KINDS})"
         )
 
     labels = model_info.get("labels")

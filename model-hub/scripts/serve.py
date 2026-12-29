@@ -17,6 +17,8 @@ from service.config import (  # noqa: E402
     DEFAULT_HUB_PORT,
     DEFAULT_IDLE_UNLOAD_SECONDS,
     DEFAULT_LOG_LEVEL,
+    DEFAULT_MAX_EMBEDDING_MB,
+    DEFAULT_MAX_EMBEDDINGS,
     DEFAULT_MAX_MODELS,
     DEFAULT_VRAM_FRACTION,
     get_env_float,
@@ -36,6 +38,8 @@ def main() -> None:
     parser.add_argument("--host", default=get_env_str("MODEL_HUB_HOST", DEFAULT_HUB_HOST))
     parser.add_argument("--port", type=int, default=get_env_int("MODEL_HUB_PORT", DEFAULT_HUB_PORT))
     parser.add_argument("--max-models", type=int, default=None, help="Max models cached in GPU/RAM (default from .env)")
+    parser.add_argument("--max-embeddings", type=int, default=None, help="Max cached interactor image embeddings (default from .env or 32)")
+    parser.add_argument("--max-embedding-mb", type=float, default=None, help="Max total MB for cached interactor embeddings (default from .env or 256)")
     parser.add_argument("--device", default=None, help="Default device override (e.g. 0 or cpu)")
     parser.add_argument("--api-key", default=None, help="X-API-Key required on /v1/* endpoints")
     parser.add_argument(
@@ -104,6 +108,8 @@ def main() -> None:
     preload_list = [m.strip() for m in args.preload.split(",") if m.strip()] if args.preload else None
     app = create_app(
         max_cached_models=args.max_models,
+        max_embeddings=args.max_embeddings,
+        max_embedding_mb=args.max_embedding_mb,
         default_device=args.device,
         api_key=args.api_key,
         allow_no_key=resolved_allow_no_key,

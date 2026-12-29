@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import math
@@ -539,12 +540,50 @@ class LambdaFunction:
                         db_task, frame, frame_provider=frame_provider
                     )
             else:
-                if requested_roi is not None:
-                    image, roi = self._get_roi(
-                        db_task, frame, requested_roi, frame_provider=frame_provider
+                if isinstance(frame, bool) or not isinstance(frame, int):
+                    raise ValidationError(
+                        f"Invalid frame '{frame}'", code=status.HTTP_400_BAD_REQUEST
                     )
-                else:
-                    image = self._get_image(db_task, frame, frame_provider=frame_provider)
+                if db_task.data is not None and frame not in range(0, db_task.data.size):
+                    raise ValidationError(
+                        f"Invalid frame '{frame}'. The frame number should be in the [0, {db_task.data.size}] range",
+                        code=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                preloaded_image: tuple[bytes, str] | None = None
+                if requested_roi is not None:
+                    parsed_roi = ROIHelper.parse_roi(requested_roi)
+                    dims = self._get_frame_dimensions(db_task, frame)
+                    if dims is not None:
+                        img_w, img_h = dims
+                        if parsed_roi["xbr"] > img_w or parsed_roi["ybr"] > img_h:
+                            raise ValidationError(
+                                "ROI is outside the image", code=status.HTTP_400_BAD_REQUEST
+                            )
+                        roi = {**parsed_roi, "image_width": img_w, "image_height": img_h}
+                    else:
+                        roi_bytes, roi_mime, roi = self._get_roi_bytes(
+                            db_task, frame, requested_roi, frame_provider=frame_provider
+                        )
+                        preloaded_image = (roi_bytes, roi_mime)
+
+                def _load_interactor_image(
+                    _preloaded: tuple[bytes, str] | None = preloaded_image,
+                    _frame: int = frame,
+                    _requested_roi: list | None = requested_roi,
+                ) -> tuple[bytes, str]:
+                    if _preloaded is not None:
+                        return _preloaded
+                    if _requested_roi is not None:
+                        raw_bytes, raw_mime, _ = self._get_roi_bytes(
+                            db_task, _frame, _requested_roi, frame_provider=frame_provider
+                        )
+                        return raw_bytes, raw_mime
+                    return self._get_image_bytes(
+                        db_task, _frame, frame_provider=frame_provider
+                    )
+
+                frame_key = self._build_interactor_frame_key(db_task, frame, roi)
 
         if self.kind == FunctionKind.DETECTOR:
             payload.update({"image": image_bytes, "image_mime": image_mime})
@@ -555,14 +594,15 @@ class LambdaFunction:
             point_dy = -roi["ytl"] if roi else 0
             payload.update(
                 {
-                    "image": image,
+                    "frame_key": frame_key,
+                    "image_loader": _load_interactor_image,
                     "pos_points": ROIHelper.translate_prompt_points(
-                        mandatory_arg("pos_points"),
+                        data.get("pos_points", []),
                         dx=point_dx,
                         dy=point_dy,
                     ),
                     "neg_points": ROIHelper.translate_prompt_points(
-                        mandatory_arg("neg_points"),
+                        data.get("neg_points", []),
                         dx=point_dx,
                         dy=point_dy,
                     ),
@@ -573,6 +613,8 @@ class LambdaFunction:
                     ),
                 }
             )
+            if "output_type" in data:
+                payload["output_type"] = data["output_type"]
             text_prompts = data.get("text_prompts", None)
             if text_prompts:
                 payload["text_prompts"] = text_prompts
@@ -788,6 +830,43 @@ class LambdaFunction:
     def _use_bmp_frames(self) -> bool:
         # JPEG changed the number of detected boxes by 4% on a real model, PNG takes ~100 ms per frame.
         return self is not None and self.kind == FunctionKind.DETECTOR
+
+    @staticmethod
+    def _build_interactor_frame_key(
+        db_task: Task,
+        frame: int,
+        roi: dict[str, Any] | None,
+    ) -> str:
+        key = f"task:{db_task.id}:data:{db_task.data_id or 0}:frame:{frame}"
+        # A validation (honeypot) frame can be replaced by another image under the same number.
+        image = (
+            db_task.data.images.filter(frame=frame).values_list("path", "real_frame").first()
+            if db_task.data
+            else None
+        )
+        if image is not None:
+            path_hash = hashlib.sha256(image[0].encode()).hexdigest()[:16]
+            key += f":image:{path_hash}:{image[1]}"
+        if roi is not None:
+            return f"{key}:roi:{roi['xtl']},{roi['ytl']},{roi['xbr']},{roi['ybr']}"
+        return f"{key}:full"
+
+    @staticmethod
+    def _get_frame_dimensions(db_task: Task, frame: int) -> tuple[int, int] | None:
+        db_data = getattr(db_task, "data", None)
+        if db_data is None:
+            return None
+        db_video = getattr(db_data, "video", None)
+        if db_video is not None:
+            return int(db_video.width), int(db_video.height)
+        image_row = (
+            db_data.images.filter(frame=frame, is_placeholder=False)
+            .only("width", "height")
+            .first()
+        )
+        if image_row is not None:
+            return int(image_row.width), int(image_row.height)
+        return None
 
     def _get_roi_bytes(
         self,

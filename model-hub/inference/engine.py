@@ -9,7 +9,8 @@ import numpy as np
 from PIL import Image
 
 from loaders import create_loader
-from registry.manager import get_model
+from loaders.base import ImageEmbedding
+from registry.manager import get_model, resolve_model_kind
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff")
 
@@ -26,6 +27,44 @@ class InferenceEngine:
     ) -> None:
         self.model_info = get_model(model_name, registry_file=registry_file)
         self.loader = create_loader(self.model_info, models_dir=models_dir)
+
+    @property
+    def kind(self) -> str:
+        """Return model kind ('detector' or 'interactor')."""
+        return resolve_model_kind(
+            self.model_info.get("kind"),
+            framework=self.model_info.get("framework"),
+        )
+
+    def encode_image(
+        self,
+        source: Path | str | Image.Image | np.ndarray,
+        *,
+        device: str | None = None,
+        **kwargs: Any,
+    ) -> ImageEmbedding:
+        """Encode an image into a reusable embedding via an interactor loader."""
+        return self.loader.encode_image(source, device=device, **kwargs)
+
+    def decode_prompts(
+        self,
+        embedding: ImageEmbedding,
+        *,
+        pos_points: Any = None,
+        neg_points: Any = None,
+        obj_bbox: Any = None,
+        multimask_output: bool | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Decode interactive prompts against a cached ImageEmbedding."""
+        return self.loader.decode_prompts(
+            embedding,
+            pos_points=pos_points,
+            neg_points=neg_points,
+            obj_bbox=obj_bbox,
+            multimask_output=multimask_output,
+            **kwargs,
+        )
 
     def predict_image(
         self,
