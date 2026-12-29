@@ -231,6 +231,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 groundTruthInstance,
                 groundTruthJobFramesMeta,
                 validationLayout,
+                latestDrawing,
             } = action.payload;
 
             const defaultLabel = job.labels.length ? job.labels[0] : null;
@@ -323,9 +324,10 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 },
                 drawing: {
                     ...state.drawing,
-                    activeLabelID: defaultLabel ? defaultLabel.id : null,
-                    activeObjectType,
-                    activeShapeType,
+                    activeLabelID: latestDrawing?.labelID ?? (defaultLabel ? defaultLabel.id : null),
+                    activeObjectType: latestDrawing && activeObjectType === ObjectType.TAG ?
+                        ObjectType.SHAPE : activeObjectType,
+                    activeShapeType: latestDrawing?.shapeType ?? activeShapeType,
                 },
                 canvas: {
                     ...state.canvas,

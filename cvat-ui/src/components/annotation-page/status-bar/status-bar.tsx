@@ -40,6 +40,7 @@ function Zoom(): JSX.Element | null {
 
         const element = canvas.html();
         const update = (): void => setScale(canvas.geometry.scale);
+        update();
         ZOOM_EVENTS.forEach((event) => element.addEventListener(event, update));
         return () => ZOOM_EVENTS.forEach((event) => element.removeEventListener(event, update));
     }, [canvas]);

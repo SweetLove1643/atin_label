@@ -22,6 +22,7 @@ import { getCVATStore } from 'cvat-store';
 import changeObjectOrientation from 'utils/change-object-orientation';
 import { sanitizeSelectedObjectIDs } from 'utils/multi-selection';
 import { getLowConfidenceFilter } from 'utils/low-confidence';
+import { readLatestDrawing, writeLatestDrawing } from 'utils/remember-drawing';
 
 import {
     ActiveControl,
@@ -1468,6 +1469,7 @@ export function getJobAsync({
                     frameData,
                     colors,
                     filters,
+                    latestDrawing: job.dimension === DimensionType.DIMENSION_2D ? readLatestDrawing(job) : null,
                 },
             });
 
@@ -1601,6 +1603,15 @@ export function rememberObject(createParams: {
     activeCuboidDrawingMethod?: CuboidDrawingMethod;
     activeSimplifyPoly?: boolean;
 }, updateCurrentControl = true): AnyAction {
+    const { instance: job } = getStore().getState().annotation.job;
+    const { activeObjectType, activeLabelID, activeShapeType } = createParams;
+    if (
+        job?.dimension === DimensionType.DIMENSION_2D && activeObjectType !== ObjectType.TAG &&
+        activeLabelID && activeShapeType
+    ) {
+        writeLatestDrawing(job, { labelID: activeLabelID, shapeType: activeShapeType });
+    }
+
     return {
         type: AnnotationActionTypes.REMEMBER_OBJECT,
         payload: { ...createParams, updateCurrentControl },
