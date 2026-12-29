@@ -52,7 +52,7 @@ function DeployedModelItem(props: Readonly<Props>): JSX.Element {
     };
 
     const created = dayjs(model.createdDate).fromNow();
-    const providerName = systemModel ? 'CVAT' : model.provider;
+    const providerName = systemModel ? 'System' : model.provider;
 
     const card = (menuItems: NonNullable<MenuProps['items']>): JSX.Element => (
         <ResourceCard

@@ -109,15 +109,6 @@ function TasksPageComponent(props: Readonly<Props>): JSX.Element {
                         }),
                     );
                 }}
-                onApplyFilter={(filter: string | null) => {
-                    dispatch(
-                        getTasksAsync({
-                            ...query,
-                            filter,
-                            page: 1,
-                        }),
-                    );
-                }}
                 onApplySorting={(sorting: string | null) => {
                     dispatch(
                         getTasksAsync({

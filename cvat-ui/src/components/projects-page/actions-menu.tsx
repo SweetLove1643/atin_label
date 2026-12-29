@@ -5,23 +5,16 @@
 import React, { useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
-import { useHistory } from 'react-router';
 import Dropdown from 'antd/lib/dropdown';
 import Modal from 'antd/lib/modal';
 
-import {
-    Organization, Project, User,
-} from 'cvat-core-wrapper';
+import { Project, User } from 'cvat-core-wrapper';
 import { useDropdownEditField, usePlugins } from 'utils/hooks';
 import { CombinedState } from 'reducers';
-import { deleteProjectAsync, getProjectsAsync, updateProjectAsync } from 'actions/projects-actions';
-import { cloudStoragesActions } from 'actions/cloud-storage-actions';
+import { deleteProjectAsync, updateProjectAsync } from 'actions/projects-actions';
 import { exportActions } from 'actions/export-actions';
 import { importActions } from 'actions/import-actions';
 import UserSelector from 'components/task-page/user-selector';
-import OrganizationSelector from 'components/selectors/organization-selector';
-import { ResourceUpdateTypes } from 'utils/enums';
-import { confirmTransferModal } from 'utils/modals';
 
 import { makeBulkOperationAsync } from 'actions/bulk-actions';
 import ProjectActionsItems from './actions-menu-items';
@@ -38,22 +31,15 @@ function ProjectActionsComponent(props: Readonly<Props>): JSX.Element {
         projectInstance, triggerElement, dropdownTrigger, onUpdateProject,
     } = props;
 
-    const history = useHistory();
     const dispatch = useDispatch();
     const pluginActions = usePlugins((state: CombinedState) => state.plugins.components.projectActions.items, props);
 
     const {
         selectedIds,
         currentProjects,
-        currentOrganization,
-        projectsQuery,
-        tasksQuery,
     } = useSelector((state: CombinedState) => ({
         selectedIds: state.projects.selected,
         currentProjects: state.projects.current,
-        currentOrganization: state.organizations.current as Organization | null,
-        projectsQuery: state.projects.gettingQuery,
-        tasksQuery: state.tasks.gettingQuery,
     }), shallowEqual);
 
     const isBulkMode = selectedIds.length > 1;
@@ -118,57 +104,6 @@ function ProjectActionsComponent(props: Readonly<Props>): JSX.Element {
         }
     }, [projectInstance, stopEditField, dispatch, collectObjectsForBulkUpdate, onUpdateProject]);
 
-    const onUpdateProjectOrganization = useCallback((newOrganization: Organization | null) => {
-        stopEditField();
-
-        const projectsToUpdate = onUpdateProject ? [projectInstance] : collectObjectsForBulkUpdate();
-        const updateCurrent = () => {
-            projectInstance.organizationId = newOrganization?.id ?? null;
-            onUpdateProject!(projectInstance).then(() => {
-                history.push('/projects');
-            });
-        };
-
-        const updateBulk = () => {
-            dispatch(makeBulkOperationAsync(
-                projectsToUpdate,
-                async (project) => {
-                    // eslint-disable-next-line no-param-reassign
-                    project.organizationId = newOrganization?.id ?? null;
-                    await dispatch(updateProjectAsync(project, {}, ResourceUpdateTypes.UPDATE_ORGANIZATION));
-                },
-                (project, idx, total) => `Updating organization for project #${project.id} (${idx + 1}/${total})`,
-            )).then((processedCount: number) => {
-                if (processedCount) {
-                    // as for some projects org has changed
-                    // we need to fetch new projects corresponding to the current org
-                    dispatch(getProjectsAsync(projectsQuery, tasksQuery));
-                }
-            });
-        };
-
-        confirmTransferModal(
-            projectsToUpdate,
-            currentOrganization,
-            newOrganization,
-            () => {
-                const updateFunction = onUpdateProject ? updateCurrent : updateBulk;
-                if (
-                    projectsToUpdate.some((project) => {
-                        const { sourceStorage, targetStorage } = project;
-                        return !!sourceStorage.cloudStorageId || !!targetStorage.cloudStorageId;
-                    })
-                ) {
-                    dispatch(
-                        cloudStoragesActions.openLinkedCloudStorageUpdatingModal(projectsToUpdate, updateFunction),
-                    );
-                } else {
-                    updateFunction();
-                }
-            },
-        );
-    }, [currentOrganization, projectInstance, stopEditField, onUpdateProject, collectObjectsForBulkUpdate]);
-
     const onDeleteProject = useCallback((): void => {
         const projectsToDelete = currentProjects.filter((project) => selectedIds.includes(project.id));
         Modal.confirm({
@@ -202,12 +137,6 @@ function ProjectActionsComponent(props: Readonly<Props>): JSX.Element {
                 <UserSelector
                     value={isBulkMode ? null : projectInstance.assignee}
                     onSelect={onUpdateProjectAssignee}
-                />
-            ),
-            organization: (
-                <OrganizationSelector
-                    defaultValue={currentOrganization?.slug}
-                    setNewOrganization={onUpdateProjectOrganization}
                 />
             ),
         };

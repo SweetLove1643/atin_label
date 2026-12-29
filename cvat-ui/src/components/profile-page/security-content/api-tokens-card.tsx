@@ -242,8 +242,8 @@ function ApiTokensCard(): JSX.Element {
                                                     can be used for authentication instead of a username/email
                                                     {' and password. They allow interaction with the '}
                                                     {`${branding.name} server `}
-                                                    API via various clients, including custom scripts, the CVAT
-                                                    Python SDK, and the CVAT CLI.
+                                                    API via various clients, including custom scripts, the
+                                                    Python SDK, and the CLI.
                                                 </Text>
                                             </Col>
                                         </Row>

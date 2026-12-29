@@ -17,16 +17,13 @@ import { NotificationsActionType } from 'actions/notification-actions';
 import { BoundariesActionTypes } from 'actions/boundaries-actions';
 import { ReviewActionTypes } from 'actions/review-actions';
 import { CloudStorageActionTypes } from 'actions/cloud-storage-actions';
-import { OrganizationActionsTypes } from 'actions/organization-actions';
 import { JobsActionTypes } from 'actions/jobs-actions';
-import { InvitationsActionTypes } from 'actions/invitations-actions';
 import { ServerAPIActionTypes } from 'actions/server-actions';
 import { RequestsActionsTypes } from 'actions/requests-actions';
 import { ImportActionTypes } from 'actions/import-actions';
 import { ExportActionTypes } from 'actions/export-actions';
 import { BulkActionsTypes } from 'actions/bulk-actions';
 import { getInstanceType } from 'actions/common';
-import { ResourceUpdateTypes } from 'utils/enums';
 
 import config from 'config';
 import { NotificationsState } from '.';
@@ -166,24 +163,6 @@ const defaultState: NotificationsState = {
             updating: null,
             deleting: null,
         },
-        organizations: {
-            fetching: null,
-            creating: null,
-            updating: null,
-            activation: null,
-            deleting: null,
-            leaving: null,
-            inviting: null,
-            updatingMembership: null,
-            removingMembership: null,
-            deletingInvitation: null,
-        },
-        invitations: {
-            fetching: null,
-            acceptingInvitation: null,
-            decliningInvitation: null,
-            resendingInvitation: null,
-        },
         requests: {
             fetching: null,
             canceling: null,
@@ -220,12 +199,6 @@ const defaultState: NotificationsState = {
             dataset: null,
             annotation: null,
             backup: null,
-        },
-        invitations: {
-            newInvitations: null,
-            acceptInvitationDone: null,
-            declineInvitationDone: null,
-            resendingInvitation: null,
         },
     },
 };
@@ -438,105 +411,6 @@ export default function (state = defaultState, action: AnyAction): Notifications
                             message: 'Could not receive server schema',
                             reason: action.payload.error,
                             shouldLog: shouldLog(action.payload.error),
-                        },
-                    },
-                },
-            };
-        }
-        case InvitationsActionTypes.GET_INVITATIONS_SUCCESS: {
-            if (action.payload.showNotification) {
-                return {
-                    ...state,
-                    messages: {
-                        ...state.messages,
-                        invitations: {
-                            ...state.messages.invitations,
-                            newInvitations: {
-                                message: 'You\'ve received an invitation to join an organization! [Click here](/invitations) to get details.',
-                            },
-                        },
-                    },
-                };
-            }
-            return state;
-        }
-        case InvitationsActionTypes.GET_INVITATIONS_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    invitations: {
-                        ...state.errors.invitations,
-                        fetching: {
-                            message: 'Could not get invitations',
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-get-invitations-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case InvitationsActionTypes.ACCEPT_INVITATION_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    invitations: {
-                        ...state.errors.invitations,
-                        acceptingInvitation: {
-                            message: 'Could not accept invitation',
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-accept-organization-invitation-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case InvitationsActionTypes.DECLINE_INVITATION_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    invitations: {
-                        ...state.errors.invitations,
-                        decliningInvitation: {
-                            message: 'Could not decline invitation',
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-decline-organization-invitation-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case InvitationsActionTypes.RESEND_INVITATION_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    invitations: {
-                        ...state.errors.invitations,
-                        resendingInvitation: {
-                            message: 'Could not resend invitation',
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-resend-organization-invitation-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case InvitationsActionTypes.RESEND_INVITATION_SUCCESS: {
-            return {
-                ...state,
-                messages: {
-                    ...state.messages,
-                    invitations: {
-                        ...state.messages.invitations,
-                        resendingInvitation: {
-                            message: 'Invitation was sent successfully',
                         },
                     },
                 },
@@ -756,12 +630,7 @@ export default function (state = defaultState, action: AnyAction): Notifications
             };
         }
         case TasksActionTypes.UPDATE_TASK_FAILED: {
-            const { taskId, error, updateType } = action.payload;
-            let message = `Could not update the [task #${taskId}](/tasks/${taskId})`;
-
-            if (updateType === ResourceUpdateTypes.UPDATE_ORGANIZATION) {
-                message = `Could not transfer the [task #${taskId}](/tasks/${taskId}) to the new workspace`;
-            }
+            const { taskId, error } = action.payload;
 
             return {
                 ...state,
@@ -770,7 +639,7 @@ export default function (state = defaultState, action: AnyAction): Notifications
                     tasks: {
                         ...state.errors.tasks,
                         updating: {
-                            message,
+                            message: `Could not update the [task #${taskId}](/tasks/${taskId})`,
                             reason: error.toString(),
                             shouldLog: shouldLog(error),
                             className: 'cvat-notification-notice-update-task-failed',
@@ -848,12 +717,7 @@ export default function (state = defaultState, action: AnyAction): Notifications
             };
         }
         case ProjectsActionTypes.UPDATE_PROJECT_FAILED: {
-            const { projectId, error, updateType } = action.payload;
-            let message = `Could not update the [project #${projectId}](/projects/${projectId})`;
-
-            if (updateType === ResourceUpdateTypes.UPDATE_ORGANIZATION) {
-                message = `Could not transfer the [project #${projectId}](/projects/${projectId}) to the new workspace`;
-            }
+            const { projectId, error } = action.payload;
 
             return {
                 ...state,
@@ -862,7 +726,7 @@ export default function (state = defaultState, action: AnyAction): Notifications
                     projects: {
                         ...state.errors.projects,
                         creating: {
-                            message,
+                            message: `Could not update the [project #${projectId}](/projects/${projectId})`,
                             reason: error.toString(),
                             className: 'cvat-notification-notice-update-project-failed',
                             shouldLog: shouldLog(error),
@@ -1661,178 +1525,6 @@ export default function (state = defaultState, action: AnyAction): Notifications
                             reason: action.payload.error,
                             shouldLog: shouldLog(action.payload.error),
                             className: 'cvat-notification-notice-fetch-cloud-storage-preview-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.CREATE_ORGANIZATION_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        creating: {
-                            message: `Could not create organization ${action.payload.slug}`,
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-create-organization-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.UPDATE_ORGANIZATION_FAILED: {
-            const { slug } = action.payload;
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        updating: {
-                            message: `Could not update organization "${slug}"`,
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-update-organization-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.ACTIVATE_ORGANIZATION_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        activation: {
-                            message: `Could not activate organization ${action.payload.slug || ''}`,
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-activate-organization-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.REMOVE_ORGANIZATION_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        deleting: {
-                            message: `Could not remove organization ${action.payload.slug}`,
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-remove-organization-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.INVITE_ORGANIZATION_MEMBERS_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        inviting: {
-                            message: 'Could not invite organization members',
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-invite-organization-members-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.INVITE_ORGANIZATION_MEMBER_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        inviting: {
-                            message: `Could not invite this member "${action.payload.email}" to the organization`,
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-invite-organization-member-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.LEAVE_ORGANIZATION_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        leaving: {
-                            message: 'Could not leave the organization',
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-leave-organization-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.REMOVE_ORGANIZATION_MEMBER_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        removingMembership: {
-                            message: `Could not remove member "${action.payload.username}" from the organization`,
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-remove-organization-member-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.UPDATE_ORGANIZATION_MEMBER_FAILED: {
-            const { role, username } = action.payload;
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        updatingMembership: {
-                            message: `Could not assign role "${role}" to the user "${username}"`,
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                            className: 'cvat-notification-notice-update-organization-membership-failed',
-                        },
-                    },
-                },
-            };
-        }
-        case OrganizationActionsTypes.GET_ORGANIZATIONS_FAILED: {
-            const { error } = action.payload;
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    organizations: {
-                        ...state.errors.organizations,
-                        fetching: {
-                            message: 'Could not fetch the list of organizations',
-                            reason: error,
-                            shouldLog: shouldLog(error),
                         },
                     },
                 },

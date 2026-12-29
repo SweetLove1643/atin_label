@@ -1,0 +1,26 @@
+// Copyright (C) ATIN Label
+//
+// SPDX-License-Identifier: AGPL-3.0
+
+@import '../../base';
+
+.cvat-users-page {
+    padding: $grid-unit-size * 2;
+    height: 100%;
+    overflow: auto;
+
+    .cvat-users-page-top-bar {
+        display: flex;
+        justify-content: space-between;
+        gap: $grid-unit-size * 2;
+        margin-bottom: $grid-unit-size * 2;
+
+        .ant-input-search {
+            max-width: $grid-unit-size * 50;
+        }
+    }
+}
+
+.cvat-users-dialog-error {
+    margin-bottom: $grid-unit-size;
+}

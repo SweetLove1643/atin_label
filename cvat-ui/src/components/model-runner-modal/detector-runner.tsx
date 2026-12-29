@@ -35,7 +35,6 @@ import LabelsMapperComponent, {
 } from './labels-mapper';
 import ProjectPresetsBar from './project-presets-bar';
 import RegionOfInterestInputComponent from './region-of-interest-input';
-import ModelSelectorDropdownContent from './model-selector-dropdown-content';
 
 export type RegionOfInterest = NonNullable<AnnotateTaskRequestBody['roi']> | null;
 
@@ -239,7 +238,6 @@ function DetectorRunner(props: Props): JSX.Element {
             <Row align='middle'>
                 <Col span={24}>
                     <Select
-                        dropdownRender={(menu) => <ModelSelectorDropdownContent>{menu}</ModelSelectorDropdownContent>}
                         placeholder={dimension === DimensionType.DIMENSION_2D ? 'Select a model' : 'No models available'}
                         disabled={dimension !== DimensionType.DIMENSION_2D}
                         value={modelID ?? undefined}

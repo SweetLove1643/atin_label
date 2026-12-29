@@ -18,8 +18,9 @@ from rest_framework.exceptions import ValidationError
 from cvat.apps.engine.tests.test_rest_api import create_db_users
 from cvat.apps.engine.tests.utils import ApiTestBase
 from cvat.apps.iam.email_validation import IEmailValidator
-from cvat.apps.iam.models import User
+from cvat.apps.iam.models import User, UserCreationMethod
 from cvat.apps.iam.views import ConfirmEmailViewEx
+from cvat.apps.organizations.models import Membership, Organization
 from cvat.urls import urlpatterns as original_urlpatterns
 
 urlpatterns = original_urlpatterns + [
@@ -187,17 +188,15 @@ class UserRegisterAPITestCase(ApiTestBase):
         and then registering with the same email but in a different case.
         """
         org_slug = "testorg"
-        response = self._post_request(
-            "/api/organizations", self.admin, data={"slug": org_slug, "name": "Test organization"}
+        org = Organization.objects.create(slug=org_slug, name="Test organization", owner=self.admin)
+        dummy_user = User(
+            username=self.user_data["email"],
+            email=self.user_data["email"],
+            created_via=UserCreationMethod.INVITATION,
         )
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        response = self._post_request(
-            "/api/invitations",
-            self.admin,
-            data={"role": "worker", "email": self.user_data["email"].upper()},
-            query_params={"org": org_slug},
-        )
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        dummy_user.set_unusable_password()
+        dummy_user.save()
+        Membership.objects.create(user=dummy_user, organization=org, role=Membership.WORKER)
         self.assertTrue(User.objects.filter(email=self.user_data["email"]).exists())
 
         response = self._run_api_v2_user_register(self.user_data)

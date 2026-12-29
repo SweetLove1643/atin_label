@@ -232,8 +232,12 @@ function AppBreadcrumbs(): JSX.Element {
             return buildCrumbItems([{ label: 'Requests' }]);
         }
 
-        if (matchPath(pathname, { path: '/import-from-cvat', exact: true })) {
-            return buildCrumbItems([{ label: 'Import from CVAT' }]);
+        if (matchPath(pathname, { path: '/users', exact: true })) {
+            return buildCrumbItems([{ label: 'Users' }]);
+        }
+
+        if (matchPath(pathname, { path: '/import', exact: true })) {
+            return buildCrumbItems([{ label: 'Import data' }]);
         }
 
         const updateStorageMatch = matchPath<{ id: string }>(pathname, {
@@ -256,21 +260,6 @@ function AppBreadcrumbs(): JSX.Element {
 
         if (matchPath(pathname, { path: '/cloudstorages', exact: true })) {
             return buildCrumbItems([{ label: 'Storage' }]);
-        }
-
-        if (matchPath(pathname, { path: '/organizations/create', exact: true })) {
-            return buildCrumbItems([
-                { label: 'Organization', to: '/organization' },
-                { label: 'Create' },
-            ]);
-        }
-
-        if (matchPath(pathname, { path: '/organization', exact: true })) {
-            return buildCrumbItems([{ label: 'Organization' }]);
-        }
-
-        if (matchPath(pathname, { path: '/invitations', exact: true })) {
-            return buildCrumbItems([{ label: 'Invitations' }]);
         }
 
         if (matchPath(pathname, { path: '/profile', exact: true })) {

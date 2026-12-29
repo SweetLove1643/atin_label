@@ -17,7 +17,6 @@ import Input from 'antd/lib/input';
 import { importActions } from 'actions/import-actions';
 import {
     SortingComponent,
-    ResourceFilterHOC,
     defaultVisibility,
     ResourceSelectionInfo,
 } from 'components/resource-sorting-filtering';
@@ -27,16 +26,8 @@ import { MultiPlusIcon } from 'icons';
 import dimensions from 'utils/dimensions';
 import CvatDropdownMenuPaper from 'components/common/cvat-dropdown-menu-paper';
 import TasksCSVExportButton from './tasks-csv-export-button';
-import {
-    localStorageRecentKeyword, localStorageRecentCapacity, predefinedFilterValues, config,
-} from './tasks-filter-configuration';
-
-const FilteringComponent = ResourceFilterHOC(
-    config, localStorageRecentKeyword, localStorageRecentCapacity, predefinedFilterValues,
-);
 
 interface VisibleTopBarProps {
-    onApplyFilter(filter: string | null): void;
     onApplySorting(sorting: string | null): void;
     onApplySearch(search: string | null): void;
     query: TasksQuery;
@@ -48,7 +39,7 @@ interface VisibleTopBarProps {
 export default function TopBarComponent(props: Readonly<VisibleTopBarProps>): JSX.Element {
     const dispatch = useDispatch();
     const {
-        importing, query, onApplyFilter, onApplySorting, onApplySearch,
+        importing, query, onApplySorting, onApplySearch,
         selectedCount, onSelectAll,
     } = props;
     const [visibility, setVisibility] = useState(defaultVisibility);
@@ -57,7 +48,7 @@ export default function TopBarComponent(props: Readonly<VisibleTopBarProps>): JS
 
     useEffect(() => {
         if (prevImporting && !importing) {
-            onApplyFilter(query.filter);
+            onApplySearch(query.search ?? null);
         }
     }, [importing]);
 
@@ -87,22 +78,6 @@ export default function TopBarComponent(props: Readonly<VisibleTopBarProps>): JS
                             sortingFields={['ID', 'Owner', 'Status', 'Assignee', 'Updated date', 'Subset',
                                 'Mode', 'Dimension', 'Project ID', 'Name', 'Project name']}
                             onApplySorting={onApplySorting}
-                        />
-                        <FilteringComponent
-                            value={query.filter}
-                            predefinedVisible={visibility.predefined}
-                            builderVisible={visibility.builder}
-                            recentVisible={visibility.recent}
-                            onPredefinedVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, predefined: visible })
-                            )}
-                            onBuilderVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, builder: visible })
-                            )}
-                            onRecentVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, builder: visibility.builder, recent: visible })
-                            )}
-                            onApplyFilter={onApplyFilter}
                         />
                         <TasksCSVExportButton query={query} />
                     </div>

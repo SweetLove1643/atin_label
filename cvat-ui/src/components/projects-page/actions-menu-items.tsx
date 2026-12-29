@@ -74,12 +74,6 @@ export default function ProjectActionsItems(
     }, 69]);
 
     menuItems.push([{
-        key: 'edit_organization',
-        onClick: () => startEditField('organization'),
-        label: <CVATMenuEditLabel>Organization</CVATMenuEditLabel>,
-    }, 70]);
-
-    menuItems.push([{
         key: 'delete',
         onClick: onDeleteProject,
         label: withCount('Delete', 'delete'),

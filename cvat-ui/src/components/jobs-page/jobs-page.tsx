@@ -11,6 +11,7 @@ import { useHistory } from 'react-router';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
 import Spin from 'antd/lib/spin';
+import Button from 'antd/lib/button';
 import { Col, Row } from 'antd/lib/grid';
 import Pagination from 'antd/lib/pagination';
 
@@ -54,7 +55,9 @@ function JobsPageComponent(): JSX.Element {
         ));
     }, [currentJobs]);
 
-    const updatedQuery = useResourceQuery<JobsQuery>(query, { pageSize: 12 });
+    // set by the job actions (parent job, replicas); not kept in the address
+    const [filter, setFilter] = useState<string | null>(null);
+    const updatedQuery = { ...useResourceQuery<JobsQuery>(query, { pageSize: 12 }), filter };
 
     useEffect(() => {
         dispatch(getJobsAsync({ ...updatedQuery }));
@@ -74,7 +77,6 @@ function JobsPageComponent(): JSX.Element {
             if (nextSearch === (history.location.search || '')) return;
 
             if (
-                updatedQuery.filter === nextQuery.filter &&
                 updatedQuery.sort === nextQuery.sort &&
                 updatedQuery.search === nextQuery.search
             ) {
@@ -85,10 +87,10 @@ function JobsPageComponent(): JSX.Element {
         }
     }, [history.location, updatedQuery, isMounted]);
 
-    const onApplyFilter = (filter: string | null) => {
+    const onApplyFilter = (nextFilter: string | null) => {
+        setFilter(nextFilter);
         setQuery({
             ...query,
-            filter,
             page: 1,
         });
     };
@@ -140,7 +142,6 @@ function JobsPageComponent(): JSX.Element {
                         page: 1,
                     });
                 }}
-                onApplyFilter={onApplyFilter}
                 onApplySorting={(sorting: string | null) => {
                     setQuery({
                         ...query,
@@ -149,6 +150,11 @@ function JobsPageComponent(): JSX.Element {
                     });
                 }}
             />
+            {filter && (
+                <Row justify='center'>
+                    <Button type='link' onClick={() => onApplyFilter(null)}>Show all jobs</Button>
+                </Row>
+            )}
             {fetching && !bulkFetching ? <Spin size='large' className='cvat-spinner' /> : content}
             <AddReplicasModal fetchJobs={fetchJobs} />
             <DistributeJobsModal />

@@ -18,20 +18,13 @@ import { PlusOutlined } from '@ant-design/icons';
 import { Task, Job } from 'cvat-core-wrapper';
 import JobItem from 'components/job-item/job-item';
 import {
-    SortingComponent, ResourceFilterHOC, defaultVisibility, updateHistoryFromQuery, ResourceSelectionInfo,
+    SortingComponent, defaultVisibility, updateHistoryFromQuery, ResourceSelectionInfo,
 } from 'components/resource-sorting-filtering';
 import { useResourceQuery } from 'utils/hooks';
 import BulkWrapper from 'components/bulk-wrapper';
 import { selectionActions } from 'actions/selection-actions';
 import JobsCSVExportButton from 'components/jobs-page/jobs-csv-export-button';
 import DistributeJobsModal from 'components/jobs-page/distribute-jobs-modal';
-import {
-    localStorageRecentKeyword, localStorageRecentCapacity, predefinedFilterValues, config,
-} from './jobs-filter-configuration';
-
-const FilteringComponent = ResourceFilterHOC(
-    config, localStorageRecentKeyword, localStorageRecentCapacity, predefinedFilterValues,
-);
 
 interface Props {
     task: Task;
@@ -88,7 +81,12 @@ function JobListComponent(props: Readonly<Props>): JSX.Element {
         search: null,
         filter: '{"and":[{"!":{"var":"parent_job_id"}}]}',
     };
-    const query = useResourceQuery<JobsQuery>(defaultQuery, defaultQuery);
+    // set by the job actions (parent job, replicas); not kept in the address
+    const [filter, setFilter] = useState<string | null>(null);
+    const query = {
+        ...useResourceQuery<JobsQuery>(defaultQuery, defaultQuery),
+        filter: filter ?? defaultQuery.filter,
+    };
 
     const filteredJobs = filterJobs(jobs, query);
     const jobIds = filteredJobs.map((job) => job.id);
@@ -99,7 +97,7 @@ function JobListComponent(props: Readonly<Props>): JSX.Element {
 
         if (nextSearch === (history.location.search || '')) return;
 
-        if (query.filter === nextQuery.filter && query.sort === nextQuery.sort) {
+        if (query.sort === nextQuery.sort) {
             history.replace({ search: nextSearch });
         } else {
             history.push({ ...history.location, search: nextSearch });
@@ -119,10 +117,11 @@ function JobListComponent(props: Readonly<Props>): JSX.Element {
         dispatch(selectionActions.selectResources(allJobIds, SelectedResourceType.JOBS));
     }, [dispatch, filteredJobs]);
 
-    const onApplyFilter = useCallback((filter: string | null) => {
+    const onApplyFilter = useCallback((nextFilter: string | null) => {
+        setFilter(nextFilter);
         setQuery({
             ...query,
-            filter: filter || '{}',
+            page: 1,
         });
     }, [query]);
 
@@ -150,22 +149,6 @@ function JobListComponent(props: Readonly<Props>): JSX.Element {
                                     sort,
                                 });
                             }}
-                        />
-                        <FilteringComponent
-                            value={query.filter}
-                            predefinedVisible={visibility.predefined}
-                            builderVisible={visibility.builder}
-                            recentVisible={visibility.recent}
-                            onPredefinedVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, predefined: visible })
-                            )}
-                            onBuilderVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, builder: visible })
-                            )}
-                            onRecentVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, builder: visibility.builder, recent: visible })
-                            )}
-                            onApplyFilter={onApplyFilter}
                         />
                         <JobsCSVExportButton predefinedData={filteredJobs} />
                     </div>

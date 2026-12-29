@@ -5,23 +5,12 @@
 
 const NO_BREAK_SPACE = '\u00a0';
 const UNDEFINED_ATTRIBUTE_VALUE = '__undefined__';
-const CHANGELOG_URL = 'https://github.com/cvat-ai/cvat/blob/develop/CHANGELOG.md';
-const LICENSE_URL = 'https://github.com/cvat-ai/cvat/blob/develop/LICENSE';
-const DISCORD_URL = 'https://discord.gg/fNR3eXfk6C';
-const GITHUB_IMAGE_URL = 'https://github.com/cvat-ai/cvat/raw/develop/site/content/en/images/cvat.jpg';
-const GUIDE_URL = 'https://docs.cvat.ai/docs';
-const UPGRADE_GUIDE_URL = 'https://docs.cvat.ai/docs/administration/advanced/upgrade_guide';
-const SHARE_MOUNT_GUIDE_URL =
-    'https://docs.cvat.ai/docs/administration/basics/installation/#share-path';
-const FILTERS_GUIDE_URL = 'https://docs.cvat.ai/docs/manual/advanced/filter/';
-const DATASET_MANIFEST_GUIDE_URL = 'https://docs.cvat.ai/docs/manual/advanced/dataset_manifest/';
 const DEFAULT_PROJECT_SUBSETS = ['Train', 'Test', 'Validation'];
 const CANVAS_WORKSPACE_ROWS = 12;
 const CANVAS_WORKSPACE_COLS = 12;
 const CANVAS_WORKSPACE_MARGIN = 8;
 const CANVAS_WORKSPACE_DEFAULT_CONTEXT_HEIGHT = 4;
 const CANVAS_WORKSPACE_PADDING = CANVAS_WORKSPACE_MARGIN / 2;
-const OUTSIDE_PIC_URL = 'https://docs.cvat.ai/images/image019.jpg';
 const DEFAULT_AWS_REGIONS: string[][] = [
     ['us-east-1', 'US East (N. Virginia)'],
     ['us-east-2', 'US East (Ohio)'],
@@ -117,19 +106,9 @@ const BLACKLISTED_GO_BACK_PATHS = [
 export default {
     UNDEFINED_ATTRIBUTE_VALUE,
     NO_BREAK_SPACE,
-    CHANGELOG_URL,
-    LICENSE_URL,
-    DISCORD_URL,
-    GITHUB_IMAGE_URL,
-    GUIDE_URL,
-    UPGRADE_GUIDE_URL,
-    SHARE_MOUNT_GUIDE_URL,
-    FILTERS_GUIDE_URL,
     DEFAULT_PROJECT_SUBSETS,
     DEFAULT_AWS_REGIONS,
     DEFAULT_GOOGLE_CLOUD_STORAGE_LOCATIONS,
-    OUTSIDE_PIC_URL,
-    DATASET_MANIFEST_GUIDE_URL,
     HEALTH_CHECK_RETRIES,
     HEALTH_CHECK_PERIOD,
     HEALTH_CHECK_REQUEST_TIMEOUT,

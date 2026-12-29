@@ -17,8 +17,7 @@
 }
 
 .cvat-general-settings,
-.cvat-shortcuts-settings,
-.cvat-organizations-settings {
+.cvat-shortcuts-settings {
     width: calc(100% - 24px);
     height: max-content;
     background: var(--cvat-color-bg-container, #ffffff);
@@ -40,17 +39,6 @@
     padding-top: 0;
     max-height: calc(100vh - 300px);
     overflow-y: auto;
-}
-
-.cvat-organizations-settings-list {
-    width: $grid-unit-size * 24;
-    margin-bottom: $grid-unit-size * 3;
-}
-
-.cvat-organizations-settings-list-item {
-    div {
-        width: 100%;
-    }
 }
 
 .cvat-shortcuts-settings-search {

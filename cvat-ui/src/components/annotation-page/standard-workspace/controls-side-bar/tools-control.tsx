@@ -47,7 +47,6 @@ import DetectorRunner, {
     type RegionOfInterest,
 } from 'components/model-runner-modal/detector-runner';
 import RegionOfInterestInputComponent from 'components/model-runner-modal/region-of-interest-input';
-import ModelSelectorDropdownContent from 'components/model-runner-modal/model-selector-dropdown-content';
 import LabelSelector from 'components/label-selector/label-selector';
 import CVATMarkdown from 'components/common/cvat-markdown';
 import { TrackerControlsUpdateContext } from 'components/annotation-page/standard-workspace/tracker-controls';
@@ -1303,9 +1302,6 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                             value={activeTracker?.id}
                             placeholder='Select a model'
                             onChange={this.setActiveTracker}
-                            dropdownRender={(menu) => (
-                                <ModelSelectorDropdownContent>{menu}</ModelSelectorDropdownContent>
-                            )}
                         >
                             {supportedTrackers.map(
                                 (tracker: MLModel): JSX.Element => (
@@ -1385,9 +1381,6 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                             value={activeInteractor ? `${activeInteractor.id}` : undefined}
                             placeholder='Select a model'
                             onChange={this.setActiveInteractor}
-                            dropdownRender={(menu) => (
-                                <ModelSelectorDropdownContent>{menu}</ModelSelectorDropdownContent>
-                            )}
                         >
                             {interactors.map(
                                 (interactor: MLModel): JSX.Element => (

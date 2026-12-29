@@ -2,130 +2,289 @@
 #
 # SPDX-License-Identifier: MIT
 
-from django.contrib.auth import get_user_model
-from django.core import mail
-from django.test import override_settings
-from django.urls import reverse
-from rest_framework import status
+import os
+import shutil
 
+from django.conf import settings
+from django.contrib.auth.models import Group
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from cvat.apps.engine import models
 from cvat.apps.engine.tests.test_rest_api import create_db_users
 from cvat.apps.engine.tests.utils import ApiTestBase, ForceLogin
-from cvat.apps.iam.models import User, UserCreationMethod
+from cvat.apps.iam.models import User
+from cvat.apps.organizations.models import Membership, Organization
 
 
-class OrganizationCreateAPITestCase(ApiTestBase):
+class OrganizationsEndpointsDisabledAPITestCase(ApiTestBase):
     @classmethod
     def setUpTestData(cls):
         create_db_users(cls)
+        user_group, _ = Group.objects.get_or_create(name="user")
+        cls.normal_user = User.objects.create_user(
+            username="org_disabled_user", password="org_disabled_user_pw"
+        )
+        cls.normal_user.groups.set([user_group])
 
-    def _run_api(self, user, data):
-        with ForceLogin(user, self.client):
-            return self.client.post("/api/organizations", data=data, format="json")
-
-    def test_default_permissions(self):
-        for user, expected_status in [(self.admin, 201), (self.owner, 201), (self.annotator, 403)]:
-            response = self._run_api(user, {"slug": user.username + "org"})
-            self.assertEqual(response.status_code, expected_status, response.content)
-
-    @override_settings(ORGANIZATIONS_MIN_ROLE_TO_CREATE="admin")
-    def test_overridden_permissions(self):
-        for user, expected_status in [(self.admin, 201), (self.owner, 403), (self.annotator, 403)]:
-            response = self._run_api(user, {"slug": user.username + "org"})
-            self.assertEqual(response.status_code, expected_status, response.content)
-
-
-class InvitationCreateAPITestCase(ApiTestBase):
-    org_slug = "testorg"
-
-    @classmethod
-    def setUpTestData(cls):
-        create_db_users(cls)
-
-    def setUp(self):
-        super().setUp()
-        response = self._post_request(
+    def test_organization_and_invitation_endpoints_return_404(self):
+        list_paths = (
             "/api/organizations",
-            self.admin,
-            data={"slug": self.org_slug, "name": "Test organization"},
-        )
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
-
-    def _invite(self, email):
-        return self._post_request(
             "/api/invitations",
-            self.admin,
-            data={"role": "worker", "email": email},
-            query_params={"org": self.org_slug},
+            "/api/memberships",
+        )
+        detail_paths = (
+            "/api/organizations/1",
+            "/api/invitations/testkey",
+            "/api/memberships/1",
+        )
+        invitation_action_paths = (
+            "/api/invitations/testkey/accept",
+            "/api/invitations/testkey/decline",
+            "/api/invitations/testkey/resend",
         )
 
-    def test_can_invite_unregistered_user(self):
-        response = self._invite("invited@test.com")
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
+        for user in (self.admin, self.normal_user):
+            with ForceLogin(user, self.client):
+                for path in list_paths:
+                    self.assertEqual(self.client.get(path).status_code, status.HTTP_404_NOT_FOUND)
+                    self.assertEqual(
+                        self.client.post(path, data={}, format="json").status_code,
+                        status.HTTP_404_NOT_FOUND,
+                    )
 
-        user = User.objects.get(email="invited@test.com")
-        self.assertEqual(user.created_via, UserCreationMethod.INVITATION)
-        self.assertFalse(user.has_usable_password())
-        self.assertFalse(user.memberships.get(organization__slug=self.org_slug).is_active)
+                for path in detail_paths:
+                    self.assertEqual(self.client.get(path).status_code, status.HTTP_404_NOT_FOUND)
+                    self.assertEqual(
+                        self.client.patch(path, data={}, format="json").status_code,
+                        status.HTTP_404_NOT_FOUND,
+                    )
+                    self.assertEqual(self.client.delete(path).status_code, status.HTTP_404_NOT_FOUND)
 
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertIn("invited@test.com", mail.outbox[0].to)
+                for path in invitation_action_paths:
+                    self.assertEqual(
+                        self.client.post(path, data={}, format="json").status_code,
+                        status.HTTP_404_NOT_FOUND,
+                    )
 
-    def test_can_register_over_invited_user(self):
-        self._invite("invited@test.com")
-        invited_user_id = User.objects.get(email="invited@test.com").id
-
-        response = self.client.post(
-            reverse("rest_register"),
-            data={
-                "username": "inviteduser",
-                "email": "invited@test.com",
-                "password1": "$Test357Test%",
-                "password2": "$Test357Test%",
-            },
+    def test_write_requests_with_real_session_and_csrf_enforced(self):
+        client = APIClient(enforce_csrf_checks=True)
+        login_resp = client.post(
+            "/api/auth/login",
+            data={"username": self.normal_user.username, "password": "org_disabled_user_pw"},
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
+        self.assertEqual(login_resp.status_code, status.HTTP_200_OK, login_resp.content)
+        csrf_token = client.cookies[settings.CSRF_COOKIE_NAME].value
+        self.assertTrue(csrf_token)
 
-        user = User.objects.get(id=invited_user_id)
-        self.assertEqual(user.email, "invited@test.com")
-        self.assertEqual(user.created_via, UserCreationMethod.REGISTRATION)
+        create_project_resp = client.post(
+            "/api/projects",
+            data={"name": "csrf_no_org_project"},
+            format="json",
+            headers={"X-CSRFTOKEN": csrf_token},
+        )
+        self.assertEqual(
+            create_project_resp.status_code, status.HTTP_201_CREATED, create_project_resp.content
+        )
+        created_project = models.Project.objects.get(id=create_project_resp.json()["id"])
+        self.addCleanup(shutil.rmtree, created_project.get_dirname(), ignore_errors=True)
+
+        disabled_org_resp = client.post(
+            "/api/organizations",
+            data={"slug": "blockedorg", "name": "Blocked Org"},
+            format="json",
+            headers={"X-CSRFTOKEN": csrf_token},
+        )
+        self.assertEqual(disabled_org_resp.status_code, status.HTTP_404_NOT_FOUND)
 
 
-class InvitationEmailValidationAPITestCase(ApiTestBase):
-    org_slug = "testorg"
-    invited_email = "invited_user@somedomain.com"
-
+class OrganizationAccessIsolationAPITestCase(ApiTestBase):
     @classmethod
     def setUpTestData(cls):
-        create_db_users(cls)
+        user_group, _ = Group.objects.get_or_create(name="user")
+        cls.user_a = User.objects.create_user(username="isolation_user_a", password="pw")
+        cls.user_a.groups.set([user_group])
+        cls.user_b = User.objects.create_user(username="isolation_user_b", password="pw")
+        cls.user_b.groups.set([user_group])
 
-    def setUp(self):
-        super().setUp()
-        response = self._post_request(
-            "/api/organizations", self.admin, data={"slug": self.org_slug}
+        cls.sandbox_project = models.Project.objects.create(
+            name="user_a_sandbox_project", owner=cls.user_a
         )
-        assert response.status_code == status.HTTP_201_CREATED, response.content
+        os.makedirs(cls.sandbox_project.get_dirname(), exist_ok=True)
 
-    def _run_api(self):
-        return self._post_request(
-            "/api/invitations",
-            self.admin,
-            data={"role": "worker", "email": self.invited_email},
-            query_params={"org": self.org_slug},
+        data = models.Data.objects.create(
+            size=1,
+            image_quality=75,
+            compressed_chunk_type=models.DataChoice.IMAGESET,
+            original_chunk_type=models.DataChoice.IMAGESET,
+        )
+        os.makedirs(data.get_data_dirname(), exist_ok=True)
+        os.makedirs(data.get_upload_dirname(), exist_ok=True)
+        cls.sandbox_task = models.Task.objects.create(
+            name="user_a_sandbox_task",
+            owner=cls.user_a,
+            project=cls.sandbox_project,
+            data=data,
+            media_type=models.MediaType.IMAGE,
+            mode=models.TaskMode.ANNOTATION,
+        )
+        os.makedirs(cls.sandbox_task.get_dirname(), exist_ok=True)
+        segment = models.Segment.objects.create(
+            task=cls.sandbox_task, start_frame=0, stop_frame=0
+        )
+        cls.sandbox_job = models.Job.objects.create(segment=segment)
+
+        cls.legacy_org = Organization.objects.create(
+            slug="legacyorg", name="Legacy Org", owner=cls.user_a
+        )
+        Membership.objects.create(
+            user=cls.user_a, organization=cls.legacy_org, role=Membership.OWNER, is_active=True
+        )
+        cls.legacy_project = models.Project.objects.create(
+            name="user_a_legacy_project", owner=cls.user_a, organization=cls.legacy_org
+        )
+        os.makedirs(cls.legacy_project.get_dirname(), exist_ok=True)
+
+        legacy_data = models.Data.objects.create(size=1, image_quality=75)
+        os.makedirs(legacy_data.get_data_dirname(), exist_ok=True)
+        os.makedirs(legacy_data.get_upload_dirname(), exist_ok=True)
+        cls.legacy_task = models.Task.objects.create(
+            name="user_a_legacy_task",
+            owner=cls.user_a,
+            project=cls.legacy_project,
+            organization=cls.legacy_org,
+            data=legacy_data,
+            media_type=models.MediaType.IMAGE,
+            mode=models.TaskMode.ANNOTATION,
+        )
+        os.makedirs(cls.legacy_task.get_dirname(), exist_ok=True)
+        cls.addClassCleanup(shutil.rmtree, cls.sandbox_project.get_dirname(), ignore_errors=True)
+        cls.addClassCleanup(shutil.rmtree, cls.sandbox_task.get_dirname(), ignore_errors=True)
+        cls.addClassCleanup(shutil.rmtree, data.get_data_dirname(), ignore_errors=True)
+        cls.addClassCleanup(shutil.rmtree, cls.legacy_project.get_dirname(), ignore_errors=True)
+        cls.addClassCleanup(shutil.rmtree, cls.legacy_task.get_dirname(), ignore_errors=True)
+        cls.addClassCleanup(shutil.rmtree, legacy_data.get_data_dirname(), ignore_errors=True)
+
+    def _get_as_user(
+        self,
+        path: str,
+        user: User,
+        *,
+        query_params: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
+    ):
+        with ForceLogin(user, self.client):
+            return self.client.get(path, query_params=query_params, headers=headers)
+
+    def test_ordinary_user_cannot_read_other_users_data_with_org_param_or_header(self):
+        sandbox_and_empty_variants = (
+            ("no_org", None, None),
+            ("empty_org_query", {"org": ""}, None),
+            ("empty_org_id_query", {"org_id": ""}, None),
+            ("empty_org_header", None, {"X-Organization": ""}),
         )
 
-    @override_settings(
-        EMAIL_VALIDATORS=[{"NAME": "cvat.apps.iam.tests.test_rest_api.RejectingEmailValidator"}],
-    )
-    def test_cannot_invite_user_rejected_by_email_validator(self):
-        response = self._run_api()
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.content)
-        self.assertFalse(get_user_model().objects.filter(email=self.invited_email).exists())
+        for label, query_params, headers in sandbox_and_empty_variants:
+            with self.subTest(variant=label):
+                projects_resp = self._get_as_user(
+                    "/api/projects", self.user_b, query_params=query_params, headers=headers
+                )
+                self.assertEqual(projects_resp.status_code, status.HTTP_200_OK)
+                self.assertEqual(projects_resp.json()["results"], [])
 
-    @override_settings(
-        EMAIL_VALIDATORS=[{"NAME": "cvat.apps.iam.tests.test_rest_api.AcceptingEmailValidator"}],
-    )
-    def test_can_invite_user_accepted_by_email_validator(self):
-        response = self._run_api()
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
-        self.assertTrue(get_user_model().objects.filter(email=self.invited_email).exists())
+                tasks_resp = self._get_as_user(
+                    "/api/tasks", self.user_b, query_params=query_params, headers=headers
+                )
+                self.assertEqual(tasks_resp.status_code, status.HTTP_200_OK)
+                self.assertEqual(tasks_resp.json()["results"], [])
+
+                jobs_resp = self._get_as_user(
+                    "/api/jobs", self.user_b, query_params=query_params, headers=headers
+                )
+                self.assertEqual(jobs_resp.status_code, status.HTTP_200_OK)
+                self.assertEqual(jobs_resp.json()["results"], [])
+
+                users_resp = self._get_as_user(
+                    "/api/users", self.user_b, query_params=query_params, headers=headers
+                )
+                self.assertEqual(users_resp.status_code, status.HTTP_200_OK)
+                self.assertEqual(
+                    [u["id"] for u in users_resp.json()["results"]], [self.user_b.id]
+                )
+
+                for detail_path in (
+                    f"/api/projects/{self.sandbox_project.id}",
+                    f"/api/tasks/{self.sandbox_task.id}",
+                    f"/api/jobs/{self.sandbox_job.id}",
+                    f"/api/projects/{self.legacy_project.id}",
+                    f"/api/tasks/{self.legacy_task.id}",
+                    f"/api/users/{self.user_a.id}",
+                ):
+                    detail_resp = self._get_as_user(
+                        detail_path, self.user_b, query_params=query_params, headers=headers
+                    )
+                    self.assertEqual(detail_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        legacy_org_variants = (
+            ("legacy_org_query", {"org": self.legacy_org.slug}, None),
+            ("legacy_org_id_query", {"org_id": str(self.legacy_org.id)}, None),
+            ("legacy_org_header", None, {"X-Organization": self.legacy_org.slug}),
+        )
+        for label, query_params, headers in legacy_org_variants:
+            with self.subTest(variant=label):
+                for path in (
+                    "/api/projects",
+                    "/api/tasks",
+                    "/api/jobs",
+                    "/api/users",
+                    f"/api/projects/{self.legacy_project.id}",
+                    f"/api/tasks/{self.legacy_task.id}",
+                    f"/api/projects/{self.sandbox_project.id}",
+                    f"/api/tasks/{self.sandbox_task.id}",
+                    f"/api/jobs/{self.sandbox_job.id}",
+                    f"/api/users/{self.user_a.id}",
+                ):
+                    resp = self._get_as_user(
+                        path, self.user_b, query_params=query_params, headers=headers
+                    )
+                    self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        nonexistent_variants = (
+            ("nonexistent_org_query", {"org": "nonexistent"}, None),
+            ("nonexistent_org_header", None, {"X-Organization": "nonexistent"}),
+        )
+        for label, query_params, headers in nonexistent_variants:
+            with self.subTest(variant=label):
+                for path in ("/api/projects", "/api/tasks", "/api/jobs", "/api/users"):
+                    resp = self._get_as_user(
+                        path, self.user_b, query_params=query_params, headers=headers
+                    )
+                    self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_owner_can_still_read_own_sandbox_resources(self):
+        for query_params in (None, {"org": ""}):
+            self.assertEqual(
+                self._get_as_user(
+                    f"/api/projects/{self.sandbox_project.id}",
+                    self.user_a,
+                    query_params=query_params,
+                ).status_code,
+                status.HTTP_200_OK,
+            )
+            self.assertEqual(
+                self._get_as_user(
+                    f"/api/tasks/{self.sandbox_task.id}",
+                    self.user_a,
+                    query_params=query_params,
+                ).status_code,
+                status.HTTP_200_OK,
+            )
+            self.assertEqual(
+                self._get_as_user(
+                    f"/api/jobs/{self.sandbox_job.id}",
+                    self.user_a,
+                    query_params=query_params,
+                ).status_code,
+                status.HTTP_200_OK,
+            )

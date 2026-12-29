@@ -672,20 +672,13 @@ USE_X_FORWARDED_HOST = True
 # https://github.com/moggers87/django-sendfile2
 SENDFILE_ROOT = BASE_DIR
 
-CVAT_DOCS_URL = "https://docs.cvat.ai/docs/"
-
 SPECTACULAR_SETTINGS = {
-    "TITLE": "CVAT REST API",
-    "DESCRIPTION": "REST API for Computer Vision Annotation Tool (CVAT)",
+    "TITLE": "ATIN Label REST API",
+    "DESCRIPTION": "REST API of ATIN Label",
     # Statically set schema version. May also be an empty string. When used together with
     # view versioning, will become '0.0.0 (v2)' for 'v2' versioned requests.
     # Set VERSION to None if only the request version should be rendered.
     "VERSION": __version__,
-    "CONTACT": {
-        "name": "CVAT.ai team",
-        "url": "https://github.com/cvat-ai/cvat",
-        "email": "support@cvat.ai",
-    },
     "LICENSE": {
         "name": "GNU AGPL v3.0",
         "url": "https://www.gnu.org/licenses/agpl-3.0.html",
@@ -699,11 +692,6 @@ SPECTACULAR_SETTINGS = {
         "displayRequestDuration": True,
         "filter": True,
         "showExtensions": True,
-    },
-    "TOS": "https://www.google.com/policies/terms/",
-    "EXTERNAL_DOCS": {
-        "description": "CVAT documentation",
-        "url": CVAT_DOCS_URL,
     },
     # OTHER SETTINGS
     # https://drf-spectacular.readthedocs.io/en/latest/settings.html
@@ -825,7 +813,7 @@ ABOUT_INFO = {
     "subtitle": "Data Annotation Platform",
     "description": (
         "ATIN Label is a web-based image and video annotation platform for computer vision "
-        "datasets. Based on CVAT, MIT License."
+        "datasets."
     ),
 }
 

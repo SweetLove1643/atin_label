@@ -9,11 +9,11 @@ import {
 } from 'cvat-canvas-wrapper';
 import { OrientationVisibility } from 'cvat-canvas3d-wrapper';
 import {
-    MLModel, Organization, Job, Task, Project, Label, User,
-    FramesMetaData, RQStatus, Event, Invitation, SerializedAPISchema,
+    MLModel, Job, Task, Project, Label, User,
+    FramesMetaData, RQStatus, Event, SerializedAPISchema,
     Request, ObjectState,
     AboutData, ShapeType, ObjectType, ApiToken, AudioIntervalState,
-    Membership, AnnotationFormats, CloudStorage,
+    AnnotationFormats, CloudStorage,
     HubModelRecord, HubSystemInfo,
 } from 'cvat-core-wrapper';
 
@@ -307,10 +307,6 @@ export interface CloudStoragesState {
             error: string;
         };
     };
-    updateWorkspace: {
-        instances: Task[] | Project[] | null,
-        onUpdate: (() => void) | null;
-    }
     selected: number[];
 }
 
@@ -324,7 +320,6 @@ export enum SelectedResourceType {
     TASKS = 'tasks',
     JOBS = 'jobs',
     REQUESTS = 'requests',
-    MEMBERS = 'members',
     CLOUD_STORAGES = 'cloudStorages',
     MODELS = 'models',
 }
@@ -688,24 +683,6 @@ export interface NotificationsState {
             updating: null | ErrorState;
             deleting: null | ErrorState;
         };
-        organizations: {
-            fetching: null | ErrorState;
-            creating: null | ErrorState;
-            updating: null | ErrorState;
-            activation: null | ErrorState;
-            deleting: null | ErrorState;
-            leaving: null | ErrorState;
-            inviting: null | ErrorState;
-            updatingMembership: null | ErrorState;
-            removingMembership: null | ErrorState;
-            deletingInvitation: null | ErrorState;
-        };
-        invitations: {
-            fetching: null | ErrorState;
-            acceptingInvitation: null | ErrorState;
-            decliningInvitation: null | ErrorState;
-            resendingInvitation: null | ErrorState;
-        };
         requests: {
             fetching: null | ErrorState;
             canceling: null | ErrorState;
@@ -743,12 +720,6 @@ export interface NotificationsState {
             annotation: null | NotificationState;
             backup: null | NotificationState;
         };
-        invitations: {
-            newInvitations: null | NotificationState;
-            acceptInvitationDone: null | NotificationState;
-            declineInvitationDone: null | NotificationState;
-            resendingInvitation: null | NotificationState;
-        }
     };
 }
 
@@ -1045,60 +1016,6 @@ export interface ReviewState {
     };
 }
 
-export interface OrganizationMembersQuery {
-    search: string | null;
-    filter: string | null;
-    sort: string | null;
-    page: number;
-    pageSize: number;
-}
-
-export interface OrganizationsQuery {
-    page: number;
-    search: string;
-}
-
-export interface OrganizationState {
-    current?: Organization | null;
-    currentRole: Membership['role'] | null;
-    initialized: boolean;
-    fetching: boolean;
-    updating: boolean;
-    inviting: boolean;
-    leaving: boolean;
-    removingMember: boolean;
-    updatingMember: boolean;
-    fetchingMembers: boolean;
-
-    gettingQuery: OrganizationsQuery;
-    currentArray: Organization[];
-    currentArrayFetching: boolean;
-    count: number;
-    nextPageUrl: string | null;
-
-    selectModal: {
-        visible: boolean;
-        onSelectCallback: ((org: Organization | null) => void) | null;
-    };
-
-    members: Membership[];
-    selectedMembers: number[];
-    membersQuery: OrganizationMembersQuery;
-}
-
-export interface InvitationsQuery {
-    page: number;
-    pageSize: number;
-}
-
-export interface InvitationsState {
-    fetching: boolean;
-    initialized: boolean;
-    current: Invitation[];
-    count: number;
-    query: InvitationsQuery;
-}
-
 export interface RequestsQuery {
     page: number;
     pageSize: number;
@@ -1135,8 +1052,6 @@ export interface CombinedState {
     export: ExportState;
     import: ImportState;
     cloudStorages: CloudStoragesState;
-    organizations: OrganizationState;
-    invitations: InvitationsState;
     requests: RequestsState;
     bulkActions: BulkActionsState;
     serverAPI: ServerAPIState;

@@ -26,7 +26,6 @@ import {
 
 import {
     getCore,
-    MembershipRole,
     MLModel,
     Project,
     SerializedAutolabelPreset,
@@ -65,14 +64,10 @@ export default function ProjectPresetsBar(props: Readonly<ProjectPresetsBarProps
     const isMounted = useIsMounted();
     const {
         user,
-        currentOrganization,
-        currentRole,
         cachedProjects,
         modelsInitialized,
     } = useSelector((state: CombinedState) => ({
         user: state.auth.user,
-        currentOrganization: state.organizations.current,
-        currentRole: state.organizations.currentRole,
         cachedProjects: state.projects.current,
         modelsInitialized: state.models.initialized,
     }), shallowEqual);
@@ -95,21 +90,14 @@ export default function ProjectPresetsBar(props: Readonly<ProjectPresetsBarProps
     const autoAppliedProjectRef = useRef<number | null>(null);
 
     const isAdmin = Boolean(user?.groups?.includes('admin'));
-    const hasUserPerm = Boolean(user?.groups?.some((g) => g === 'admin' || g === 'user'));
     const hasWorkerPerm = Boolean(user?.groups?.some((g) => ['admin', 'user', 'worker'].includes(g)));
-    const isOrgMaintainer = Boolean(
-        currentOrganization &&
-        projectMeta?.organizationId === currentOrganization.id &&
-        (currentRole === MembershipRole.OWNER || currentRole === MembershipRole.MAINTAINER) &&
-        hasUserPerm,
-    );
     const isProjectStaff = Boolean(
         user &&
         projectMeta &&
         (projectMeta.owner?.id === user.id || projectMeta.assignee?.id === user.id) &&
         hasWorkerPerm,
     );
-    const canManagePresets = isAdmin || isOrgMaintainer || isProjectStaff;
+    const canManagePresets = isAdmin || isProjectStaff;
 
     useEffect(() => {
         const fromCache = (cachedProjects || []).find((p) => p.id === projectId) || null;

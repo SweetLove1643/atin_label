@@ -5,51 +5,7 @@
 
 @import 'base';
 
-.cvat-resource-page-filters {
-    display: flex;
-    align-items: center;
-
-    span[aria-label="down"] {
-        margin-right: $grid-unit-size;
-    }
-
-    > button {
-        margin-right: $grid-unit-size;
-
-        &:last-child {
-            margin-right: 0;
-        }
-    }
-}
-
-.cvat-resource-page-recent-filters-list {
-    max-width: $grid-unit-size * 64;
-
-    .ant-menu {
-        border: none;
-
-        .ant-menu-item {
-            padding: $grid-unit-size;
-            margin: 0;
-            line-height: initial;
-            height: auto;
-        }
-    }
-}
-
-.cvat-resource-page-filters-builder {
-    background: var(--cvat-color-bg-elevated, #ffffff);
-    padding: $grid-unit-size;
-    border-radius: $border-radius-base;
-    box-shadow: $box-shadow-base;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-}
-
-.cvat-resource-page-sorting-list,
-.cvat-resource-page-predefined-filters-list,
-.cvat-resource-page-recent-filters-list {
+.cvat-resource-page-sorting-list {
     background: var(--cvat-color-bg-elevated, #ffffff);
     padding: $grid-unit-size;
     border-radius: $border-radius-base;
@@ -95,12 +51,6 @@
 
 .cvat-sorting-dragged-item {
     z-index: 10000;
-}
-
-.cvat-resource-page-filters-space {
-    justify-content: right;
-    align-items: center;
-    display: flex;
 }
 
 .cvat-resource-selection-info {

@@ -46,11 +46,9 @@ function JobActionsComponent(
     const {
         selectedIds,
         allJobs,
-        currentOrganization,
     } = useSelector((state: CombinedState) => ({
         selectedIds: state.jobs.selected,
         allJobs: state.jobs.current,
-        currentOrganization: state.organizations.current,
     }), shallowEqual);
     const isBulkMode = selectedIds.length > 1;
 
@@ -227,7 +225,7 @@ function JobActionsComponent(
             onUndoAutoAnnotation,
             onAddReplicas: jobsToAct.every((job) => job.type === JobType.ANNOTATION) ?
                 onAddReplicas : null,
-            onDistributeJobs: jobsToAct.length > 1 && currentOrganization ? onDistributeJobs : null,
+            onDistributeJobs: jobsToAct.length > 1 ? onDistributeJobs : null,
             onDeleteJob: (
                 jobInstance.type === JobType.GROUND_TRUTH || jobInstance.type === JobType.REPLICA
             ) ? onDeleteJob : null,

@@ -26,7 +26,7 @@ interface MenuItemsData {
 }
 
 const bulkAllowedKeys = [
-    'edit_assignee', 'backup_task', 'export_task_dataset', 'delete_task', 'edit_organization', 'run_auto_annotation',
+    'edit_assignee', 'backup_task', 'export_task_dataset', 'delete_task', 'run_auto_annotation',
 ];
 
 export default function TaskActionsItems(menuItemsData: MenuItemsData, taskMenuProps: unknown): MenuProps['items'] {
@@ -112,16 +112,6 @@ export default function TaskActionsItems(menuItemsData: MenuItemsData, taskMenuP
             label: withCount('Move to project', 'move_task_to_project'),
             disabled: isDisabled('move_task_to_project'),
         }, 90]);
-
-        menuItems.push([{
-            key: 'edit_organization',
-            onClick: () => startEditField('organization'),
-            label: (
-                <CVATMenuEditLabel>
-                    {withCount('Organization', 'edit_organization')}
-                </CVATMenuEditLabel>
-            ),
-        }, 100]);
     }
 
     menuItems.push([{

@@ -44,7 +44,7 @@ import { ServerError } from './exceptions';
 const APP_NAME = 'ATIN Label';
 
 type Params = {
-    org: number | string,
+    org?: number | string,
     location?: StorageLocation,
     cloud_storage_id?: number,
     format?: string,
@@ -78,8 +78,8 @@ if (typeof document !== 'undefined') {
 
 tus.defaultOptions.storeFingerprintForResuming = false;
 
-function enableOrganization(): { org: string } {
-    return { org: config.organization.organizationSlug || '' };
+function enableOrganization(): { org?: string } {
+    return config.organization.organizationSlug ? { org: config.organization.organizationSlug } : {};
 }
 
 function configureStorage(storage: Storage, useDefaultLocation = false): Partial<Params> {
@@ -439,10 +439,7 @@ Axios.interceptors.request.use((reqConfig) => {
     }
 
     const organization = enableOrganization();
-    // for users when organization is unset
-    // we are interested in getting all the users,
-    // not only those who are not in any organization
-    if (reqConfig.url.endsWith('/users') && !organization.org) {
+    if (!organization.org) {
         return reqConfig;
     }
 
@@ -473,8 +470,8 @@ Axios.interceptors.response.use((response) => {
         'organization' in (response.data || {})
     ) {
         const newOrgId: number | null = response.data.organization;
-        if (config.organization.organizationID !== newOrgId) {
-            config?.onOrganizationChange(newOrgId);
+        if (config.organization.organizationID !== newOrgId && config.onOrganizationChange) {
+            config.onOrganizationChange(newOrgId);
         }
     }
 
@@ -1681,6 +1678,50 @@ async function getUsers(filter: Record<string, unknown> = {}): Promise<Serialize
     return response.data.results;
 }
 
+async function listUsers(
+    filter: Record<string, unknown> = {},
+): Promise<{ results: SerializedUser[]; count: number }> {
+    const { backendAPI } = config;
+
+    try {
+        const response = await Axios.get(`${backendAPI}/users`, { params: { ...filter } });
+        return response.data;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function createUser(userData: Record<string, unknown>): Promise<SerializedUser> {
+    const { backendAPI } = config;
+
+    try {
+        const response = await Axios.post(`${backendAPI}/users`, userData);
+        return response.data;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function deleteUser(id: number): Promise<void> {
+    const { backendAPI } = config;
+
+    try {
+        await Axios.delete(`${backendAPI}/users/${id}`);
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function setUserPassword(id: number, password: string): Promise<void> {
+    const { backendAPI } = config;
+
+    try {
+        await Axios.post(`${backendAPI}/users/${id}/password`, { password });
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
 async function updateUser(id: number, userData: Partial<SerializedUser>): Promise<SerializedUser> {
     const { backendAPI } = config;
 
@@ -2845,6 +2886,10 @@ export default Object.freeze({
         get: getUsers,
         self: getSelf,
         update: updateUser,
+        list: listUsers,
+        create: createUser,
+        delete: deleteUser,
+        setPassword: setUserPassword,
     }),
 
     apiTokens: Object.freeze({

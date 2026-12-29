@@ -13,24 +13,13 @@ import { CloudStoragesQuery } from 'reducers';
 import Input from 'antd/lib/input';
 import {
     SortingComponent,
-    ResourceFilterHOC,
     defaultVisibility,
     ResourceSelectionInfo,
 } from 'components/resource-sorting-filtering';
 
 import dimensions from 'utils/dimensions';
 
-import {
-    localStorageRecentKeyword, localStorageRecentCapacity,
-    predefinedFilterValues, config,
-} from './cloud-storages-filter-configuration';
-
-const FilteringComponent = ResourceFilterHOC(
-    config, localStorageRecentKeyword, localStorageRecentCapacity, predefinedFilterValues,
-);
-
 interface Props {
-    onApplyFilter(filter: string | null): void;
     onApplySorting(sorting: string | null): void;
     onApplySearch(search: string | null): void;
     query: CloudStoragesQuery;
@@ -40,7 +29,7 @@ interface Props {
 
 export default function StoragesTopBar(props: Readonly<Props>): JSX.Element {
     const {
-        query, onApplyFilter, onApplySorting, onApplySearch, selectedCount, onSelectAll,
+        query, onApplySorting, onApplySearch, selectedCount, onSelectAll,
     } = props;
     const history = useHistory();
     const [visibility, setVisibility] = useState(defaultVisibility);
@@ -75,24 +64,6 @@ export default function StoragesTopBar(props: Readonly<Props>): JSX.Element {
                             sortingFields={['ID', 'Provider type', 'Updated date', 'Display name', 'Resource', 'Credentials type', 'Owner', 'Description']}
                             onApplySorting={(sorting: string | null) => {
                                 onApplySorting(sorting);
-                            }}
-                        />
-                        <FilteringComponent
-                            value={query.filter}
-                            predefinedVisible={visibility.predefined}
-                            builderVisible={visibility.builder}
-                            recentVisible={visibility.recent}
-                            onPredefinedVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, predefined: visible })
-                            )}
-                            onBuilderVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, builder: visible })
-                            )}
-                            onRecentVisibleChange={(visible: boolean) => (
-                                setVisibility({ ...defaultVisibility, builder: visibility.builder, recent: visible })
-                            )}
-                            onApplyFilter={(filter: string | null) => {
-                                onApplyFilter(filter);
                             }}
                         />
                     </div>

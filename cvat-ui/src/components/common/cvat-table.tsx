@@ -14,10 +14,7 @@ import Space from 'antd/lib/space';
 import Popover from 'antd/lib/popover';
 import Checkbox, { CheckboxChangeEvent } from 'antd/lib/checkbox';
 import { DownloadOutlined, MoreOutlined, SearchOutlined } from '@ant-design/icons';
-import { Config } from '@react-awesome-query-builder/antd';
-import jsonLogic from 'json-logic-js';
 
-import { ResourceFilterHOC, defaultVisibility } from 'components/resource-sorting-filtering';
 import { generateCSV, downloadCSV as triggerCSVDownload } from 'utils/csv-writer';
 import { useScopedState } from 'utils/scoped-state';
 import CVATTooltip from './cvat-tooltip';
@@ -36,13 +33,6 @@ type Props = TableProps & {
             hint?: string;
         }>;
     };
-    queryBuilder?: {
-        config: Partial<Config>;
-        memoryKey: string;
-        memoryCapacity?: number;
-        predefinedQueries?: Record<string, string>;
-        value?: string | null;
-    }
     csvExport?: {
         filename: string;
     };
@@ -77,7 +67,6 @@ function getValueFromDataItem<T>(
     Enhanced table component
     Supports:
     * titles
-    * advanced filtration with json query
     * overall search
     * csv export (column must have dataIndex to be CSV-exportable)
     * show/hide columns
@@ -89,7 +78,6 @@ function CVATTable(props: Props): JSX.Element {
         onFilterDataSource,
         renderExtraActions,
         renderHeaderActions,
-        queryBuilder,
         searchDataIndex,
         tableTitle,
         dataSource,
@@ -99,21 +87,7 @@ function CVATTable(props: Props): JSX.Element {
         ...rest
     } = props;
 
-    const [FilteringComponent, setFilteringComponent] = useState<ReturnType<typeof ResourceFilterHOC> | null>(null);
     const stateField = (field: string): string | undefined => (stateKey ? `${stateKey}:${field}` : undefined);
-    const suppliedFilter = queryBuilder?.value;
-    const [filterState, setFilterState] = useScopedState(stateField('filter'), {
-        value: suppliedFilter ?? null,
-        suppliedValue: suppliedFilter,
-    });
-    const suppliedFilterChanged = filterState.suppliedValue !== suppliedFilter;
-    const filterValue = suppliedFilterChanged ? suppliedFilter ?? null : filterState.value;
-    const setFilterValue = useCallback((value: string | null): void => {
-        setFilterState({ value, suppliedValue: suppliedFilter });
-    }, [setFilterState, suppliedFilter]);
-    useEffect(() => {
-        if (suppliedFilterChanged) setFilterValue(suppliedFilter ?? null);
-    }, [suppliedFilterChanged, suppliedFilter, setFilterValue]);
     const [searchPhrase, setSearchPhrase] = useScopedState<string | null>(stateField('search'), null);
     const [searchInput, setSearchInput] = useScopedState(stateField('searchInput'), '');
     const [hiddenColumns, setHiddenColumns] = useScopedState<Record<string, boolean>>(stateField('columns'), {});
@@ -122,7 +96,6 @@ function CVATTable(props: Props): JSX.Element {
         filters?: Parameters<NonNullable<TableProps['onChange']>>[1];
         sorter?: { columnKey?: React.Key; order?: 'ascend' | 'descend' | null }[];
     }>(stateField('table'), {});
-    const [visibility, setVisibility] = useState(defaultVisibility);
     const [columnSearchPhrase, setColumnSearchPhrase] = useState('');
     const [localVisibility, setLocalVisibility] = useState<{
         columns: typeof columns;
@@ -167,11 +140,6 @@ function CVATTable(props: Props): JSX.Element {
     const filteredDataSource = useMemo(() => {
         if (!dataSource) return dataSource;
         let filtered = dataSource;
-        if (filterValue) {
-            const parsed = JSON.parse(filterValue);
-            filtered = filtered.filter((dataItem: object) => jsonLogic.apply(parsed, dataItem));
-        }
-
         if (searchPhrase && searchDataIndex) {
             const lowerCaseQuery = searchPhrase.toLowerCase();
             filtered = filtered.filter((dataItem) => searchDataIndex.some((dataIndex) => {
@@ -180,7 +148,7 @@ function CVATTable(props: Props): JSX.Element {
             }));
         }
         return filtered;
-    }, [dataSource, searchDataIndex, filterValue, searchPhrase]);
+    }, [dataSource, searchDataIndex, searchPhrase]);
 
     const onFilterDataSourceRef = useRef(onFilterDataSource);
     useEffect(() => {
@@ -205,20 +173,6 @@ function CVATTable(props: Props): JSX.Element {
             triggerCSVDownload(csvContent, csvExport.filename);
         }
     }, [csvExport, filteredDataSource, columns]);
-
-    useEffect(() => {
-        if (queryBuilder?.config && queryBuilder?.memoryKey) {
-            const capacity = queryBuilder?.memoryCapacity ?? 0;
-            setFilteringComponent(
-                ResourceFilterHOC(
-                    queryBuilder.config,
-                    queryBuilder.memoryKey,
-                    capacity,
-                    queryBuilder.predefinedQueries ?? undefined,
-                ),
-            );
-        }
-    }, [queryBuilder?.config, queryBuilder?.memoryKey, queryBuilder?.memoryCapacity, queryBuilder?.predefinedQueries]);
 
     const pagination = rest.pagination === false ? false : {
         ...rest.pagination,
@@ -296,31 +250,6 @@ function CVATTable(props: Props): JSX.Element {
                                 />
                             </CVATTooltip>
                         )}
-                        <div>
-                            { FilteringComponent !== null && (
-                                <FilteringComponent
-                                    stateKey={stateKey ? `${stateKey}:builder` : undefined}
-                                    value={filterValue}
-                                    predefinedVisible={visibility.predefined}
-                                    builderVisible={visibility.builder}
-                                    recentVisible={visibility.recent}
-                                    onPredefinedVisibleChange={(visible: boolean) => (
-                                        setVisibility({ ...defaultVisibility, predefined: visible })
-                                    )}
-                                    onBuilderVisibleChange={(visible: boolean) => (
-                                        setVisibility({ ...defaultVisibility, builder: visible })
-                                    )}
-                                    onRecentVisibleChange={(visible: boolean) => (
-                                        setVisibility({
-                                            ...defaultVisibility,
-                                            builder: visibility.builder,
-                                            recent: visible,
-                                        })
-                                    )}
-                                    onApplyFilter={setFilterValue}
-                                />
-                            )}
-                        </div>
                         <Popover
                             placement='right'
                             trigger={['click']}

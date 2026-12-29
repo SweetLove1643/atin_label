@@ -58,6 +58,16 @@ export type APIUserModifiableFields = Partial<Pick<SerializedUser,
 >>;
 export type UserModifiableFields = Camelized<APIUserModifiableFields>;
 
+// Fields an administrator sends to the users API
+export interface UserData {
+    username: string;
+    email: string;
+    first_name: string;
+    last_name: string;
+    groups: ('user' | 'admin' | 'worker')[];
+    is_active: boolean;
+}
+
 export interface HubUploadOptions {
     onProgress?: (percent: number, loaded: number, total: number) => void;
     signal?: AbortSignal;
