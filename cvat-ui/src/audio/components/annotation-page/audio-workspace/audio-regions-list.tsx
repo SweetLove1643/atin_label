@@ -119,7 +119,6 @@ const MemoAudioRegionItem = React.memo(AudioRegionItem);
 
 interface Props {
     intervals: AudioIntervalState[];
-    filtersActive: boolean;
     ordering: AudioRegionsOrdering;
     activeIntervalID: number | null;
     hoveredIntervalID: number | null;
@@ -143,7 +142,6 @@ interface Props {
 export default function AudioRegionsList(props: Props): JSX.Element {
     const {
         intervals,
-        filtersActive,
         ordering,
         activeIntervalID,
         hoveredIntervalID,
@@ -236,13 +234,12 @@ export default function AudioRegionsList(props: Props): JSX.Element {
     );
 
     if (!intervals.length) {
-        const description = filtersActive ? 'No intervals match filters' : 'No intervals created';
         return (
             <div className='cvat-audio-regions-list-wrapper'>
                 {header}
                 <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={description}
+                    description='No intervals created'
                     className='cvat-audio-regions-list-empty'
                 />
             </div>

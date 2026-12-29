@@ -9,7 +9,7 @@ import Button from 'antd/lib/button';
 import Modal from 'antd/lib/modal';
 import notification from 'antd/lib/notification';
 
-import { FilterIcon, FullscreenIcon, GuideIcon } from 'icons';
+import { FullscreenIcon, GuideIcon } from 'icons';
 import config from 'config';
 import { Job, JobStage, JobState } from 'cvat-core-wrapper';
 
@@ -18,22 +18,16 @@ import rehypeSanitize from 'rehype-sanitize';
 
 interface Props {
     showStatistics(): void;
-    showFilters(): void;
     jobInstance: Job;
-    annotationFilters: object[];
     initialOpenGuide: boolean;
 }
 
 function AudioRightGroup(props: Props): JSX.Element {
     const {
         showStatistics,
-        showFilters,
         jobInstance,
-        annotationFilters,
         initialOpenGuide,
     } = props;
-
-    const filters = annotationFilters.length;
 
     const openGuide = useCallback(() => {
         const PADDING = Math.min(window.screen.availHeight, window.screen.availWidth) * 0.4;
@@ -130,16 +124,6 @@ function AudioRightGroup(props: Props): JSX.Element {
             >
                 <InfoCircleOutlined />
                 Info
-            </Button>
-            <Button
-                type='link'
-                className={`cvat-annotation-header-filters-button cvat-annotation-header-button ${filters ?
-                    'filters-armed' : ''
-                }`}
-                onClick={showFilters}
-            >
-                <Icon component={FilterIcon} />
-                Filters
             </Button>
         </Col>
     );

@@ -797,7 +797,6 @@ export enum Rotation {
 
 export enum NavigationType {
     REGULAR = 'regular',
-    FILTERED = 'filtered',
     EMPTY = 'empty',
     CHAPTER = 'chapter',
     LOW_CONFIDENCE = 'low_confidence',
@@ -897,7 +896,6 @@ export interface AnnotationState {
         collapsed: Record<number, boolean>;
         collapsedAll: boolean;
         states: any[];
-        filters: object[];
         renderData: RenderData;
         resetGroupFlag: boolean;
         initialized: boolean;
@@ -937,7 +935,6 @@ export interface AnnotationState {
         originalPoints: number[] | null;
     };
     colors: any[];
-    filtersPanelVisible: boolean;
     sidebarCollapsed: boolean;
     appearanceCollapsed: boolean;
     workspace: Workspace;

@@ -30,10 +30,8 @@ interface Props {
     keyMap: KeyMap;
     jobInstance: Job;
     audioDuration: number;
-    annotationFilters: object[];
     initialOpenGuide: boolean;
     showStatistics(): void;
-    showFilters(): void;
     onUndoClick(): void;
     onRedoClick(): void;
     onAudioPlayPause(): void;
@@ -57,10 +55,8 @@ export default function AudioTopBarComponent(props: Props): JSX.Element {
         jobInstance,
         keyMap,
         audioDuration,
-        annotationFilters,
         initialOpenGuide,
         showStatistics,
-        showFilters,
         onUndoClick,
         onRedoClick,
         onAudioPlayPause,
@@ -98,10 +94,8 @@ export default function AudioTopBarComponent(props: Props): JSX.Element {
             </Col>
             <AudioRightGroup
                 jobInstance={jobInstance}
-                annotationFilters={annotationFilters}
                 initialOpenGuide={initialOpenGuide}
                 showStatistics={showStatistics}
-                showFilters={showFilters}
             />
         </Row>
     );

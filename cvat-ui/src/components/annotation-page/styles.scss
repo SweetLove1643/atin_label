@@ -79,14 +79,6 @@
         &:active > span[role='img'] {
             transform: scale(1.05);
         }
-
-        &.filters-armed {
-            color: $info-icon-color;
-
-            path {
-                fill: $info-icon-color;
-            }
-        }
     }
 
     .cvat-annotation-header-left-group {
@@ -586,21 +578,6 @@
 
     > svg {
         transform: scale(1.8);
-    }
-}
-
-.cvat-filters-modal {
-    .ant-modal-body {
-        padding: 1px;
-
-        .cvat-recently-used-filters-wrapper {
-            padding-top: $grid-unit-size * 2;
-        }
-
-        .ant-typography {
-            display: block;
-            padding: $grid-unit-size * 2 $grid-unit-size * 3 $grid-unit-size  $grid-unit-size * 2;
-        }
     }
 }
 

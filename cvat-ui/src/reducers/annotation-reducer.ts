@@ -26,9 +26,9 @@ import {
 
 const cvat = getCore();
 
-function getAnnotationsRenderData(states: ObjectState[], filters: object[]): RenderData {
+function getAnnotationsRenderData(states: ObjectState[]): RenderData {
     return {
-        visibleSkeletonElements: cvat.utils.getVisibleSkeletonElements(states, filters),
+        visibleSkeletonElements: cvat.utils.getVisibleSkeletonElements(states, []),
     };
 }
 
@@ -147,7 +147,6 @@ const defaultState: AnnotationState = {
         collapsed: {},
         collapsedAll: true,
         states: [],
-        filters: [],
         renderData: {
             visibleSkeletonElements: {},
         },
@@ -186,7 +185,6 @@ const defaultState: AnnotationState = {
     colors: [],
     sidebarCollapsed: false,
     appearanceCollapsed: false,
-    filtersPanelVisible: false,
     workspace: Workspace.STANDARD,
 };
 
@@ -218,7 +216,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 frameFilename: filename,
                 relatedFiles,
                 colors,
-                filters,
                 frameData: data,
                 queryParameters,
                 latestDrawing,
@@ -286,7 +283,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 },
                 annotations: {
                     ...state.annotations,
-                    filters,
                     initialized: false,
                     keptStatesID: [],
                     saving: {
@@ -423,7 +419,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     selectedStatesID,
                     states,
                     initialized: true,
-                    renderData: getAnnotationsRenderData(states, state.annotations.filters),
+                    renderData: getAnnotationsRenderData(states),
                     history,
                     zLayer: {
                         ...state.annotations.zLayer,
@@ -679,7 +675,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     },
                     states: nextStates,
                     selectedStatesID,
-                    renderData: getAnnotationsRenderData(nextStates, state.annotations.filters),
+                    renderData: getAnnotationsRenderData(nextStates),
                     history,
                 },
             };
@@ -824,7 +820,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                         (clientID: number): boolean => clientID !== objectState.clientID,
                     ),
                     states: nextStates,
-                    renderData: getAnnotationsRenderData(nextStates, state.annotations.filters),
+                    renderData: getAnnotationsRenderData(nextStates),
                 },
                 canvas: {
                     ...state.canvas,
@@ -931,14 +927,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 },
             };
         }
-        case AnnotationActionTypes.SWITCH_SHOWING_FILTERS: {
-            const { visible } = action.payload;
-
-            return {
-                ...state,
-                filtersPanelVisible: visible,
-            };
-        }
         case AnnotationActionTypes.COLLECT_STATISTICS: {
             return {
                 ...state,
@@ -1007,7 +995,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     ...state.annotations,
                     history: { undo: [], redo: [] },
                     states: [],
-                    renderData: getAnnotationsRenderData([], state.annotations.filters),
+                    renderData: getAnnotationsRenderData([]),
                     activatedStateID: null,
                     activatedElementID: null,
                     activatedAttributeID: null,
@@ -1094,7 +1082,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     activatedStateID: updateActivatedStateID(states, activatedStateID),
                     selectedStatesID,
                     states,
-                    renderData: getAnnotationsRenderData(states, state.annotations.filters),
+                    renderData: getAnnotationsRenderData(states),
                     history,
                     initialized: true,
                     zLayer: {
@@ -1112,17 +1100,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 annotations: {
                     ...state.annotations,
                     initialized: true,
-                },
-            };
-        }
-        case AnnotationActionTypes.CHANGE_ANNOTATIONS_FILTERS: {
-            const { filters } = action.payload;
-            return {
-                ...state,
-                annotations: {
-                    ...state.annotations,
-                    filters,
-                    renderData: getAnnotationsRenderData(state.annotations.states, filters),
                 },
             };
         }

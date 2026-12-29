@@ -67,21 +67,10 @@ function mapDispatchToProps(dispatch: any, own: OwnProps): DispatchToProps {
     const taskID = +params.tid;
     const jobID = +params.jid;
     const searchParams = new URLSearchParams(window.location.search);
-    const initialFilters: object[] = [];
     const initialOpenGuide = searchParams.has('openGuide');
 
     const parsedFrame = +(searchParams.get('frame') || 'NaN');
     const initialFrame = Number.isInteger(parsedFrame) && parsedFrame >= 0 ? parsedFrame : null;
-
-    if (searchParams.has('serverID') && searchParams.has('type')) {
-        const serverID = searchParams.get('serverID');
-        const type = searchParams.get('type');
-        if (serverID && !Number.isNaN(+serverID)) {
-            initialFilters.push({
-                and: [{ '==': [{ var: 'serverID' }, serverID] }, { '==': [{ var: 'type' }, type] }],
-            });
-        }
-    }
 
     const initialSize = searchParams.size;
     searchParams.delete('frame');
@@ -99,7 +88,6 @@ function mapDispatchToProps(dispatch: any, own: OwnProps): DispatchToProps {
                 taskID,
                 jobID,
                 initialFrame,
-                initialFilters,
                 queryParameters: {
                     initialOpenGuide,
                 },

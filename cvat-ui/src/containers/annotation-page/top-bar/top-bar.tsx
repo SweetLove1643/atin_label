@@ -23,7 +23,6 @@ import {
     isCanvasBusy,
     setForceExitAnnotationFlag as setForceExitAnnotationFlagAction,
     setNavigationType as setNavigationTypeAction,
-    showFilters as showFiltersAction,
     showStatistics as showStatisticsAction,
     switchNavigationBlocked as switchNavigationBlockedAction,
     switchPlay,
@@ -75,7 +74,6 @@ interface StateToProps {
     ranges: string;
     activeControl: ActiveControl;
     rectDrawingMethod?: RectDrawingMethod;
-    annotationFilters: object[];
     initialOpenGuide: boolean;
     navigationType: NavigationType;
     showSearchFrameByName: boolean;
@@ -87,16 +85,12 @@ interface DispatchToProps {
     switchShowSearchPallet(visible: boolean): void;
     onSaveAnnotation(): void;
     showStatistics(sessionInstance: Job): void;
-    showFilters(): void;
     undo(): void;
     redo(): void;
-    searchAnnotations(
-        sessionInstance: Job,
+    searchEmptyFrame(
+        sessionInstance: NonNullable<CombinedState['annotation']['job']['instance']>,
         frameFrom: number,
         frameTo: number,
-        generalFilters?: {
-            isEmptyFrame: boolean;
-        },
     ): void;
     searchChapters(
         sessionInstance: Job,
@@ -135,7 +129,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
             annotations: {
                 saving: { uploading: saving, forceExit },
                 history,
-                filters: annotationFilters,
             },
             job: { instance: jobInstance, queryParameters: { initialOpenGuide }, meta },
             canvas: {
@@ -199,7 +192,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         activeControl,
         rectDrawingMethod,
         ranges,
-        annotationFilters,
         initialOpenGuide,
         navigationType,
         showSearchFrameByName,
@@ -222,9 +214,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
             dispatch(collectStatisticsAsync(sessionInstance));
             dispatch(showStatisticsAction(true));
         },
-        showFilters(): void {
-            dispatch(showFiltersAction(true));
-        },
         switchShowSearchPallet(visible: boolean): void {
             dispatch(switchShowSearchFramesModalAction(visible));
         },
@@ -234,15 +223,14 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         redo(): void {
             dispatch(redoActionAsync());
         },
-        searchAnnotations(
-            sessionInstance: Job,
+        searchEmptyFrame(
+            sessionInstance: NonNullable<CombinedState['annotation']['job']['instance']>,
             frameFrom: number,
             frameTo: number,
-            generalFilters?: {
-                isEmptyFrame: boolean;
-            },
         ): void {
-            dispatch(searchAnnotationsAsync(sessionInstance, frameFrom, frameTo, generalFilters));
+            dispatch(searchAnnotationsAsync(sessionInstance, frameFrom, frameTo, {
+                generalFilters: { isEmptyFrame: true },
+            }));
         },
         searchChapters(
             sessionInstance: Job,
@@ -423,11 +411,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
         showStatistics(jobInstance);
     };
 
-    private showFilters = (): void => {
-        const { showFilters } = this.props;
-        showFilters();
-    };
-
     private onSwitchPlay = (): void => {
         const {
             frameNumber, jobInstance, onSwitchPlay, playing,
@@ -478,7 +461,7 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
 
     private onPrevFrame = async (): Promise<void> => {
         const {
-            frameNumber, jobInstance, playing, searchAnnotations,
+            frameNumber, jobInstance, playing, searchEmptyFrame,
             onSwitchPlay, showDeletedFrames, navigationType, searchChapters, searchReviewFrame,
         } = this.props;
         const { startFrame } = jobInstance;
@@ -497,8 +480,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
 
             if (navigationType === NavigationType.REGULAR) {
                 this.changeFrame(newFrame);
-            } else if (navigationType === NavigationType.FILTERED) {
-                searchAnnotations(jobInstance, newFrame, startFrame);
             } else if (navigationType === NavigationType.CHAPTER) {
                 searchChapters(jobInstance, newFrame, startFrame);
             } else if ([NavigationType.LOW_CONFIDENCE, NavigationType.ISSUES].includes(navigationType)) {
@@ -506,14 +487,14 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                     navigationType as NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES, newFrame, startFrame,
                 );
             } else {
-                searchAnnotations(jobInstance, newFrame, startFrame, { isEmptyFrame: true });
+                searchEmptyFrame(jobInstance, newFrame, startFrame);
             }
         }
     };
 
     private onNextFrame = async (): Promise<void> => {
         const {
-            frameNumber, jobInstance, playing, searchAnnotations, searchChapters,
+            frameNumber, jobInstance, playing, searchEmptyFrame, searchChapters,
             onSwitchPlay, showDeletedFrames, navigationType, searchReviewFrame,
         } = this.props;
         const { stopFrame } = jobInstance;
@@ -531,8 +512,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
 
             if (navigationType === NavigationType.REGULAR) {
                 this.changeFrame(newFrame);
-            } else if (navigationType === NavigationType.FILTERED) {
-                searchAnnotations(jobInstance, newFrame, stopFrame);
             } else if (navigationType === NavigationType.CHAPTER) {
                 searchChapters(jobInstance, newFrame, stopFrame);
             } else if ([NavigationType.LOW_CONFIDENCE, NavigationType.ISSUES].includes(navigationType)) {
@@ -540,7 +519,7 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                     navigationType as NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES, newFrame, stopFrame,
                 );
             } else {
-                searchAnnotations(jobInstance, newFrame, stopFrame, { isEmptyFrame: true });
+                searchEmptyFrame(jobInstance, newFrame, stopFrame);
             }
         }
     };
@@ -578,21 +557,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 onSwitchPlay(false);
             }
             this.changeFrame(newFrame);
-        }
-    };
-
-    private searchAnnotations = (direction: 'forward' | 'backward'): void => {
-        const {
-            frameNumber, jobInstance, searchAnnotations,
-        } = this.props;
-        const { startFrame, stopFrame } = jobInstance;
-
-        if (isAbleToChangeFrame()) {
-            if (direction === 'forward' && frameNumber + 1 <= stopFrame) {
-                searchAnnotations(jobInstance, frameNumber + 1, stopFrame);
-            } else if (direction === 'backward' && frameNumber - 1 >= startFrame) {
-                searchAnnotations(jobInstance, frameNumber - 1, startFrame);
-            }
         }
     };
 
@@ -768,7 +732,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
             normalizedKeyMap,
             activeControl,
             rectDrawingMethod,
-            annotationFilters,
             initialOpenGuide,
             navigationType,
             switchNavigationBlocked,
@@ -788,7 +751,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
         return (
             <AnnotationTopBarComponent
                 showStatistics={this.showStatistics}
-                showFilters={this.showFilters}
                 onSwitchPlay={this.onSwitchPlay}
                 onPrevFrame={this.onPrevFrame}
                 onNextFrame={this.onNextFrame}
@@ -796,7 +758,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 onBackward={this.onBackward}
                 onFirstFrame={this.onFirstFrame}
                 onLastFrame={this.onLastFrame}
-                onSearchAnnotations={this.searchAnnotations}
                 onSearchChapters={this.searchChapters}
                 onSelectChapter={this.selectChapter}
                 setHoveredChapter={this.setHoveredChapter}
@@ -836,7 +797,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 navigationType={navigationType}
                 focusFrameInputShortcut={normalizedKeyMap.FOCUS_INPUT_FRAME}
                 searchFrameByNameShortcut={normalizedKeyMap.SEARCH_FRAME_BY_NAME}
-                annotationFilters={annotationFilters}
                 initialOpenGuide={initialOpenGuide}
                 onUndoClick={this.undo}
                 onRedoClick={this.redo}

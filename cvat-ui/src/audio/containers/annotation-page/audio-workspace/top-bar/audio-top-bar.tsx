@@ -11,7 +11,6 @@ import {
     collectStatisticsAsync,
     saveAnnotationsAsync,
     setForceExitAnnotationFlag as setForceExitAnnotationFlagAction,
-    showFilters as showFiltersAction,
     showStatistics as showStatisticsAction,
 } from 'actions/annotation-actions';
 import {
@@ -38,7 +37,6 @@ interface StateToProps {
     keyMap: KeyMap;
     normalizedKeyMap: Record<string, string>;
     forceExit: boolean;
-    annotationFilters: object[];
     initialOpenGuide: boolean;
     audioDuration: number;
 }
@@ -46,7 +44,6 @@ interface StateToProps {
 interface DispatchToProps {
     onSaveAnnotation(): void;
     showStatistics(sessionInstance: Job): void;
-    showFilters(): void;
     audioUndo(): void;
     audioRedo(): void;
     setForceExitAnnotationFlag(forceExit: boolean): void;
@@ -62,7 +59,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
             },
             annotations: {
                 saving: { uploading: saving, forceExit },
-                filters: annotationFilters,
                 history: annotationsHistory,
             },
             job: { instance: jobInstance, queryParameters: { initialOpenGuide } },
@@ -95,7 +91,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         keyMap,
         normalizedKeyMap,
         forceExit,
-        annotationFilters,
         initialOpenGuide,
         audioDuration,
     };
@@ -109,9 +104,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         showStatistics(sessionInstance: Job): void {
             dispatch(collectStatisticsAsync(sessionInstance));
             dispatch(showStatisticsAction(true));
-        },
-        showFilters(): void {
-            dispatch(showFiltersAction(true));
         },
         audioUndo(): void {
             dispatch(audioUndoAsync());
@@ -232,12 +224,10 @@ class AudioTopBarContainer extends React.PureComponent<Props> {
             workspace,
             keyMap,
             normalizedKeyMap,
-            annotationFilters,
             initialOpenGuide,
             audioDuration,
             onAudioPlayPause,
             onAudioSeek,
-            showFilters,
             showStatistics,
         } = this.props;
 
@@ -258,9 +248,7 @@ class AudioTopBarContainer extends React.PureComponent<Props> {
                 fastBackwardShortcut={normalizedKeyMap.AUDIO_FAST_BACKWARD}
                 fastForwardShortcut={normalizedKeyMap.AUDIO_FAST_FORWARD}
                 audioDuration={audioDuration ?? 0}
-                annotationFilters={annotationFilters}
                 initialOpenGuide={initialOpenGuide}
-                showFilters={showFilters}
                 showStatistics={() => showStatistics(jobInstance)}
                 onUndoClick={this.undo}
                 onRedoClick={this.redo}

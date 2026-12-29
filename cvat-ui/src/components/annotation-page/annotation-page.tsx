@@ -13,7 +13,6 @@ import './styles.scss';
 import { DimensionType, Job, LabelType } from 'cvat-core-wrapper';
 import StandardWorkspaceComponent from 'components/annotation-page/standard-workspace/standard-workspace';
 import StandardWorkspace3DComponent from 'components/annotation-page/standard3D-workspace/standard3D-workspace';
-import FiltersModalComponent from 'components/annotation-page/top-bar/filters-modal';
 import { JobNotFoundComponent } from 'components/common/not-found';
 import StatisticsModalComponent from 'components/annotation-page/top-bar/statistics-modal';
 import AnnotationTopBarContainer from 'containers/annotation-page/top-bar/top-bar';
@@ -169,7 +168,6 @@ export default function AnnotationPageComponent(props: Props): JSX.Element {
             {job.dimension === DimensionType.DIMENSION_2D &&
                 workspace === Workspace.STANDARD &&
                 <PolySimplifyController />}
-            <FiltersModalComponent />
             <StatisticsModalComponent />
             <SearchFramesModal />
         </Layout>

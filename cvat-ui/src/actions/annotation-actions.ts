@@ -38,7 +38,6 @@ import { updateJobAsync } from './jobs-actions';
 import { loadAudioDataAsync } from './audio-actions';
 
 interface AnnotationsParameters {
-    filters: object[];
     frame: number;
     showAllInterpolationTracks: boolean;
     jobInstance: Job;
@@ -58,7 +57,6 @@ export function receiveAnnotationsParameters(): AnnotationsParameters {
     const state: CombinedState = getStore().getState();
     const {
         annotation: {
-            annotations: { filters },
             player: {
                 frame: { number: frame },
             },
@@ -70,7 +68,6 @@ export function receiveAnnotationsParameters(): AnnotationsParameters {
     } = state;
 
     return {
-        filters,
         frame,
         jobInstance: jobInstance as Job,
         showAllInterpolationTracks,
@@ -125,7 +122,6 @@ export enum AnnotationActionTypes {
     SWITCH_PROPAGATE_VISIBILITY = 'SWITCH_PROPAGATE_VISIBILITY',
     SWITCH_SIMPLIFY_VISIBILITY = 'SWITCH_SIMPLIFY_VISIBILITY',
     SWITCH_SHOWING_STATISTICS = 'SWITCH_SHOWING_STATISTICS',
-    SWITCH_SHOWING_FILTERS = 'SWITCH_SHOWING_FILTERS',
     COLLECT_STATISTICS = 'COLLECT_STATISTICS',
     COLLECT_STATISTICS_SUCCESS = 'COLLECT_STATISTICS_SUCCESS',
     COLLECT_STATISTICS_FAILED = 'COLLECT_STATISTICS_FAILED',
@@ -138,7 +134,6 @@ export enum AnnotationActionTypes {
     UPDATE_CANVAS_HISTORY = 'UPDATE_CANVAS_HISTORY',
     UNDO_ACTION_FAILED = 'UNDO_ACTION_FAILED',
     REDO_ACTION_FAILED = 'REDO_ACTION_FAILED',
-    CHANGE_ANNOTATIONS_FILTERS = 'CHANGE_ANNOTATIONS_FILTERS',
     CHANGE_SHOW_SEARCH_FRAMES_MODAL = 'CHANGE_SHOW_SEARCH_FRAMES_MODAL',
     FETCH_ANNOTATIONS_SUCCESS = 'FETCH_ANNOTATIONS_SUCCESS',
     FETCH_ANNOTATIONS_FAILED = 'FETCH_ANNOTATIONS_FAILED',
@@ -251,14 +246,14 @@ async function fetchAnnotations(predefinedFrame?: number): Promise<{
     history: CombinedState['annotation']['annotations']['history'];
 }> {
     const {
-        filters, frame, showAllInterpolationTracks, jobInstance,
+        frame, showAllInterpolationTracks, jobInstance,
     } = receiveAnnotationsParameters();
 
     const fetchFrame = typeof predefinedFrame === 'undefined' ? frame : predefinedFrame;
-    const states = await jobInstance.annotations.get(fetchFrame, showAllInterpolationTracks, filters);
+    const states = await jobInstance.annotations.get(fetchFrame, showAllInterpolationTracks, []);
 
     const intervals = jobInstance.dimension === DimensionType.DIMENSION_1D ?
-        await jobInstance.annotations.intervals(filters) : [];
+        await jobInstance.annotations.intervals([]) : [];
     const history = await jobInstance.actions.get();
 
     return {
@@ -289,13 +284,6 @@ export function fetchAnnotationsAsync(): ThunkAction {
                 },
             });
         }
-    };
-}
-
-export function changeAnnotationsFilters(filters: object[]): AnyAction {
-    return {
-        type: AnnotationActionTypes.CHANGE_ANNOTATIONS_FILTERS,
-        payload: { filters },
     };
 }
 
@@ -405,15 +393,6 @@ export function showStatistics(visible: boolean): AnyAction {
         },
     };
 }
-export function showFilters(visible: boolean): AnyAction {
-    return {
-        type: AnnotationActionTypes.SWITCH_SHOWING_FILTERS,
-        payload: {
-            visible,
-        },
-    };
-}
-
 export function switchPropagateVisibility(visible: boolean): AnyAction {
     return {
         type: AnnotationActionTypes.SWITCH_PROPAGATE_VISIBILITY,
@@ -1251,12 +1230,11 @@ export function closeJob(): ThunkAction {
 }
 
 export function getJobAsync({
-    taskID, jobID, initialFrame, initialFilters, queryParameters,
+    taskID, jobID, initialFrame, queryParameters,
 }: {
     taskID: number;
     jobID: number;
     initialFrame: number | null;
-    initialFilters: object[];
     queryParameters: {
         initialOpenGuide: boolean;
     }
@@ -1264,7 +1242,6 @@ export function getJobAsync({
     return async (dispatch: ThunkDispatch, getState): Promise<void> => {
         try {
             const state = getState();
-            const filters = initialFilters;
 
             const {
                 settings: {
@@ -1332,7 +1309,6 @@ export function getJobAsync({
                     relatedFiles: frameData?.relatedFiles ?? 0,
                     frameData,
                     colors,
-                    filters,
                     latestDrawing: job.dimension === DimensionType.DIMENSION_2D ? readLatestDrawing(job) : null,
                 },
             });
@@ -1807,18 +1783,13 @@ export function searchAnnotationsAsync(
     sessionInstance: NonNullable<CombinedState['annotation']['job']['instance']>,
     frameFrom: number,
     frameTo: number,
-    generalFilters?: {
-        isEmptyFrame: boolean;
-    },
+    criteria: { generalFilters: { isEmptyFrame: boolean } } | { annotationsFilters: object[] },
 ): ThunkAction {
     return async (dispatch: ThunkDispatch, getState): Promise<void> => {
         try {
             const {
                 settings: {
                     player: { showDeletedFrames },
-                },
-                annotation: {
-                    annotations: { filters },
                 },
             } = getState();
 
@@ -1828,9 +1799,7 @@ export function searchAnnotationsAsync(
                     frameTo,
                     {
                         allowDeletedFrames: showDeletedFrames,
-                        ...(
-                            generalFilters ? { generalFilters } : { annotationsFilters: filters }
-                        ),
+                        ...criteria,
                     },
                 );
             if (frame !== null) {

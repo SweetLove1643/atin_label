@@ -64,7 +64,6 @@ interface StateToProps {
     statesCollapsedAll: boolean;
     collapsedStates: Record<number, boolean>;
     objectStates: ObjectState[];
-    annotationsFilters: any[];
     renderData: RenderData;
     colors: string[];
     colorBy: ColorBy;
@@ -264,7 +263,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         annotation: {
             annotations: {
                 states: objectStates,
-                filters: annotationsFilters,
                 renderData,
                 collapsed,
                 collapsedAll,
@@ -319,7 +317,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         objectStates,
         frameNumber,
         jobInstance,
-        annotationsFilters,
         renderData,
         colors,
         colorBy,

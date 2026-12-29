@@ -49,7 +49,6 @@ interface Props {
     onBackward(): void;
     onFirstFrame(): void;
     onLastFrame(): void;
-    onSearchAnnotations(direction: 'forward' | 'backward'): void;
     onSearchChapters(direction: 'forward' | 'backward'): void;
     onHoveredChapter(id: number | null): void;
     onSelectChapter(id: number): void;
@@ -79,18 +78,6 @@ const componentShortcuts = {
         name: 'Backward frame',
         description: 'Go backward with a step',
         sequences: ['c'],
-        scope: ShortcutScope.ANNOTATION_PAGE,
-    },
-    SEARCH_FORWARD: {
-        name: 'Search forward',
-        description: 'Search the next frame that satisfies to the filters',
-        sequences: ['right'],
-        scope: ShortcutScope.ANNOTATION_PAGE,
-    },
-    SEARCH_BACKWARD: {
-        name: 'Search backward',
-        description: 'Search the previous frame that satisfies to the filters',
-        sequences: ['left'],
         scope: ShortcutScope.ANNOTATION_PAGE,
     },
     CHAPTER_BACKWARD: {
@@ -134,7 +121,6 @@ function PlayerButtons(props: Props): JSX.Element {
         onFirstFrame,
         onLastFrame,
         setNavigationType,
-        onSearchAnnotations,
         onSearchChapters,
         onHoveredChapter,
         onSelectChapter,
@@ -157,14 +143,6 @@ function PlayerButtons(props: Props): JSX.Element {
             event?.preventDefault();
             onBackward();
         },
-        SEARCH_FORWARD: (event: KeyboardEvent | undefined) => {
-            event?.preventDefault();
-            onSearchAnnotations('forward');
-        },
-        SEARCH_BACKWARD: (event: KeyboardEvent | undefined) => {
-            event?.preventDefault();
-            onSearchAnnotations('backward');
-        },
         CHAPTER_BACKWARD: (event: KeyboardEvent | undefined) => {
             event?.preventDefault();
             onSearchChapters('backward');
@@ -179,14 +157,14 @@ function PlayerButtons(props: Props): JSX.Element {
         },
     };
 
-    // the last two are set by the frame filter in the status bar
-    const filteredTypes = [NavigationType.FILTERED, NavigationType.LOW_CONFIDENCE, NavigationType.ISSUES];
+    // set by the frame selector in the status bar
+    const filteredTypes = [NavigationType.LOW_CONFIDENCE, NavigationType.ISSUES];
     const prevRegularText = 'Go back';
-    const prevFilteredText = 'Go back with a filter';
+    const prevFilteredText = 'Go back to a marked frame';
     const prevEmptyText = 'Go back to an empty frame';
     const prevChapterText = 'Go to the previous chapter';
     const nextRegularText = 'Go next';
-    const nextFilteredText = 'Go next with a filter';
+    const nextFilteredText = 'Go next to a marked frame';
     const nextEmptyText = 'Go next to an empty frame';
     const nextChapterText = 'Go to the next chapter';
 
@@ -267,13 +245,6 @@ function PlayerButtons(props: Props): JSX.Element {
                                 onClick={() => setNavigationType(NavigationType.REGULAR)}
                             />
                         </CVATTooltip>
-                        <CVATTooltip title={`${prevFilteredText}`}>
-                            <Icon
-                                className='cvat-player-previous-filtered-inlined-button'
-                                component={PreviousFilteredIcon}
-                                onClick={() => setNavigationType(NavigationType.FILTERED)}
-                            />
-                        </CVATTooltip>
                         <CVATTooltip title={`${prevEmptyText}`}>
                             <Icon
                                 className='cvat-player-previous-empty-inlined-button'
@@ -324,13 +295,6 @@ function PlayerButtons(props: Props): JSX.Element {
                                 className='cvat-player-next-inlined-button'
                                 component={NextIcon}
                                 onClick={() => setNavigationType(NavigationType.REGULAR)}
-                            />
-                        </CVATTooltip>
-                        <CVATTooltip title={`${nextFilteredText}`}>
-                            <Icon
-                                className='cvat-player-next-filtered-inlined-button'
-                                component={NextFilteredIcon}
-                                onClick={() => setNavigationType(NavigationType.FILTERED)}
                             />
                         </CVATTooltip>
                         <CVATTooltip title={`${nextEmptyText}`}>

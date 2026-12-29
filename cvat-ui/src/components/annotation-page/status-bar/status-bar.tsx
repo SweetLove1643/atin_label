@@ -22,7 +22,6 @@ const FRAME_FILTERS = [
     { value: NavigationType.EMPTY, label: 'No labels' },
     { value: NavigationType.LOW_CONFIDENCE, label: 'Low confidence' },
     { value: NavigationType.ISSUES, label: 'Has issues' },
-    { value: NavigationType.FILTERED, label: 'Matches filters' },
     { value: NavigationType.CHAPTER, label: 'Chapters' },
 ];
 

@@ -45,14 +45,12 @@ interface Props {
     searchFrameByNameShortcut: string;
     activeControl: ActiveControl;
     rectDrawingMethod?: RectDrawingMethod;
-    annotationFilters: object[];
     initialOpenGuide: boolean;
     showSearchFrameByName: boolean;
     keyMap: KeyMap;
     jobInstance: Job;
     ranges: string;
     showStatistics(): void;
-    showFilters(): void;
     onSwitchPlay(): void;
     onPrevFrame(): void;
     onNextFrame(): void;
@@ -60,7 +58,6 @@ interface Props {
     onBackward(): void;
     onFirstFrame(): void;
     onLastFrame(): void;
-    onSearchAnnotations(direction: 'forward' | 'backward'): void;
     onSearchChapters(direction: 'forward' | 'backward'): void;
     onSelectChapter(id: number): void;
     setHoveredChapter(id: number | null): void;
@@ -106,13 +103,11 @@ export default function AnnotationTopBarComponent(props: Props): JSX.Element {
         searchFrameByNameShortcut,
         activeControl,
         rectDrawingMethod,
-        annotationFilters,
         initialOpenGuide,
         navigationType,
         jobInstance,
         keyMap,
         showStatistics,
-        showFilters,
         onSwitchPlay,
         onPrevFrame,
         onNextFrame,
@@ -120,7 +115,6 @@ export default function AnnotationTopBarComponent(props: Props): JSX.Element {
         onBackward,
         onFirstFrame,
         onLastFrame,
-        onSearchAnnotations,
         onSearchChapters,
         onSelectChapter,
         setHoveredChapter,
@@ -160,7 +154,6 @@ export default function AnnotationTopBarComponent(props: Props): JSX.Element {
             onFirstFrame={onFirstFrame}
             onLastFrame={onLastFrame}
             onSwitchPlay={onSwitchPlay}
-            onSearchAnnotations={onSearchAnnotations}
             onSearchChapters={onSearchChapters}
             onHoveredChapter={setHoveredChapter}
             onSelectChapter={onSelectChapter}
@@ -222,10 +215,8 @@ export default function AnnotationTopBarComponent(props: Props): JSX.Element {
             </Col>
             <RightGroup
                 jobInstance={jobInstance}
-                annotationFilters={annotationFilters}
                 initialOpenGuide={initialOpenGuide}
                 showStatistics={showStatistics}
-                showFilters={showFilters}
             />
         </Row>
     );
