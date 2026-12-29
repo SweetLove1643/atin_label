@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 import './styles.scss';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+    useCallback, useEffect, useRef, useState,
+} from 'react';
 import Alert from 'antd/lib/alert';
 import Button from 'antd/lib/button';
 import Spin from 'antd/lib/spin';
