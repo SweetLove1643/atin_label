@@ -36,3 +36,8 @@ Do Claude ghi. "Bạn" = chủ sản phẩm quyết. "Claude" = Claude tự quy�
 | 30 | 2026-12-27 | Công cụ chuyển dữ liệu dừng và hỏi khi không chắc lượt import trước đã xong chưa | Claude | Thà dừng còn hơn tạo bản trùng |
 | 31 | 2026-12-29 | Dùng SAM 2.1 small và YOLO-World small | Claude | Nhẹ VRAM vì GPU dùng chung với CVAT cũ; đổi bản lớn hơn bằng một lệnh. YOLO-World là AGPL-3.0, cần xem lại nếu đưa app ra ngoài công ty |
 | 32 | 2026-12-29 | Đánh số bản: v1.0.0 là bản 27/12, v1.1.0 là bản 29/12 | Claude | Bạn yêu cầu có bản release cho mỗi cập nhật lớn |
+| 33 | 2026-12-29 | Không khoá tự đăng ký, không backup hằng ngày, không thử hai app cùng dùng GPU | Bạn | Bản demo; ổn định thì bạn tự gỡ CVAT cũ |
+| 34 | 2026-12-29 | App lên GitHub công khai, dùng AGPL-3.0 kèm các giấy phép liên quan | Bạn | Thay cho lo ngại ở quyết định 31 |
+| 35 | 2026-12-29 | Không cho xem mật khẩu; admin đặt lại hoặc tạo ngẫu nhiên và thấy một lần | Claude | Khác yêu cầu của bạn. Mật khẩu lưu dạng băm; lưu bản đọc được là rủi ro cho mọi tài khoản |
+| 36 | 2026-12-29 | Giữ Django | Claude | Bạn nhờ cân nhắc. Khoảng 1,5 GB RAM, chuyển ảnh trung vị 58 ms; viết lại rất tốn mà ít lợi |
+| 37 | 2026-12-29 | Gỡ Organization ở giao diện và API, giữ bảng dữ liệu | Claude | Phân quyền còn tham chiếu; trên server không có Organization nào |
