@@ -22,14 +22,17 @@ import { JobNotFoundComponent } from 'components/common/not-found';
 import StatisticsModalComponent from 'components/annotation-page/top-bar/statistics-modal';
 import AnnotationTopBarContainer from 'containers/annotation-page/top-bar/top-bar';
 import PolySimplifyController from 'containers/annotation-page/standard-workspace/poly-simplify-controller';
-import AudioAnnotationPage from 'audio/components/annotation-page/audio-annotation-page';
 import { Workspace } from 'reducers';
 import { usePrevious } from 'utils/hooks';
 import EventRecorder from 'utils/event-recorder';
 import { readLatestFrame } from 'utils/remember-latest-frame';
 import { EventScope } from 'cvat-core/src/enums';
 import { filterApplicableForType } from 'utils/filter-applicable-labels';
+import { lazyComponent } from 'utils/load-chunk';
+import LazyBoundary from 'components/common/lazy-boundary';
 import SearchFramesModal from './top-bar/search-modal';
+
+const AudioAnnotationPage = lazyComponent(() => import('audio/components/annotation-page/audio-annotation-page'));
 
 interface Props {
     job: Job | null | undefined;
@@ -150,7 +153,11 @@ export default function AnnotationPageComponent(props: Props): JSX.Element {
     }
 
     if (workspace === Workspace.AUDIO) {
-        return <AudioAnnotationPage />;
+        return (
+            <LazyBoundary>
+                <AudioAnnotationPage />
+            </LazyBoundary>
+        );
     }
 
     return (

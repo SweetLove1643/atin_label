@@ -15,10 +15,9 @@ import {
     GroupData,
     SplitData,
     MergeData,
+    CameraAction,
 } from './canvas3dModel';
-import {
-    Canvas3dView, Canvas3dViewImpl, ViewsDOM, CameraAction,
-} from './canvas3dView';
+import { Canvas3dView, Canvas3dViewImpl, ViewsDOM } from './canvas3dView';
 import { Master } from './master';
 
 interface Canvas3d {

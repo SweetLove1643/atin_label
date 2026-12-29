@@ -21,7 +21,6 @@ import ResetPasswordPageConfirmComponent from 'components/reset-password-confirm
 import ResetPasswordPageComponent from 'components/reset-password-page/reset-password-page';
 
 import AppShell from 'components/app-shell/app-shell';
-import MyWorkPageComponent from 'components/my-work-page/my-work-page';
 import GlobalErrorBoundary from 'components/global-error-boundary/global-error-boundary';
 
 import ShortcutsDialog from 'components/shortcuts-dialog/shortcuts-dialog';
@@ -32,33 +31,8 @@ import ImportBackupModal from 'components/import-backup/import-backup-modal';
 import UploadFileStatusModal from 'components/common/upload-file-status-modal';
 import SelectCSUpdatingSchemeModal from 'components/update-linked-cs-modal/select-cs-updating-scheme-modal';
 
-import JobsPageComponent from 'components/jobs-page/jobs-page';
-import ModelsPageComponent from 'components/models-page/models-page';
-
-import TasksPageContainer from 'containers/tasks-page/tasks-page';
-import CreateTaskPageContainer from 'containers/create-task-page/create-task-page';
-import TaskPageComponent from 'components/task-page/task-page';
-
-import ProjectsPageComponent from 'components/projects-page/projects-page';
-import CreateProjectPageComponent from 'components/create-project-page/create-project-page';
-import ProjectPageComponent from 'components/project-page/project-page';
-
-import CloudStoragesPageComponent from 'components/cloud-storages-page/cloud-storages-page';
-import CreateCloudStoragePageComponent from 'components/create-cloud-storage-page/create-cloud-storage-page';
-import UpdateCloudStoragePageComponent from 'components/update-cloud-storage-page/update-cloud-storage-page';
-
-import OrganizationPage from 'components/organization-page/organization-page';
-import CreateOrganizationComponent from 'components/create-organization-page/create-organization-page';
 import { ShortcutsContextProvider } from 'components/shortcuts.context';
 
-import AnnotationGuidePage from 'components/md-guide/annotation-guide-page';
-
-import InvitationsPage from 'components/invitations-page/invitations-page';
-
-import RequestsPage from 'components/requests-page/requests-page';
-import ImportFromCvatPageComponent from 'components/import-from-cvat-page/import-from-cvat-page';
-
-import AnnotationPageContainer from 'containers/annotation-page/annotation-page';
 import { Organization, getCore } from 'cvat-core-wrapper';
 import {
     ErrorState, NotificationState, NotificationsState, PluginsState,
@@ -73,16 +47,47 @@ import appConfig from 'config';
 import branding from 'branding';
 import EventRecorder from 'utils/event-recorder';
 import { authQuery } from 'utils/auth-query';
+import { lazyComponent } from 'utils/load-chunk';
 import CVATMarkdown from './common/cvat-markdown';
+import LazyBoundary from './common/lazy-boundary';
 import EmailConfirmationPage from './email-confirmation-pages/email-confirmed';
 import EmailVerificationSentPage from './email-confirmation-pages/email-verification-sent';
 import IncorrectEmailConfirmationPage from './email-confirmation-pages/incorrect-email-confirmation';
-import CreateJobPage from './create-job-page/create-job-page';
 import InvitationWatcher from './invitation-watcher/invitation-watcher';
 import SelectOrganizationModal from './select-organization-modal/select-organization-modal';
 import BulkProgress from './bulk-progress';
-import ProfilePageComponent from './profile-page/profile-page';
 import ServerUnavailableComponent from './server-unavailable/server-unavailable';
+
+// Pages are separate chunks. Login pages stay in the main one, they are the first to open.
+const MyWorkPageComponent = lazyComponent(() => import('components/my-work-page/my-work-page'));
+const JobsPageComponent = lazyComponent(() => import('components/jobs-page/jobs-page'));
+const ModelsPageComponent = lazyComponent(() => import('components/models-page/models-page'));
+const TasksPageContainer = lazyComponent(() => import('containers/tasks-page/tasks-page'));
+const CreateTaskPageContainer = lazyComponent(() => import('containers/create-task-page/create-task-page'));
+const TaskPageComponent = lazyComponent(() => import('components/task-page/task-page'));
+const ProjectsPageComponent = lazyComponent(() => import('components/projects-page/projects-page'));
+const CreateProjectPageComponent = lazyComponent(() => import('components/create-project-page/create-project-page'));
+const ProjectPageComponent = lazyComponent(() => import('components/project-page/project-page'));
+const CloudStoragesPageComponent = lazyComponent(() => import('components/cloud-storages-page/cloud-storages-page'));
+const CreateCloudStoragePageComponent = lazyComponent(
+    () => import('components/create-cloud-storage-page/create-cloud-storage-page'),
+);
+const UpdateCloudStoragePageComponent = lazyComponent(
+    () => import('components/update-cloud-storage-page/update-cloud-storage-page'),
+);
+const OrganizationPage = lazyComponent(() => import('components/organization-page/organization-page'));
+const CreateOrganizationComponent = lazyComponent(
+    () => import('components/create-organization-page/create-organization-page'),
+);
+const AnnotationGuidePage = lazyComponent(() => import('components/md-guide/annotation-guide-page'));
+const InvitationsPage = lazyComponent(() => import('components/invitations-page/invitations-page'));
+const RequestsPage = lazyComponent(() => import('components/requests-page/requests-page'));
+const ImportFromCvatPageComponent = lazyComponent(
+    () => import('components/import-from-cvat-page/import-from-cvat-page'),
+);
+const AnnotationPageContainer = lazyComponent(() => import('containers/annotation-page/annotation-page'));
+const CreateJobPage = lazyComponent(() => import('./create-job-page/create-job-page'));
+const ProfilePageComponent = lazyComponent(() => import('./profile-page/profile-page'));
 
 interface CVATAppProps {
     verifyAuthenticated: () => void;
@@ -508,57 +513,59 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                         <ShortcutsContextProvider>
                             <AppShell>
                                 <ShortcutsDialog />
-                                <Switch>
-                                    <Route exact path='/' component={MyWorkPageComponent} />
-                                    <Route exact path='/auth/logout' component={LogoutComponent} />
-                                    <Route exact path='/projects' component={ProjectsPageComponent} />
-                                    <Route exact path='/projects/create' component={CreateProjectPageComponent} />
-                                    <Route exact path='/projects/:id' component={ProjectPageComponent} />
-                                    <Route exact path='/projects/:id/guide' component={AnnotationGuidePage} />
-                                    <Route exact path='/tasks' component={TasksPageContainer} />
-                                    <Route exact path='/tasks/create' component={CreateTaskPageContainer} />
-                                    <Route exact path='/tasks/:id' component={TaskPageComponent} />
-                                    <Route exact path='/tasks/:id/jobs/create' component={CreateJobPage} />
-                                    <Route exact path='/tasks/:id/guide' component={AnnotationGuidePage} />
-                                    <Route exact path='/tasks/:tid/jobs/:jid' component={AnnotationPageContainer} />
-                                    <Route exact path='/jobs' component={JobsPageComponent} />
-                                    <Route exact path='/cloudstorages' component={CloudStoragesPageComponent} />
-                                    <Route
-                                        exact
-                                        path='/cloudstorages/create'
-                                        component={CreateCloudStoragePageComponent}
-                                    />
-                                    <Route
-                                        exact
-                                        path='/cloudstorages/update/:id'
-                                        component={UpdateCloudStoragePageComponent}
-                                    />
-                                    <Route
-                                        exact
-                                        path='/organizations/create'
-                                        component={CreateOrganizationComponent}
-                                    />
-                                    <Route exact path='/invitations' component={InvitationsPage} />
-                                    <Route exact path='/organization' component={OrganizationPage} />
-                                    <Route exact path='/requests' component={RequestsPage} />
-                                    <Route exact path='/import-from-cvat' component={ImportFromCvatPageComponent} />
-                                    <Route exact path='/profile' component={ProfilePageComponent} />
-                                    { routesToRender }
-                                    <Route
-                                        path='/models'
-                                    >
-                                        <Switch>
-                                            <Route exact path='/models' component={ModelsPageComponent} />
-                                        </Switch>
-                                    </Route>
-                                    <Redirect
-                                        push
-                                        to={{
-                                            pathname: queryParams.get('next') ?? '/',
-                                            search: authParams ? new URLSearchParams(authParams).toString() : '',
-                                        }}
-                                    />
-                                </Switch>
+                                <LazyBoundary resetKey={location.pathname}>
+                                    <Switch>
+                                        <Route exact path='/' component={MyWorkPageComponent} />
+                                        <Route exact path='/auth/logout' component={LogoutComponent} />
+                                        <Route exact path='/projects' component={ProjectsPageComponent} />
+                                        <Route exact path='/projects/create' component={CreateProjectPageComponent} />
+                                        <Route exact path='/projects/:id' component={ProjectPageComponent} />
+                                        <Route exact path='/projects/:id/guide' component={AnnotationGuidePage} />
+                                        <Route exact path='/tasks' component={TasksPageContainer} />
+                                        <Route exact path='/tasks/create' component={CreateTaskPageContainer} />
+                                        <Route exact path='/tasks/:id' component={TaskPageComponent} />
+                                        <Route exact path='/tasks/:id/jobs/create' component={CreateJobPage} />
+                                        <Route exact path='/tasks/:id/guide' component={AnnotationGuidePage} />
+                                        <Route exact path='/tasks/:tid/jobs/:jid' component={AnnotationPageContainer} />
+                                        <Route exact path='/jobs' component={JobsPageComponent} />
+                                        <Route exact path='/cloudstorages' component={CloudStoragesPageComponent} />
+                                        <Route
+                                            exact
+                                            path='/cloudstorages/create'
+                                            component={CreateCloudStoragePageComponent}
+                                        />
+                                        <Route
+                                            exact
+                                            path='/cloudstorages/update/:id'
+                                            component={UpdateCloudStoragePageComponent}
+                                        />
+                                        <Route
+                                            exact
+                                            path='/organizations/create'
+                                            component={CreateOrganizationComponent}
+                                        />
+                                        <Route exact path='/invitations' component={InvitationsPage} />
+                                        <Route exact path='/organization' component={OrganizationPage} />
+                                        <Route exact path='/requests' component={RequestsPage} />
+                                        <Route exact path='/import-from-cvat' component={ImportFromCvatPageComponent} />
+                                        <Route exact path='/profile' component={ProfilePageComponent} />
+                                        { routesToRender }
+                                        <Route
+                                            path='/models'
+                                        >
+                                            <Switch>
+                                                <Route exact path='/models' component={ModelsPageComponent} />
+                                            </Switch>
+                                        </Route>
+                                        <Redirect
+                                            push
+                                            to={{
+                                                pathname: queryParams.get('next') ?? '/',
+                                                search: authParams ? new URLSearchParams(authParams).toString() : '',
+                                            }}
+                                        />
+                                    </Switch>
+                                </LazyBoundary>
                                 <ExportDatasetModal />
                                 <ExportBackupModal />
                                 <ImportDatasetModal />
