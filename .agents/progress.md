@@ -9,14 +9,14 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 | :-- | :-- | :-- |
 | 0 | Nền tảng | **Xong** |
 | 1 | Tách app, tinh gọn | **Xong** |
-| 2 | Autolabel nhanh, an toàn | Code xong (5/5), đã chạy đúng trên GPU server |
+| 2 | Autolabel nhanh, an toàn | **Xong** |
 | 3 | Quản lý model trên web | **Xong** |
-| 4 | Giao diện, thống kê | Đang làm (2/3 task) |
-| 5 | Editor, re-autolabel | Đang làm (2/5 task) |
-| 6 | Chuyển dữ liệu, phát hành | Chức năng xong; còn nghiệm thu cuối |
-| 7 | AI nâng cao (SAM 2, tìm bằng chữ, chạy hàng loạt) | SAM 2 đang dở; 2 task chưa bắt đầu |
+| 4 | Giao diện, thống kê | **Xong** |
+| 5 | Editor, re-autolabel | **Xong**, trừ vài mục nhỏ |
+| 6 | Chuyển dữ liệu, phát hành | **Xong**, còn K10–K12 |
+| 7 | AI nâng cao | **Xong** |
 
-**Đang tạm dừng (2026-12-27, 23:35).** Task chưa xong, vấn đề đã biết và cách làm tiếp: [docs/10-tinh-trang-va-viec-con-lai.md](../docs/10-tinh-trang-va-viec-con-lai.md).
+Việc còn lại và số đo: [docs/10-tinh-trang-va-viec-con-lai.md](../docs/10-tinh-trang-va-viec-con-lai.md).
 
 ## 2026-12-27: Phase 0
 
@@ -163,4 +163,8 @@ Quyết định quan trọng nằm ở [decisions.md](decisions.md). Kế hoạc
 - **Tìm ra nguyên nhân test engine lúc đạt lúc lỗi:** bài test chỉ cho 0,5 giây để đọc file model, máy bận là quá giờ. Đã nâng lên 3 giây.
 - **Thử thật trên trình duyệt:** K1, K5, K7, K8 (3 tài khoản) đạt; zoom, vẽ, kéo box đúng toạ độ; lưu lỗi hiện "Save failed"; phím `w`/`y`/`u` chạy đúng.
 - **JavaScript lần tải đầu:** 10,1 MB xuống 6,4 MB (giảm 37%, chỉ tiêu 40%).
-
+- **Lên server:** bản `3d46f0f` lúc 19:20; các dịch vụ khác giữ nguyên. Tải SAM 2.1 small và YOLO-World small vào thư mục của app, có kiểm tra SHA-256.
+- **Thử thật trên server:** SAM bấm điểm và khoanh hộp, tìm bằng chữ, batch 2 task, hoàn tác về đúng 14 nhãn.
+- **Vá sau khi thử:** SAM mặc định bấm điểm; giữ 3 model cùng lúc (trần VRAM không đổi); ô tích bị lệch trong hộp thoại batch.
+- **Bản v1.1.0** (`c86143c`) đưa lên server lúc 19:26.
+- **Quy ước mới của bạn:** mỗi bản vá một commit, đánh dấu từng mốc, cập nhật lớn thì sửa README và ra bản mới.

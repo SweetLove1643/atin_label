@@ -34,3 +34,5 @@ Do Claude ghi. "Bạn" = chủ sản phẩm quyết. "Claude" = Claude tự quy�
 | 28 | 2026-12-27 | Server có dữ liệu thật của team: chỉ thử trên task QC, không tắt engine để thử, kiểm tra không ai đang làm trước khi cập nhật | Claude | Tránh làm gián đoạn hoặc mất việc của team |
 | 29 | 2026-12-27 | Biểu đồ thống kê vẽ bằng SVG tự viết | Claude | `chart.js` không còn trong mã nguồn; vài biểu đồ đơn giản không đáng thêm thư viện |
 | 30 | 2026-12-27 | Công cụ chuyển dữ liệu dừng và hỏi khi không chắc lượt import trước đã xong chưa | Claude | Thà dừng còn hơn tạo bản trùng |
+| 31 | 2026-12-29 | Dùng SAM 2.1 small và YOLO-World small | Claude | Nhẹ VRAM vì GPU dùng chung với CVAT cũ; đổi bản lớn hơn bằng một lệnh. YOLO-World là AGPL-3.0, cần xem lại nếu đưa app ra ngoài công ty |
+| 32 | 2026-12-29 | Đánh số bản: v1.0.0 là bản 27/12, v1.1.0 là bản 29/12 | Claude | Bạn yêu cầu có bản release cho mỗi cập nhật lớn |
