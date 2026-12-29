@@ -133,6 +133,17 @@
     }
 }
 
+.cvat-task-item-annotated-frames {
+    display: flex;
+    align-items: center;
+    gap: $grid-unit-size;
+    font-size: 12px;
+
+    > .cvat-summary-progress {
+        flex: 1;
+    }
+}
+
 .cvat-auto-annotation-progress-details {
     display: flex;
     flex-wrap: wrap;

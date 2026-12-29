@@ -336,6 +336,21 @@
     }
 }
 
+.cvat-job-statistics-overview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $grid-unit-size $grid-unit-size * 4;
+    margin-bottom: $grid-unit-size * 2;
+
+    > div {
+        display: grid;
+    }
+}
+
+.cvat-job-statistics-unsaved {
+    margin-bottom: $grid-unit-size * 2;
+}
+
 .ant-dropdown-menu.cvat-annotation-menu {
     box-shadow: $box-shadow-base;
 

@@ -10,6 +10,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
 import { Row, Col } from 'antd/lib/grid';
 import Spin from 'antd/lib/spin';
+import Tabs from 'antd/lib/tabs';
 import notification from 'antd/lib/notification';
 
 import { getInferenceStatusAsync } from 'actions/models-actions';
@@ -26,6 +27,7 @@ import AddReplicasModal from 'components/jobs-page/add-replicas-modal';
 import { CombinedState } from 'reducers';
 import { updateTaskAsync, updateTaskMetadataAsync } from 'actions/tasks-actions';
 import { useBreadcrumbMeta } from 'components/app-shell/breadcrumb-context';
+import LazyStatistics from 'components/statistics/lazy-statistics';
 import TopBarComponent from './top-bar';
 import DetailsComponent from './details';
 import { getCloudStorageById } from './cloud-storage-editor';
@@ -42,6 +44,7 @@ function TaskPageComponent(): JSX.Element {
         cloudStorageInstance, setCloudStorageInstance,
     ] = useState<CombinedState['cloudStorages']['current'][number] | null>(null);
     const [fetchingTask, setFetchingTask] = useState(true);
+    const [activeTab, setActiveTab] = useState(history.location.hash === '#statistics' ? 'statistics' : 'jobs');
 
     const {
         deletes,
@@ -142,6 +145,13 @@ function TaskPageComponent(): JSX.Element {
         dispatch(updateJobAsync(job, data));
     };
 
+    const onChangeTab = (key: string): void => {
+        setActiveTab(key);
+        history.replace({ ...history.location, hash: key === 'statistics' ? key : '' });
+    };
+
+    const jobsTab = <JobListComponent task={taskInstance} onJobUpdate={onJobUpdate} />;
+
     return (
         <div className='cvat-task-page'>
             { isTaskUpdating ? <CVATLoadingSpinner size='large' /> : null }
@@ -160,7 +170,21 @@ function TaskPageComponent(): JSX.Element {
                         onUpdateTaskMeta={onUpdateTaskMeta}
                         labelsEditorProps={labelsEditorProps}
                     />
-                    <JobListComponent task={taskInstance} onJobUpdate={onJobUpdate} />
+                    {isAudioTask ? jobsTab : (
+                        <Tabs
+                            className='cvat-task-page-tabs'
+                            activeKey={activeTab}
+                            onChange={onChangeTab}
+                            items={[
+                                { key: 'jobs', label: 'Jobs', children: jobsTab },
+                                {
+                                    key: 'statistics',
+                                    label: 'Statistics',
+                                    children: <LazyStatistics instance={taskInstance} />,
+                                },
+                            ]}
+                        />
+                    )}
                 </Col>
             </Row>
             <ModelRunnerModal />

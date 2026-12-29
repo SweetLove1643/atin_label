@@ -1,0 +1,240 @@
+// Copyright (C) CVAT.ai Corporation
+//
+// SPDX-License-Identifier: MIT
+
+@import 'base';
+
+.cvat-statistics {
+    padding-bottom: $grid-unit-size * 2;
+    color: var(--cvat-color-text);
+
+    ul,
+    dl,
+    dd {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+}
+
+.cvat-statistics-error {
+    margin-bottom: $grid-unit-size * 2;
+}
+
+.cvat-statistics-loading {
+    display: flex;
+    justify-content: center;
+    padding: $grid-unit-size * 8 0;
+}
+
+.cvat-statistics-secondary {
+    font-size: 12px;
+    color: var(--cvat-color-text-secondary);
+}
+
+.cvat-statistics-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $grid-unit-size;
+    margin-bottom: $grid-unit-size * 2;
+}
+
+.cvat-statistics-title {
+    font-weight: 500;
+
+    > .anticon {
+        margin-left: $grid-unit-size * 0.5;
+        font-size: 12px;
+        color: var(--cvat-color-text-tertiary);
+    }
+}
+
+.cvat-statistics-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax($grid-unit-size * 20, 1fr));
+    gap: $grid-unit-size * 1.5;
+    margin-bottom: $grid-unit-size * 1.5 !important;
+}
+
+.cvat-statistics-card,
+.cvat-statistics-section {
+    border: 1px solid var(--cvat-color-border-secondary);
+    border-radius: var(--cvat-border-radius);
+    background: var(--cvat-color-bg-container);
+    padding: $grid-unit-size * 1.5 $grid-unit-size * 2;
+}
+
+.cvat-statistics-card .cvat-statistics-title {
+    font-weight: normal;
+    color: var(--cvat-color-text-secondary);
+}
+
+.cvat-statistics-card-value {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.cvat-statistics-sections {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, #{$grid-unit-size * 45}), 1fr));
+    gap: $grid-unit-size * 1.5;
+}
+
+.cvat-statistics-section {
+    min-width: 0;
+
+    > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: $grid-unit-size;
+        min-height: $grid-unit-size * 4;
+        margin-bottom: $grid-unit-size;
+
+        > div {
+            display: flex;
+            flex: none;
+            align-items: center;
+            gap: $grid-unit-size * 0.5;
+        }
+    }
+}
+
+.cvat-statistics-section-wide {
+    grid-column: 1 / -1;
+}
+
+.cvat-statistics-bar {
+    display: grid;
+    grid-template-columns: minmax(0, $grid-unit-size * 18) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: $grid-unit-size;
+    width: 100%;
+    padding: $grid-unit-size * 0.5;
+    border: none;
+    border-radius: var(--cvat-border-radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+button.cvat-statistics-bar:not(:disabled) {
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        background: var(--cvat-color-fill-tertiary);
+    }
+}
+
+.cvat-statistics-bar-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cvat-statistics-bar-track {
+    display: block;
+    height: 12px;
+}
+
+.cvat-statistics-bar-fill {
+    display: block;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 0 3px 3px 0;
+    background: var(--cvat-color-primary);
+
+    // Keeps labels visible when their colour is close to the page colour
+    box-shadow: inset 0 0 0 1px var(--cvat-color-border);
+
+    > span {
+        display: block;
+        height: 100%;
+        background: var(--cvat-color-success);
+    }
+}
+
+.cvat-statistics-bar-fill-partial {
+    background: var(--cvat-color-fill-secondary);
+}
+
+.cvat-statistics-bar-value {
+    min-width: $grid-unit-size * 5;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.cvat-statistics-stacked-bar {
+    display: flex;
+    gap: 2px;
+    height: 16px;
+    margin-bottom: $grid-unit-size * 1.5;
+    overflow: hidden;
+    border-radius: 3px;
+
+    > span {
+        flex-basis: 0;
+        min-width: 2px;
+    }
+}
+
+.cvat-statistics-stacked li {
+    display: flex;
+    align-items: center;
+    gap: $grid-unit-size;
+    padding: 2px 0;
+
+    > strong {
+        margin-left: auto;
+        font-variant-numeric: tabular-nums;
+    }
+
+    > .cvat-statistics-secondary {
+        min-width: $grid-unit-size * 5;
+        text-align: right;
+    }
+}
+
+.cvat-statistics-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+
+.cvat-statistics-histogram {
+    display: flex;
+    gap: 2px;
+
+    > li {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+        text-align: center;
+    }
+}
+
+.cvat-statistics-histogram-value,
+.cvat-statistics-histogram-name {
+    font-size: 11px;
+    color: var(--cvat-color-text-secondary);
+}
+
+.cvat-statistics-histogram-column {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: $grid-unit-size * 15;
+    border-bottom: 1px solid var(--cvat-color-border);
+
+    > span {
+        width: 100%;
+        max-width: $grid-unit-size * 8;
+        border-radius: 3px 3px 0 0;
+        background: var(--cvat-color-primary);
+    }
+}
