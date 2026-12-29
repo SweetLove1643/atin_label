@@ -17,7 +17,7 @@ from PIL import Image
 import service.app as app_module
 from adapters.cvat.converter import binary_mask_to_cvat_interactor_response
 from inference.engine import InferenceEngine
-from inference.schema import binary_mask_to_polygons, decode_binary_mask_rle
+from inference.schema import decode_binary_mask_rle
 from loaders import _CUSTOM_LOADERS, create_loader, register_loader
 from loaders.base import (
     BaseInteractorLoader,
@@ -184,7 +184,7 @@ def test_registry_and_function_metadata_for_interactor_and_detector(tmp_path: Pa
         update_model("atin_model_sam21_tiny_interactor", kind="unknown", registry_file=reg_file)
 
 
-def test_converter_mask_rle_and_polygon_fallback_without_cv2(monkeypatch):
+def test_converter_mask_rle():
     mask = np.zeros((40, 50), dtype=np.uint8)
     mask[10:25, 15:35] = 1
     mask[15:20, 22:28] = 0  # interior hole
@@ -207,17 +207,6 @@ def test_converter_mask_rle_and_polygon_fallback_without_cv2(monkeypatch):
         }
     )
     assert np.array_equal(decoded_crop, mask[top : bottom + 1, left : right + 1])
-
-    # 2. Pure-numpy polygon fallback when cv2 is absent
-    monkeypatch.setitem(sys.modules, "cv2", None)
-    polys = binary_mask_to_polygons(mask, epsilon=1.0, min_area=4.0)
-    assert len(polys) == 1
-    assert len(polys[0]) >= 4
-
-    poly_resp = binary_mask_to_cvat_interactor_response(mask, output_type="polygon")
-    assert len(poly_resp["shapes"]) == 1
-    assert poly_resp["shapes"][0]["type"] == "polygon"
-    assert len(poly_resp["shapes"][0]["points"]) >= 6
 
     empty_resp = binary_mask_to_cvat_interactor_response(np.zeros((10, 10), dtype=np.uint8))
     assert empty_resp == {"shapes": []}
@@ -357,11 +346,10 @@ def test_http_split_encode_and_decode_endpoints(tmp_path: Path):
                     "pos_points": [],
                     "neg_points": [],
                     "obj_bbox": [[5, 6], [25, 26]],
-                    "output_type": "polygon",
                 },
             )
             assert r_box.status_code == 200
-            assert r_box.json()["shapes"][0]["type"] == "polygon"
+            assert r_box.json()["shapes"][0]["type"] == "mask"
             assert _FakeInteractorLoader.encode_calls == 1
             assert _FakeInteractorLoader.decode_calls == 3
 

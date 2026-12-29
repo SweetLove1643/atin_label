@@ -11,7 +11,6 @@ Checkpoints are NEVER downloaded at run time. Download them once using
 
 from __future__ import annotations
 
-import importlib
 import logging
 from pathlib import Path
 from typing import Any
@@ -113,20 +112,9 @@ class Sam2Loader(BaseInteractorLoader):
     ) -> None:
         super().__init__(model_info, models_dir=models_dir)
         self.loader_config = dict(model_info.get("loader_config") or {})
-        self.plugin = None
         self._torch: Any = None
         self.model: Any = None
         self.predictor: Any = None
-
-        plugin_path = self.loader_config.get("plugin")
-        if plugin_path:
-            self.plugin = importlib.import_module(str(plugin_path))
-            self.predictor = self.plugin.load_predictor(
-                self.weights_path,
-                self.resolve_params().get("device"),
-                self.loader_config,
-            )
-            return
 
         try:
             import torch
@@ -169,16 +157,6 @@ class Sam2Loader(BaseInteractorLoader):
         **kwargs: Any,
     ) -> ImageEmbedding:
         """Run only the SAM 2 image encoder and return an ImageEmbedding for caching."""
-        if self.plugin is not None and hasattr(self.plugin, "encode_image"):
-            pil_img, _ = self.load_pil_image(source)
-            return self.plugin.encode_image(
-                self.predictor,
-                pil_img,
-                device=device,
-                config=self.loader_config,
-                **kwargs,
-            )
-
         pil_img, _ = self.load_pil_image(source)
         orig_w, orig_h = pil_img.size
         img_np = np.asarray(pil_img, dtype=np.uint8)
@@ -228,18 +206,6 @@ class Sam2Loader(BaseInteractorLoader):
                 "width": orig_w,
                 "height": orig_h,
             }
-
-        if self.plugin is not None and hasattr(self.plugin, "decode_prompts"):
-            return self.plugin.decode_prompts(
-                self.predictor,
-                embedding,
-                pos_points=norm_pos,
-                neg_points=norm_neg,
-                obj_bbox=norm_bbox,
-                multimask_output=multimask_output,
-                config=self.loader_config,
-                **kwargs,
-            )
 
         coords_list = norm_pos + norm_neg
         labels_list = [1] * len(norm_pos) + [0] * len(norm_neg)
@@ -302,11 +268,6 @@ class Sam2Loader(BaseInteractorLoader):
                     reset()
                 except Exception:
                     pass
-        if self.plugin is not None and hasattr(self.plugin, "close"):
-            try:
-                self.plugin.close(self.predictor)
-            except Exception:
-                pass
         self.predictor = None
         self.model = None
         if self._torch is not None:
