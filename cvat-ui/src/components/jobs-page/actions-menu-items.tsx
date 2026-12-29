@@ -16,6 +16,8 @@ interface MenuItemsData {
     onOpenBugTracker: (() => void) | null;
     onImportAnnotations: () => void;
     onExportAnnotations: () => void;
+    onRunAutoAnnotation: () => void;
+    onUndoAutoAnnotation: () => void;
     onAddReplicas: (() => void) | null;
     onDistributeJobs: (() => void) | null;
     onDeleteJob: (() => void) | null;
@@ -37,6 +39,8 @@ enum MenuKeys {
     ADD_REPLICAS = 'add_replicas',
     DISTRIBUTE_JOBS = 'distribute_jobs',
     IMPORT_JOB = 'import_job',
+    RUN_AUTO_ANNOTATION = 'run_auto_annotation',
+    UNDO_AUTO_ANNOTATION = 'undo_auto_annotation',
     BUG_TRACKER = 'bug_tracker',
     PROJECT = 'project',
     TASK = 'task',
@@ -54,6 +58,8 @@ export default function JobActionsItems(
         onOpenBugTracker,
         onImportAnnotations,
         onExportAnnotations,
+        onRunAutoAnnotation,
+        onUndoAutoAnnotation,
         onAddReplicas,
         onDistributeJobs,
         onDeleteJob,
@@ -67,7 +73,7 @@ export default function JobActionsItems(
     const bulkAllowedKeys = [
         MenuKeys.EDIT_ASSIGNEE, MenuKeys.EDIT_STATE, MenuKeys.EDIT_STAGE, MenuKeys.EXPORT_JOB,
         MenuKeys.DELETE, MenuKeys.GO_TO_PARENT, MenuKeys.GO_TO_REPLICAS, MenuKeys.ADD_REPLICAS,
-        MenuKeys.DISTRIBUTE_JOBS,
+        MenuKeys.DISTRIBUTE_JOBS, MenuKeys.RUN_AUTO_ANNOTATION,
     ];
     const isDisabled = (key: MenuKeys): boolean => isBulkMode && !bulkAllowedKeys.includes(key);
 
@@ -86,6 +92,7 @@ export default function JobActionsItems(
         [MenuKeys.GO_TO_REPLICAS]: jobsToActWithReplicas,
         [MenuKeys.ADD_REPLICAS]: jobsToAct,
         [MenuKeys.DISTRIBUTE_JOBS]: jobsToAct,
+        [MenuKeys.RUN_AUTO_ANNOTATION]: jobsToAct,
     };
 
     const idsToAct = jobsToAct.map((j) => j.id);
@@ -146,6 +153,20 @@ export default function JobActionsItems(
         label: withCount('Export annotations', MenuKeys.EXPORT_JOB),
         disabled: isExportAnnotationsDisabled || isDisabled(MenuKeys.EXPORT_JOB),
     }, 60]);
+
+    menuItems.push([{
+        key: MenuKeys.RUN_AUTO_ANNOTATION,
+        onClick: onRunAutoAnnotation,
+        label: withCount('Automatic annotation', MenuKeys.RUN_AUTO_ANNOTATION),
+        disabled: isDisabled(MenuKeys.RUN_AUTO_ANNOTATION),
+    }, 65]);
+
+    menuItems.push([{
+        key: MenuKeys.UNDO_AUTO_ANNOTATION,
+        onClick: onUndoAutoAnnotation,
+        label: withCount('Undo automatic annotation', MenuKeys.UNDO_AUTO_ANNOTATION),
+        disabled: isDisabled(MenuKeys.UNDO_AUTO_ANNOTATION),
+    }, 66]);
 
     if (onAddReplicas) {
         menuItems.push([{

@@ -6,6 +6,10 @@ FROM ${BASE_IMAGE}
 
 ARG ULTRALYTICS_VERSION
 ARG INSTALL_ONNX
+# SAM 2 (Apache-2.0) and the CLIP text encoder (MIT), installed from pinned commits.
+# The weights are not in the image: see scripts/download_weights.py.
+ARG SAM2_COMMIT=2b90b9f5ceec907a1c18123530e92e794ad901a4
+ARG CLIP_COMMIT=d05afc436d78f1c48dc0dbf8e5980a9d471f35f6
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -35,6 +39,10 @@ RUN python -c "import importlib.metadata as m, pathlib; pkgs = ['torch', 'torchv
     elif [ "${INSTALL_ONNX}" = "cpu" ]; then \
         pip install --no-cache-dir -c /tmp/torch-constraints.txt onnxruntime; \
     fi && \
+    pip install --no-cache-dir -c /tmp/torch-constraints.txt "hydra-core>=1.3.2" "iopath>=0.1.10" ftfy regex tqdm packaging setuptools wheel && \
+    SAM2_BUILD_CUDA=0 pip install --no-cache-dir --no-deps --no-build-isolation \
+        "https://github.com/facebookresearch/sam2/archive/${SAM2_COMMIT}.zip" \
+        "https://github.com/openai/CLIP/archive/${CLIP_COMMIT}.zip" && \
     rm -f /tmp/torch-constraints.txt
 
 COPY registry/ /app/registry/

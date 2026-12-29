@@ -18,6 +18,7 @@ if str(_HUB_ROOT) not in sys.path:
 from registry.manager import (  # noqa: E402
     MODELS_DIR,
     SUPPORTED_FRAMEWORKS,
+    SUPPORTED_KINDS,
     normalize_imgsz,
     parse_labels_spec,
 )
@@ -370,6 +371,8 @@ def run_add_model(
         "--task",
         args.task,
     ]
+    if args.kind:
+        register_flags.extend(["--kind", args.kind])
     if args.display_name:
         register_flags.extend(["--display-name", args.display_name])
     if args.description:
@@ -516,6 +519,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--description", default=None)
 
     parser.add_argument("--framework", default="auto", choices=["auto", *SUPPORTED_FRAMEWORKS])
+    parser.add_argument("--kind", default=None, choices=list(SUPPORTED_KINDS), help="Model kind (detector or interactor)")
     parser.add_argument("--task", default="auto", help="auto, detection, segmentation, pose, classification")
     parser.add_argument("--labels", default=None, help="Comma-separated labels or .json/.txt path")
     parser.add_argument(

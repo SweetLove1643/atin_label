@@ -1,0 +1,49 @@
+// Copyright (C) CVAT.ai Corporation
+//
+// SPDX-License-Identifier: MIT
+
+@import 'base';
+
+.cvat-annotation-status-bar {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: $grid-unit-size * 2;
+    height: 28px;
+    padding: 0 $grid-unit-size;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: $text-color;
+    background: $background-color-1;
+    border-top: 1px solid $border-color-1;
+
+    .cvat-status-bar-spacer {
+        flex: 1;
+    }
+
+    .cvat-status-bar-warning {
+        color: var(--cvat-color-warning, #faad14);
+    }
+
+    .cvat-status-bar-frame-filter {
+        width: 140px;
+    }
+}
+
+.cvat-save-status {
+    display: inline-flex;
+    align-items: center;
+    gap: $grid-unit-size * 0.5;
+    min-width: 124px;
+    color: $text-color-secondary;
+
+    &.cvat-save-status-unsaved {
+        color: var(--cvat-color-warning, #faad14);
+    }
+
+    &.cvat-save-status-failed {
+        color: var(--cvat-color-error, #ff4d4f);
+    }
+}

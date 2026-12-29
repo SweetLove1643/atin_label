@@ -2,7 +2,9 @@
 
 import asyncio
 import hmac
+import json
 import logging
+import math
 import os
 import time
 import uuid
@@ -20,6 +22,8 @@ from service.config import (
     DEFAULT_IDLE_UNLOAD_SECONDS,
     DEFAULT_INSPECT_MEMORY_MB,
     DEFAULT_INSPECT_TIMEOUT_SECONDS,
+    DEFAULT_MAX_EMBEDDING_MB,
+    DEFAULT_MAX_EMBEDDINGS,
     DEFAULT_MAX_MODELS,
     DEFAULT_MAX_UPLOAD_MB,
     DEFAULT_STAGING_TTL_SECONDS,
@@ -45,6 +49,7 @@ from service.management import (
 )
 from service.naming import validate_safe_model_name, validate_upload_id
 from service.runtime import (
+    EmbeddingNotFoundError,
     EngineOutOfMemoryError,
     ModelCache,
     PredictionService,
@@ -58,6 +63,7 @@ try:
     from pydantic import BaseModel, ConfigDict, Field, field_validator
 except ImportError:  # pragma: no cover - pydantic is required only when running HTTP server
     PredictRequest = None  # type: ignore[assignment,misc]
+    InteractRequest = None  # type: ignore[assignment,misc]
     ReloadRequest = None  # type: ignore[assignment,misc]
     InspectUploadRequest = None  # type: ignore[assignment,misc]
     RegisterModelRequest = None  # type: ignore[assignment,misc]
@@ -93,6 +99,18 @@ else:
     class ReloadRequest(BaseModel):
         model: str | None = None
 
+    class InteractRequest(BaseModel):
+        model_config = ConfigDict(extra="ignore")
+
+        frame_key: str = Field(..., min_length=1, max_length=256)
+        pos_points: list[list[float]] = Field(default_factory=list)
+        neg_points: list[list[float]] = Field(default_factory=list)
+        obj_bbox: list[Any] | None = None
+        output_type: str = Field(default="mask", pattern="^(auto|mask|polygon)$")
+        polygon_epsilon: float = Field(default=1.0, ge=0.0)
+        multimask_output: bool | None = None
+        device: str | None = None
+
     class InspectUploadRequest(BaseModel):
         framework: str = "auto"
         task: str = "auto"
@@ -104,6 +122,7 @@ else:
         arch: str | None = None
         purpose: str | None = None
         allow_custom_name: bool = False
+        kind: str | None = None
         display_name: str | None = None
         description: str | None = None
         framework: str = "auto"
@@ -201,6 +220,9 @@ def map_exception_to_http(
     on_oom: Callable[[], Any] | None = None,
 ) -> tuple[int, Any]:
     """Map runtime and validation exceptions to HTTP status code and detail."""
+    if isinstance(exc, EmbeddingNotFoundError):
+        logger.info("Embedding cache miss: %s", exc)
+        return 428, exc.detail_payload
     if isinstance(exc, EngineOutOfMemoryError):
         logger.error("Out of memory during request: %s", exc)
         detail = str(exc) or "GPU/memory temporarily exhausted; cached memory freed, please retry"
@@ -301,7 +323,16 @@ async def _execute_predict_file(
     output_format: str = "standard",
     cvat_output_type: str = "auto",
     polygon_epsilon: float = 1.0,
+    text_prompts: str | None = None,
 ) -> Any:
+    parsed_prompts = None
+    if text_prompts is not None:
+        try:
+            parsed_prompts = json.loads(text_prompts)
+        except json.JSONDecodeError as exc:
+            raise ValueError("'text_prompts' must be a JSON list of strings") from exc
+        if parsed_prompts is None:
+            raise ValueError("'text_prompts' must be a JSON list of strings")
     parsed_imgsz = normalize_imgsz(imgsz) if imgsz is not None else None
     return await asyncio.to_thread(
         svc.predict_bytes,
@@ -315,6 +346,7 @@ async def _execute_predict_file(
         output_format=output_format,
         cvat_output_type=cvat_output_type,
         polygon_epsilon=polygon_epsilon,
+        **({"text_prompts": parsed_prompts} if parsed_prompts is not None else {}),
     )
 
 
@@ -365,6 +397,8 @@ async def _handle_request_logging(
 def create_app(
     *,
     max_cached_models: int | None = None,
+    max_embeddings: int | None = None,
+    max_embedding_mb: float | None = None,
     default_device: str | None = None,
     api_key: str | None = None,
     allow_no_key: bool | None = None,
@@ -381,6 +415,7 @@ def create_app(
     inspect_memory_mb: int | None = None,
     inspector: Callable[..., dict[str, Any]] | None = None,
     gpu_info_provider: Callable[[], dict[str, Any]] | None = None,
+    vram_probe: Callable[[], tuple[int, int] | None] | None = None,
 ) -> Any:
     """Create and configure the FastAPI application."""
     resolved_key, resolved_allow_no_key = resolve_api_key_config(
@@ -389,7 +424,7 @@ def create_app(
     )
 
     try:
-        from fastapi import Body, Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
+        from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
         from fastapi.exceptions import RequestValidationError
         from fastapi.responses import JSONResponse
         from starlette.datastructures import UploadFile as StarletteUploadFile
@@ -405,13 +440,23 @@ def create_app(
         MultipartParseError = ValueError  # type: ignore[misc,assignment]
         MultipartBaseParseError = ValueError  # type: ignore[misc,assignment]
 
-    if PredictRequest is None or ReloadRequest is None:
+    if PredictRequest is None or ReloadRequest is None or InteractRequest is None:
         raise RuntimeError("pydantic is required to start the Model Hub HTTP service")
 
     resolved_max = (
         int(max_cached_models)
         if max_cached_models is not None
         else get_env_int("MODEL_HUB_MAX_MODELS", DEFAULT_MAX_MODELS)
+    )
+    resolved_max_embeddings = (
+        int(max_embeddings)
+        if max_embeddings is not None
+        else get_env_int("MODEL_HUB_MAX_EMBEDDINGS", DEFAULT_MAX_EMBEDDINGS)
+    )
+    resolved_max_embedding_mb = (
+        float(max_embedding_mb)
+        if max_embedding_mb is not None
+        else get_env_float("MODEL_HUB_MAX_EMBEDDING_MB", DEFAULT_MAX_EMBEDDING_MB)
     )
     resolved_device = (
         default_device
@@ -472,6 +517,10 @@ def create_app(
         registry_file=resolved_registry_file,
         models_dir=models_dir,
         idle_unload_seconds=resolved_idle_unload,
+        max_embeddings=resolved_max_embeddings,
+        max_embedding_mb=resolved_max_embedding_mb,
+        vram_fraction=resolved_vram_fraction,
+        vram_probe=vram_probe,
     )
     svc = PredictionService(
         cache,
@@ -511,6 +560,7 @@ def create_app(
     app = FastAPI(title="CVAT Model Hub API", version="1.0.0", lifespan=lifespan)
     app.state.registry_file = resolved_registry_file
     app.state.model_cache = cache
+    app.state.embedding_cache = cache.embedding_cache
     app.state.prediction_service = svc
     app.state.model_manager = manager
     app.state.vram_status = vram_status
@@ -700,6 +750,7 @@ def create_app(
                 arch=payload.arch,
                 purpose=payload.purpose,
                 allow_custom_name=payload.allow_custom_name,
+                kind=payload.kind,
                 display_name=payload.display_name,
                 description=payload.description,
                 framework=payload.framework,
@@ -888,6 +939,7 @@ def create_app(
         format: str = Query(default="standard", pattern="^(standard|cvat)$"),
         output_type: str = Query(default="auto", pattern="^(auto|rectangle|polygon)$"),
         polygon_epsilon: float = Query(default=1.0, ge=0.0),
+        text_prompts: str | None = Form(default=None, description="JSON list of strings"),
     ) -> Any:
         raw_bytes = await file.read()
         try:
@@ -904,6 +956,93 @@ def create_app(
                 output_format=format,
                 cvat_output_type=output_type,
                 polygon_epsilon=polygon_epsilon,
+                text_prompts=text_prompts,
+            )
+        except Exception as exc:
+            _raise_http(exc)
+
+    @app.post("/v1/models/{model_name}/encode", dependencies=[Depends(verify_api_key)])
+    async def api_encode(
+        model_name: str,
+        file: UploadFile = File(...),
+        frame_key: str = Query(..., min_length=1, max_length=256),
+        device: str | None = Query(default=None),
+        force: bool = Query(default=False),
+    ) -> dict[str, Any]:
+        raw_bytes = await file.read()
+        try:
+            _require_safe_model_name(model_name)
+            return await asyncio.to_thread(
+                svc.encode_image_bytes,
+                model_name,
+                raw_bytes,
+                frame_key=frame_key,
+                device=device,
+                filename=file.filename or "frame.jpg",
+                force=force,
+            )
+        except Exception as exc:
+            _raise_http(exc)
+
+    @app.post("/v1/models/{model_name}/interact", dependencies=[Depends(verify_api_key)])
+    async def api_interact(
+        model_name: str,
+        payload: InteractRequest = Body(...),
+    ) -> dict[str, Any]:
+        try:
+            _require_safe_model_name(model_name)
+            return await asyncio.to_thread(
+                svc.interact,
+                model_name,
+                frame_key=payload.frame_key,
+                pos_points=payload.pos_points,
+                neg_points=payload.neg_points,
+                obj_bbox=payload.obj_bbox,
+                output_type=payload.output_type,
+                polygon_epsilon=payload.polygon_epsilon,
+                multimask_output=payload.multimask_output,
+                device=payload.device,
+            )
+        except Exception as exc:
+            _raise_http(exc)
+
+    @app.post("/v1/models/{model_name}/interact-file", dependencies=[Depends(verify_api_key)])
+    async def api_interact_file(
+        model_name: str,
+        file: UploadFile = File(...),
+        frame_key: str = Query(..., min_length=1, max_length=256),
+        prompts: str = Form(default="{}"),
+    ) -> dict[str, Any]:
+        raw_bytes = await file.read()
+        try:
+            _require_safe_model_name(model_name)
+            try:
+                parsed_prompts = json.loads(prompts) if prompts else {}
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Invalid JSON in 'prompts' form field: {exc}") from exc
+            if not isinstance(parsed_prompts, dict):
+                raise ValueError("'prompts' form field must be a JSON object")
+
+            raw_eps = parsed_prompts.get("polygon_epsilon", 1.0)
+            if isinstance(raw_eps, bool):
+                raise ValueError("polygon_epsilon must be a number >= 0")
+            polygon_epsilon = float(raw_eps)
+            if not math.isfinite(polygon_epsilon) or polygon_epsilon < 0.0:
+                raise ValueError("polygon_epsilon must be a finite number >= 0")
+
+            return await asyncio.to_thread(
+                svc.interact_bytes,
+                model_name,
+                raw_bytes,
+                frame_key=frame_key,
+                pos_points=parsed_prompts.get("pos_points"),
+                neg_points=parsed_prompts.get("neg_points"),
+                obj_bbox=parsed_prompts.get("obj_bbox"),
+                output_type=str(parsed_prompts.get("output_type", "mask")),
+                polygon_epsilon=polygon_epsilon,
+                multimask_output=parsed_prompts.get("multimask_output"),
+                device=parsed_prompts.get("device"),
+                filename=file.filename or "frame.jpg",
             )
         except Exception as exc:
             _raise_http(exc)

@@ -64,6 +64,12 @@ export default interface CVATCore {
         cancel: typeof lambdaManager.cancel;
         listen: typeof lambdaManager.listen;
         requests: typeof lambdaManager.requests;
+        status: typeof lambdaManager.status;
+        retry: typeof lambdaManager.retry;
+        snapshots: {
+            list: typeof lambdaManager.listSnapshots;
+            restore: typeof lambdaManager.restoreSnapshot;
+        };
         hub: {
             systemInfo: typeof lambdaManager.hubSystemInfo;
             listModels: typeof lambdaManager.hubListModels;
@@ -294,11 +300,14 @@ export type {
     HubUploadResponse,
     HubVersionsResponse,
     SerializedAutolabelPreset,
+    SerializedAutolabelSnapshot,
+    SerializedFunctionRequest,
 } from './server-response-types';
 export type {
     AutolabelPresetCreatePayload,
     AutolabelPresetsFilter,
     AutolabelPresetUpdatePayload,
+    AutolabelSnapshotTarget,
     HubInspectPayload,
     HubPredictFileParams,
     HubRegisterModelPayload,

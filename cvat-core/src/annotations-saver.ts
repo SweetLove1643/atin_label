@@ -24,6 +24,11 @@ interface SplittedCollection {
 
 type CollectionObject = SerializedCollection[keyof SerializedCollection][number];
 
+// server IDs are assigned during saving, so they must not be considered as changes made by the user
+function getContentWithoutIDs(collection: SerializedCollection): string {
+    return JSON.stringify(collection, (key, value) => (key === 'id' ? undefined : value));
+}
+
 const COLLECTION_KEYS = ['shapes', 'tracks', 'tags', 'intervals'] as const;
 const JSON_SERIALIZER_KEYS = [
     'id',
@@ -388,6 +393,7 @@ export default class AnnotationsSaver {
         };
 
         const exported = this.collection.export();
+        const contentBefore = getContentWithoutIDs(exported);
         const { flush } = this.collection;
         if (flush) {
             onUpdate('Collection is being saved on the server');
@@ -564,7 +570,9 @@ export default class AnnotationsSaver {
             }
         }
 
-        this.hash = this._getHash();
+        // objects may be changed while the requests are being processed, these changes are not on the server yet
+        const changedWhileSaving = getContentWithoutIDs(this.collection.export()) !== contentBefore;
+        this.hash = changedWhileSaving ? '' : this._getHash();
     }
 
     hasUnsavedChanges(): boolean {

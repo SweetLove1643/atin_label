@@ -44,6 +44,7 @@ export enum SettingsActionTypes {
     CHANGE_SATURATION_LEVEL = 'CHANGE_SATURATION_LEVEL',
     SWITCH_AUTO_SAVE = 'SWITCH_AUTO_SAVE',
     CHANGE_AUTO_SAVE_INTERVAL = 'CHANGE_AUTO_SAVE_INTERVAL',
+    CHANGE_LOW_CONFIDENCE_THRESHOLD = 'CHANGE_LOW_CONFIDENCE_THRESHOLD',
     CHANGE_FOCUSED_OBJECT_PADDING = 'CHANGE_FOCUSED_OBJECT_PADDING',
     CHANGE_DEFAULT_APPROX_POLY_THRESHOLD = 'CHANGE_DEFAULT_APPROX_POLY_THRESHOLD',
     SWITCH_AUTOMATIC_BORDERING = 'SWITCH_AUTOMATIC_BORDERING',
@@ -285,6 +286,15 @@ export function switchAutoSave(autoSave: boolean): AnyAction {
         type: SettingsActionTypes.SWITCH_AUTO_SAVE,
         payload: {
             autoSave,
+        },
+    };
+}
+
+export function changeLowConfidenceThreshold(lowConfidenceThreshold: number): AnyAction {
+    return {
+        type: SettingsActionTypes.CHANGE_LOW_CONFIDENCE_THRESHOLD,
+        payload: {
+            lowConfidenceThreshold,
         },
     };
 }

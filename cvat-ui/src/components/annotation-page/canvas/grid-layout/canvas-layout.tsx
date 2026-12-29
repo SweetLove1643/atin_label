@@ -158,7 +158,9 @@ function CanvasLayout({ type }: { type?: DimensionType }): JSX.Element {
         const container = window.document.getElementsByClassName('cvat-annotation-header')[0];
         let containerHeight = window.innerHeight;
         if (container) {
-            containerHeight = window.innerHeight - container.getBoundingClientRect().bottom;
+            const [statusBar] = window.document.getElementsByClassName('cvat-annotation-status-bar');
+            containerHeight = window.innerHeight - container.getBoundingClientRect().bottom -
+                (statusBar?.getBoundingClientRect().height ?? 0);
             // https://github.com/react-grid-layout/react-grid-layout/issues/628#issuecomment-1228453084
             return Math.floor(
                 (containerHeight - config.CANVAS_WORKSPACE_MARGIN * (config.CANVAS_WORKSPACE_ROWS)) /

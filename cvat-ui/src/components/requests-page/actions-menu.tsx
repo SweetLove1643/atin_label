@@ -47,7 +47,9 @@ function RequestActionsComponent(props: Readonly<Props>): JSX.Element | null {
 
         return (
             !cancelled[_request.id] &&
-            (status === RQStatus.QUEUED || (status === RQStatus.STARTED && type.startsWith('export:')))
+            (status === RQStatus.QUEUED || (
+                status === RQStatus.STARTED && (type.startsWith('export:') || type.startsWith('autoannotate'))
+            ))
         );
     };
 

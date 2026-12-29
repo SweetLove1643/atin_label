@@ -14,6 +14,7 @@ import Spin from 'antd/lib/spin';
 import { Row, Col } from 'antd/lib/grid';
 import Button from 'antd/lib/button';
 import Popover from 'antd/lib/popover';
+import Tabs from 'antd/lib/tabs';
 import Title from 'antd/lib/typography/Title';
 import Pagination from 'antd/lib/pagination';
 import { MultiPlusIcon } from 'icons';
@@ -42,6 +43,7 @@ import { useResourceQuery } from 'utils/hooks';
 import { selectionActions } from 'actions/selection-actions';
 import { useBreadcrumbMeta } from 'components/app-shell/breadcrumb-context';
 import TasksCSVExportButton from 'components/tasks-page/tasks-csv-export-button';
+import LazyStatistics from 'components/statistics/lazy-statistics';
 import DetailsComponent from './details';
 import ProjectTopBar from './top-bar';
 
@@ -89,6 +91,7 @@ export default function ProjectPageComponent(): JSX.Element {
         bulkFetching: state.bulkActions.fetching,
     }), shallowEqual);
     const [visibility, setVisibility] = useState(defaultVisibility);
+    const [activeTab, setActiveTab] = useState(history.location.hash === '#statistics' ? 'statistics' : 'tasks');
 
     const updatedQuery = useResourceQuery<TasksQuery>(tasksQuery);
 
@@ -135,6 +138,7 @@ export default function ProjectPageComponent(): JSX.Element {
     useEffect(() => {
         history.replace({
             search: updateHistoryFromQuery(tasksQuery),
+            hash: history.location.hash,
         });
     }, [tasksQuery]);
 
@@ -143,6 +147,11 @@ export default function ProjectPageComponent(): JSX.Element {
             history.push('/projects');
         }
     }, [deletes]);
+
+    const onChangeTab = useCallback((key: string) => {
+        setActiveTab(key);
+        history.replace({ ...history.location, hash: key === 'statistics' ? key : '' });
+    }, []);
 
     const onSelectAll = useCallback(() => {
         dispatch(selectionActions.selectResources(
@@ -167,6 +176,7 @@ export default function ProjectPageComponent(): JSX.Element {
         return <ProjectNotFoundComponent />;
     }
 
+    const isAudioProject = projectInstance.dimension === DimensionType.DIMENSION_1D;
     const canCreateAudioTask = !projectInstance.dimension || projectInstance.dimension === DimensionType.DIMENSION_1D;
     const canCreateGenericTask = projectInstance.dimension !== DimensionType.DIMENSION_1D;
     const subsets = Array.from(
@@ -250,6 +260,131 @@ export default function ProjectPageComponent(): JSX.Element {
         <Empty description='No tasks found' />
     );
 
+    const tasksTab = (
+        <>
+            <Row justify='space-between' align='middle' className='cvat-project-page-tasks-bar'>
+                <Col span={24}>
+                    <div className='cvat-project-page-tasks-filters-wrapper'>
+                        <div>
+                            <Input.Search
+                                enterButton
+                                onSearch={(_search: string) => {
+                                    dispatch(getProjectTasksAsync({
+                                        ...tasksQuery,
+                                        page: 1,
+                                        projectId: id,
+                                        search: _search,
+                                    }));
+                                }}
+                                defaultValue={tasksQuery.search ?? ''}
+                                className='cvat-project-page-tasks-search-bar'
+                                placeholder='Search ...'
+                            />
+                            <ResourceSelectionInfo
+                                selectedCount={selectedCount}
+                                onSelectAll={onSelectAll}
+                            />
+                        </div>
+                        <div>
+                            <SortingComponent
+                                visible={visibility.sorting}
+                                onVisibleChange={(visible: boolean) => (
+                                    setVisibility({ ...defaultVisibility, sorting: visible })
+                                )}
+                                defaultFields={tasksQuery.sort?.split(',') || ['-ID']}
+                                sortingFields={['ID', 'Owner', 'Status', 'Assignee', 'Updated date', 'Subset', 'Mode', 'Dimension', 'Name']}
+                                onApplySorting={(sorting: string | null) => {
+                                    dispatch(getProjectTasksAsync({
+                                        ...tasksQuery,
+                                        page: 1,
+                                        projectId: id,
+                                        sort: sorting,
+                                    }));
+                                }}
+                            />
+                            <FilteringComponent
+                                value={updatedQuery.filter}
+                                predefinedVisible={visibility.predefined}
+                                builderVisible={visibility.builder}
+                                recentVisible={visibility.recent}
+                                onPredefinedVisibleChange={(visible: boolean) => (
+                                    setVisibility({ ...defaultVisibility, predefined: visible })
+                                )}
+                                onBuilderVisibleChange={(visible: boolean) => (
+                                    setVisibility({ ...defaultVisibility, builder: visible })
+                                )}
+                                onRecentVisibleChange={(visible: boolean) => (
+                                    setVisibility({
+                                        ...defaultVisibility,
+                                        builder: visibility.builder,
+                                        recent: visible,
+                                    })
+                                )}
+                                onApplyFilter={(filter: string | null) => {
+                                    dispatch(getProjectTasksAsync({
+                                        ...tasksQuery,
+                                        page: 1,
+                                        projectId: id,
+                                        filter,
+                                    }));
+                                }}
+                            />
+                            <TasksCSVExportButton query={{ ...tasksQuery, projectId: id }} />
+                        </div>
+                    </div>
+                    <Popover
+                        trigger={['click']}
+                        destroyTooltipOnHide
+                        overlayInnerStyle={{ padding: 0 }}
+                        content={(
+                            <CvatDropdownMenuPaper>
+                                {canCreateGenericTask ? (
+                                    <>
+                                        <Button
+                                            type='primary'
+                                            icon={<PlusOutlined />}
+                                            className='cvat-create-task-button'
+                                            onClick={() => history.push(`/tasks/create?projectId=${id}`)}
+                                        >
+                                            Create a new task
+                                        </Button>
+                                        <Button
+                                            type='primary'
+                                            icon={<span className='anticon'><MultiPlusIcon /></span>}
+                                            className='cvat-create-multi-tasks-button'
+                                            onClick={() => history.push(`/tasks/create?projectId=${id}&many=true`)}
+                                        >
+                                            Create multi tasks
+                                        </Button>
+                                    </>
+                                ) : null}
+                                {canCreateAudioTask ? (
+                                    <Button
+                                        type='primary'
+                                        icon={<SoundOutlined />}
+                                        className='cvat-create-audio-task-button'
+                                        onClick={() => history.push(`/tasks/create?projectId=${id}&type=audio`)}
+                                    >
+                                        Create a new audio task
+                                    </Button>
+                                ) : null}
+                            </CvatDropdownMenuPaper>
+                        )}
+                    >
+                        <Button
+                            type='primary'
+                            className='cvat-create-task-dropdown'
+                            icon={<PlusOutlined />}
+                        />
+                    </Popover>
+                </Col>
+            </Row>
+            { tasksFetching && !bulkFetching ? (
+                <Spin size='large' className='cvat-spinner' />
+            ) : content }
+        </>
+    );
+
     return (
         <Row justify='center' align='top' className='cvat-project-page'>
             { isProjectUpdating ? <CVATLoadingSpinner size='large' /> : null }
@@ -268,126 +403,21 @@ export default function ProjectPageComponent(): JSX.Element {
                     onUpdateProject={onUpdateProject}
                     project={projectInstance}
                 />
-                <Row justify='space-between' align='middle' className='cvat-project-page-tasks-bar'>
-                    <Col span={24}>
-                        <div className='cvat-project-page-tasks-filters-wrapper'>
-                            <div>
-                                <Input.Search
-                                    enterButton
-                                    onSearch={(_search: string) => {
-                                        dispatch(getProjectTasksAsync({
-                                            ...tasksQuery,
-                                            page: 1,
-                                            projectId: id,
-                                            search: _search,
-                                        }));
-                                    }}
-                                    defaultValue={tasksQuery.search ?? ''}
-                                    className='cvat-project-page-tasks-search-bar'
-                                    placeholder='Search ...'
-                                />
-                                <ResourceSelectionInfo
-                                    selectedCount={selectedCount}
-                                    onSelectAll={onSelectAll}
-                                />
-                            </div>
-                            <div>
-                                <SortingComponent
-                                    visible={visibility.sorting}
-                                    onVisibleChange={(visible: boolean) => (
-                                        setVisibility({ ...defaultVisibility, sorting: visible })
-                                    )}
-                                    defaultFields={tasksQuery.sort?.split(',') || ['-ID']}
-                                    sortingFields={['ID', 'Owner', 'Status', 'Assignee', 'Updated date', 'Subset', 'Mode', 'Dimension', 'Name']}
-                                    onApplySorting={(sorting: string | null) => {
-                                        dispatch(getProjectTasksAsync({
-                                            ...tasksQuery,
-                                            page: 1,
-                                            projectId: id,
-                                            sort: sorting,
-                                        }));
-                                    }}
-                                />
-                                <FilteringComponent
-                                    value={updatedQuery.filter}
-                                    predefinedVisible={visibility.predefined}
-                                    builderVisible={visibility.builder}
-                                    recentVisible={visibility.recent}
-                                    onPredefinedVisibleChange={(visible: boolean) => (
-                                        setVisibility({ ...defaultVisibility, predefined: visible })
-                                    )}
-                                    onBuilderVisibleChange={(visible: boolean) => (
-                                        setVisibility({ ...defaultVisibility, builder: visible })
-                                    )}
-                                    onRecentVisibleChange={(visible: boolean) => (
-                                        setVisibility({
-                                            ...defaultVisibility,
-                                            builder: visibility.builder,
-                                            recent: visible,
-                                        })
-                                    )}
-                                    onApplyFilter={(filter: string | null) => {
-                                        dispatch(getProjectTasksAsync({
-                                            ...tasksQuery,
-                                            page: 1,
-                                            projectId: id,
-                                            filter,
-                                        }));
-                                    }}
-                                />
-                                <TasksCSVExportButton query={{ ...tasksQuery, projectId: id }} />
-                            </div>
-                        </div>
-                        <Popover
-                            trigger={['click']}
-                            destroyTooltipOnHide
-                            overlayInnerStyle={{ padding: 0 }}
-                            content={(
-                                <CvatDropdownMenuPaper>
-                                    {canCreateGenericTask ? (
-                                        <>
-                                            <Button
-                                                type='primary'
-                                                icon={<PlusOutlined />}
-                                                className='cvat-create-task-button'
-                                                onClick={() => history.push(`/tasks/create?projectId=${id}`)}
-                                            >
-                                                Create a new task
-                                            </Button>
-                                            <Button
-                                                type='primary'
-                                                icon={<span className='anticon'><MultiPlusIcon /></span>}
-                                                className='cvat-create-multi-tasks-button'
-                                                onClick={() => history.push(`/tasks/create?projectId=${id}&many=true`)}
-                                            >
-                                                Create multi tasks
-                                            </Button>
-                                        </>
-                                    ) : null}
-                                    {canCreateAudioTask ? (
-                                        <Button
-                                            type='primary'
-                                            icon={<SoundOutlined />}
-                                            className='cvat-create-audio-task-button'
-                                            onClick={() => history.push(`/tasks/create?projectId=${id}&type=audio`)}
-                                        >
-                                            Create a new audio task
-                                        </Button>
-                                    ) : null}
-                                </CvatDropdownMenuPaper>
-                            )}
-                        >
-                            <Button
-                                type='primary'
-                                className='cvat-create-task-dropdown'
-                                icon={<PlusOutlined />}
-                            />
-                        </Popover>
-                    </Col>
-                </Row>
-                { tasksFetching && !bulkFetching ? (
-                    <Spin size='large' className='cvat-spinner' />
-                ) : content }
+                {isAudioProject ? tasksTab : (
+                    <Tabs
+                        className='cvat-project-page-tabs'
+                        activeKey={activeTab}
+                        onChange={onChangeTab}
+                        items={[
+                            { key: 'tasks', label: 'Tasks', children: tasksTab },
+                            {
+                                key: 'statistics',
+                                label: 'Statistics',
+                                children: <LazyStatistics instance={projectInstance} />,
+                            },
+                        ]}
+                    />
+                )}
             </Col>
 
             <ModelRunnerDialog />

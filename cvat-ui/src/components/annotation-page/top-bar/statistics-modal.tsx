@@ -3,320 +3,120 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React from 'react';
-import { connect } from 'react-redux';
-import { Row, Col } from 'antd/lib/grid';
-import { QuestionCircleOutlined } from '@ant-design/icons';
-import Table from 'antd/lib/table';
-import Modal from 'antd/lib/modal';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import Alert from 'antd/lib/alert';
+import Button from 'antd/lib/button';
+import Drawer from 'antd/lib/drawer';
 import Spin from 'antd/lib/spin';
 import Text from 'antd/lib/typography/Text';
 
-import CVATTooltip from 'components/common/cvat-tooltip';
 import { CombinedState } from 'reducers';
-import { DimensionType } from 'cvat-core-wrapper';
-import { showStatistics } from 'actions/annotation-actions';
+import { Job } from 'cvat-core-wrapper';
+import {
+    changeAnnotationsFilters, collectStatisticsAsync, fetchAnnotationsAsync,
+    searchAnnotationsAsync, showStatistics,
+} from 'actions/annotation-actions';
+import LazyStatistics from 'components/statistics/lazy-statistics';
+import { jobHasUnsavedChanges } from 'utils/annotation';
+import { shallowEqual } from 'utils/redux';
 
-interface StateToProps {
-    visible: boolean;
-    collecting: boolean;
-    data: any;
-    bugTracker: string | null;
-    startFrame: number;
-    stopFrame: number;
-    dimension: DimensionType;
-    assignee: any | null;
-}
+const UnsavedStatistics = React.lazy(() => import('components/statistics/unsaved-statistics'));
 
-interface DispatchToProps {
-    closeStatistics(): void;
-}
-
-function mapStateToProps(state: CombinedState): StateToProps {
+function StatisticsDrawer(): JSX.Element | null {
+    const dispatch = useDispatch();
     const {
-        annotation: {
-            statistics: { visible, collecting, data },
-            job: {
-                instance: {
-                    bugTracker,
-                    startFrame,
-                    stopFrame,
-                    assignee,
-                    dimension,
-                },
-            },
-        },
-    } = state;
+        visible, collecting, data, job,
+    } = useSelector((state: CombinedState) => ({
+        visible: state.annotation.statistics.visible,
+        collecting: state.annotation.statistics.collecting,
+        data: state.annotation.statistics.data,
+        job: state.annotation.job.instance as Job | null | undefined,
+    }), shallowEqual);
+    const [unsaved, setUnsaved] = useState<boolean | null>(null);
 
-    return {
-        visible,
-        collecting,
-        data,
-        bugTracker,
-        startFrame,
-        stopFrame,
-        dimension,
-        assignee: assignee?.username || 'Nobody',
-    };
-}
+    // Checked when the drawer opens and on request: saving in the background does not switch the view
+    const checkUnsaved = useCallback(() => {
+        setUnsaved(!!job && jobHasUnsavedChanges(job));
+    }, [job]);
 
-function mapDispatchToProps(dispatch: any): DispatchToProps {
-    return {
-        closeStatistics(): void {
-            dispatch(showStatistics(false));
-        },
-    };
-}
+    useEffect(() => {
+        if (visible) checkUnsaved();
+        else setUnsaved(null);
+    }, [visible, checkUnsaved]);
 
-function StatisticsModalComponent(props: StateToProps & DispatchToProps): JSX.Element {
-    const {
-        collecting,
-        data,
-        visible,
-        assignee,
-        startFrame,
-        stopFrame,
-        bugTracker,
-        closeStatistics,
-        dimension,
-    } = props;
+    if (!job) return null;
 
-    const is2D = dimension === DimensionType.DIMENSION_2D;
-    const baseProps = {
-        cancelButtonProps: { style: { display: 'none' } },
-        okButtonProps: { style: { width: 100 } },
-        onOk: closeStatistics,
-        width: 1024,
-        open: visible,
-        closable: false,
+    const onLabelClick = (labelName: string): void => {
+        dispatch(showStatistics(false));
+        dispatch(changeAnnotationsFilters([{ and: [{ '==': [{ var: 'label' }, labelName] }] }]));
+        dispatch(fetchAnnotationsAsync());
+        dispatch(searchAnnotationsAsync(job, job.startFrame, job.stopFrame));
     };
 
-    if (collecting || !data) {
-        return (
-            <Modal {...baseProps}>
-                <Spin style={{ margin: '0 50%' }} />
-            </Modal>
+    const onRefresh = (): void => {
+        dispatch(collectStatisticsAsync(job));
+        checkUnsaved();
+    };
+
+    let content = <Spin className='cvat-spinner' />;
+    if (unsaved === false) {
+        content = <LazyStatistics instance={job} onLabelClick={onLabelClick} />;
+    } else if (unsaved) {
+        content = (
+            <>
+                <Alert
+                    type='info'
+                    showIcon
+                    className='cvat-job-statistics-unsaved'
+                    message='This job has unsaved changes'
+                    description={'The numbers below are counted in the browser and include your changes. ' +
+                        'The other figures appear after saving.'}
+                    action={<Button size='small' onClick={onRefresh}>Refresh</Button>}
+                />
+                {collecting || !data ? <Spin className='cvat-spinner' /> : (
+                    <React.Suspense fallback={<Spin className='cvat-spinner' />}>
+                        <UnsavedStatistics job={job} data={data} onLabelClick={onLabelClick} />
+                    </React.Suspense>
+                )}
+            </>
         );
     }
 
-    const rows = Object.keys(data.label).map((key: string) => ({
-        key,
-        label: key,
-        rectangle: `${data.label[key].rectangle.shape} / ${data.label[key].rectangle.track}`,
-        polygon: `${data.label[key].polygon.shape} / ${data.label[key].polygon.track}`,
-        polyline: `${data.label[key].polyline.shape} / ${data.label[key].polyline.track}`,
-        points: `${data.label[key].points.shape} / ${data.label[key].points.track}`,
-        ellipse: `${data.label[key].ellipse.shape} / ${data.label[key].ellipse.track}`,
-        cuboid: `${data.label[key].cuboid.shape} / ${data.label[key].cuboid.track}`,
-        skeleton: `${data.label[key].skeleton.shape} / ${data.label[key].skeleton.track}`,
-        mask: `${data.label[key].mask.shape}`,
-        tag: data.label[key].tag,
-        manually: data.label[key].manually,
-        interpolated: data.label[key].interpolated,
-        total: data.label[key].total,
-    }));
-
-    rows.push({
-        key: '___total',
-        label: 'Total',
-        rectangle: `${data.total.rectangle.shape} / ${data.total.rectangle.track}`,
-        polygon: `${data.total.polygon.shape} / ${data.total.polygon.track}`,
-        polyline: `${data.total.polyline.shape} / ${data.total.polyline.track}`,
-        points: `${data.total.points.shape} / ${data.total.points.track}`,
-        ellipse: `${data.total.ellipse.shape} / ${data.total.ellipse.track}`,
-        cuboid: `${data.total.cuboid.shape} / ${data.total.cuboid.track}`,
-        skeleton: `${data.total.skeleton.shape} / ${data.total.skeleton.track}`,
-        mask: `${data.total.mask.shape}`,
-        tag: data.total.tag,
-        manually: data.total.manually,
-        interpolated: data.total.interpolated,
-        total: data.total.total,
-    });
-
-    const makeShapesTracksTitle = (title: string): JSX.Element => (
-        <CVATTooltip title='Shapes / Tracks'>
-            <Text strong>{title}</Text>
-            <QuestionCircleOutlined className='cvat-info-circle-icon' />
-        </CVATTooltip>
-    );
-
-    const columns = [
-        {
-            title: <Text strong> Label </Text>,
-            dataIndex: 'label',
-            render: (text: string) => {
-                const sep = '{{cvat.skeleton.lbl.sep}}';
-                if (text.split(sep).length > 1) {
-                    const [label, part] = text.split(sep);
-                    return (
-                        <>
-                            <Text strong>{label}</Text>
-                            {' \u2B95 '}
-                            <Text strong>{part}</Text>
-                        </>
-                    );
-                }
-
-                return (<Text strong>{text}</Text>);
-            },
-            fixed: 'left',
-            key: 'label',
-            width: 120,
-        },
-        {
-            title: makeShapesTracksTitle('Rectangle'),
-            dataIndex: 'rectangle',
-            key: 'rectangle',
-            width: 100,
-        },
-        {
-            title: makeShapesTracksTitle('Polygon'),
-            dataIndex: 'polygon',
-            key: 'polygon',
-            width: 100,
-        },
-        {
-            title: makeShapesTracksTitle('Polyline'),
-            dataIndex: 'polyline',
-            key: 'polyline',
-            width: 100,
-        },
-        {
-            title: makeShapesTracksTitle('Points'),
-            dataIndex: 'points',
-            key: 'points',
-            width: 100,
-        },
-        {
-            title: makeShapesTracksTitle('Ellipse'),
-            dataIndex: 'ellipse',
-            key: 'ellipse',
-            width: 100,
-        },
-        {
-            title: makeShapesTracksTitle('Cuboid'),
-            dataIndex: 'cuboid',
-            key: 'cuboid',
-            width: 100,
-        },
-        {
-            title: makeShapesTracksTitle('Skeleton'),
-            dataIndex: 'skeleton',
-            key: 'skeleton',
-            width: 100,
-        },
-        {
-            title: makeShapesTracksTitle('Mask'),
-            dataIndex: 'mask',
-            key: 'mask',
-            width: 100,
-        },
-        {
-            title: <Text strong> Tag </Text>,
-            dataIndex: 'tag',
-            key: 'tag',
-            width: 100,
-        },
-        {
-            title: <Text strong> Manually </Text>,
-            dataIndex: 'manually',
-            key: 'manually',
-            fixed: 'right',
-            width: 100,
-        },
-        {
-            title: <Text strong> Interpolated </Text>,
-            dataIndex: 'interpolated',
-            key: 'interpolated',
-            fixed: 'right',
-            width: 100,
-        },
-        {
-            title: <Text strong> Total </Text>,
-            dataIndex: 'total',
-            key: 'total',
-            fixed: 'right',
-            width: 100,
-        },
-    ];
-
-    const columns3D = [
-        {
-            title: <Text strong> Label </Text>,
-            dataIndex: 'label',
-            key: 'label',
-        },
-        {
-            title: makeShapesTracksTitle('Cuboids'),
-            dataIndex: 'cuboid',
-            key: 'cuboid',
-        },
-        {
-            title: <Text strong> Total </Text>,
-            dataIndex: 'total',
-            key: 'total',
-        },
-    ];
-
     return (
-        <Modal {...baseProps}>
-            <div className='cvat-job-info-modal-window'>
-                <Row justify='start'>
-                    <Col>
-                        <Text className='cvat-text'>Overview</Text>
-                    </Col>
-                </Row>
-                <Row justify='start'>
-                    <Col span={4}>
-                        <Text strong className='cvat-text'>
-                            Assignee
-                        </Text>
-                        <Text className='cvat-text'>{assignee}</Text>
-                    </Col>
-                    <Col span={4}>
-                        <Text strong className='cvat-text'>
-                            Start frame
-                        </Text>
-                        <Text className='cvat-text'>{startFrame}</Text>
-                    </Col>
-                    <Col span={4}>
-                        <Text strong className='cvat-text'>
-                            Stop frame
-                        </Text>
-                        <Text className='cvat-text'>{stopFrame}</Text>
-                    </Col>
-                    <Col span={4}>
-                        <Text strong className='cvat-text'>
-                            Frames
-                        </Text>
-                        <Text className='cvat-text'>{stopFrame - startFrame + 1}</Text>
-                    </Col>
-                </Row>
-                {!!bugTracker && (
-                    <Row justify='start' className='cvat-job-info-bug-tracker'>
-                        <Col>
-                            <Text strong className='cvat-text'>
-                                Bug tracker
-                            </Text>
-                            <a href={bugTracker}>{bugTracker}</a>
-                        </Col>
-                    </Row>
-                )}
-                <Row justify='space-around' className='cvat-job-info-statistics'>
-                    <Col span={24}>
-                        <Text className='cvat-text'>Annotations statistics</Text>
-                        <Table
-                            scroll={{ x: 'max-content', y: 400 }}
-                            bordered
-                            pagination={false}
-                            columns={is2D ? columns : columns3D}
-                            dataSource={rows}
-                        />
-                    </Col>
-                </Row>
+        <Drawer
+            title={`Statistics of job #${job.id}`}
+            className='cvat-job-statistics-drawer'
+            open={visible}
+            width='min(880px, 95vw)'
+            destroyOnClose
+            onClose={() => dispatch(showStatistics(false))}
+        >
+            <div>
+                <div className='cvat-job-statistics-overview'>
+                    <div>
+                        <Text type='secondary'>Assignee</Text>
+                        <Text>{job.assignee?.username ?? 'Nobody'}</Text>
+                    </div>
+                    <div>
+                        <Text type='secondary'>Start frame</Text>
+                        <Text>{job.startFrame}</Text>
+                    </div>
+                    <div>
+                        <Text type='secondary'>Stop frame</Text>
+                        <Text>{job.stopFrame}</Text>
+                    </div>
+                    {!!job.bugTracker && (
+                        <div>
+                            <Text type='secondary'>Bug tracker</Text>
+                            <a href={job.bugTracker} target='_blank' rel='noopener noreferrer'>{job.bugTracker}</a>
+                        </div>
+                    )}
+                </div>
+                {content}
             </div>
-        </Modal>
+        </Drawer>
     );
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(StatisticsModalComponent);
+export default React.memo(StatisticsDrawer);

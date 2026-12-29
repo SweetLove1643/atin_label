@@ -12,6 +12,7 @@ import {
     RequestInstanceType, listen, requestsActions,
 } from './requests-actions';
 import { listenImportBackupAsync, listenImportDatasetAsync } from './import-actions';
+import { cancelInferenceByIDAsync, trackInferenceAsync } from './models-actions';
 
 const core = getCore();
 
@@ -79,6 +80,8 @@ export function getRequestsAsync(query: Partial<RequestsQuery> = {}): ThunkActio
                                 { instance: instance as RequestInstanceType },
                             );
                         }
+                    } else if (operationType === 'autoannotate') {
+                        listen(rqID, dispatch);
                     } else if (operationType === 'create') {
                         if (operationTarget === 'task') {
                             listen(rqID, dispatch);
@@ -91,12 +94,26 @@ export function getRequestsAsync(query: Partial<RequestsQuery> = {}): ThunkActio
     };
 }
 
+// The retried request has the same id, so it replaces the finished one in the list
+export function retryAutolabelRequestAsync(request: Request): ThunkAction {
+    return async (dispatch): Promise<void> => {
+        const functionRequest = await core.lambda.retry(request.id);
+        dispatch(trackInferenceAsync(functionRequest));
+        listen(request.id, dispatch);
+        dispatch(getRequestsAsync());
+    };
+}
+
 export function cancelRequestAsync(request: Request): ThunkAction {
     return async (dispatch): Promise<void> => {
         dispatch(requestsActions.cancelRequest());
 
         try {
-            await core.requests.cancel(request.id);
+            if (request.operation.type.startsWith('autoannotate') && request.status === RQStatus.STARTED) {
+                await dispatch(cancelInferenceByIDAsync(request.id, request.operation.taskID as number));
+            } else {
+                await core.requests.cancel(request.id);
+            }
             dispatch(requestsActions.cancelRequestSuccess(request));
         } catch (error) {
             dispatch(requestsActions.cancelRequestFailed(request, error));

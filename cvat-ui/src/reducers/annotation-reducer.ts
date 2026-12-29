@@ -145,9 +145,11 @@ const defaultState: AnnotationState = {
         activatedElementID: null,
         activatedAttributeID: null,
         selectedStatesID: [],
+        keptStatesID: [],
         saving: {
             forceExit: false,
             uploading: false,
+            failed: false,
         },
         collapsed: {},
         collapsedAll: true,
@@ -229,6 +231,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 groundTruthInstance,
                 groundTruthJobFramesMeta,
                 validationLayout,
+                latestDrawing,
             } = action.payload;
 
             const defaultLabel = job.labels.length ? job.labels[0] : null;
@@ -297,6 +300,11 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     ...state.annotations,
                     filters,
                     initialized: false,
+                    keptStatesID: [],
+                    saving: {
+                        ...state.annotations.saving,
+                        failed: false,
+                    },
                     zLayer: {
                         ...state.annotations.zLayer,
                         cur: 0,
@@ -316,9 +324,10 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 },
                 drawing: {
                     ...state.drawing,
-                    activeLabelID: defaultLabel ? defaultLabel.id : null,
-                    activeObjectType,
-                    activeShapeType,
+                    activeLabelID: latestDrawing?.labelID ?? (defaultLabel ? defaultLabel.id : null),
+                    activeObjectType: latestDrawing && activeObjectType === ObjectType.TAG ?
+                        ObjectType.SHAPE : activeObjectType,
+                    activeShapeType: latestDrawing?.shapeType ?? activeShapeType,
                 },
                 canvas: {
                     ...state.canvas,
@@ -476,6 +485,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     saving: {
                         ...state.annotations.saving,
                         uploading: true,
+                        failed: false,
                     },
                 },
             };
@@ -489,6 +499,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     saving: {
                         ...state.annotations.saving,
                         uploading: false,
+                        failed: action.type === AnnotationActionTypes.SAVE_ANNOTATIONS_FAILED,
                     },
                 },
             };
@@ -794,6 +805,17 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 canvas: {
                     ...state.canvas,
                     activeObjectHidden: hide,
+                },
+            };
+        }
+        case AnnotationActionTypes.KEEP_OBJECT: {
+            const { clientID } = action.payload;
+
+            return {
+                ...state,
+                annotations: {
+                    ...state.annotations,
+                    keptStatesID: [...state.annotations.keptStatesID, clientID],
                 },
             };
         }

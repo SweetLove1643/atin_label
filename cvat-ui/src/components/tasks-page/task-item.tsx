@@ -11,11 +11,14 @@ import { Row, Col } from 'antd/lib/grid';
 import Button from 'antd/lib/button';
 import { MoreOutlined } from '@ant-design/icons';
 import Progress from 'antd/lib/progress';
-import { Task, RQStatus, Request } from 'cvat-core-wrapper';
+import {
+    MediaType, Task, RQStatus, Request,
+} from 'cvat-core-wrapper';
 import Preview from 'components/common/preview';
 import { ActiveInference } from 'reducers';
 import StatusMessage from 'components/requests-page/request-status';
 import { useContextMenuClick, useIsMounted } from 'utils/hooks';
+import SummaryProgress from 'components/statistics/summary-progress';
 import AutomaticAnnotationProgress from './automatic-annotation-progress';
 import TaskActionsComponent from './actions-menu';
 
@@ -167,6 +170,12 @@ function TaskItemComponent(props: TaskItemProps): JSX.Element {
                             showInfo={false}
                             size='small'
                         />
+                        {taskInstance.mediaType !== MediaType.AUDIO && (
+                            <div className='cvat-task-item-annotated-frames'>
+                                <Text type='secondary'>Annotated</Text>
+                                <SummaryProgress summary={taskInstance.summary} />
+                            </div>
+                        )}
                     </Col>
                 </Row>
                 <AutomaticAnnotationProgress

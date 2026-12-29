@@ -21,6 +21,8 @@ const defaultState: ModelsState = {
     reid: [],
     modelRunnerIsVisible: false,
     modelRunnerTask: null,
+    batchRunnerTargets: [],
+    autolabelRunsTarget: null,
     requestedInferenceIDs: {},
     inferences: {},
     totalCount: 0,
@@ -102,6 +104,18 @@ export default function (
                 modelRunnerIsVisible: false,
                 modelRunnerTask: null,
             };
+        }
+        case ModelsActionTypes.SHOW_BATCH_RUNNER: {
+            return { ...state, batchRunnerTargets: action.payload.targets };
+        }
+        case ModelsActionTypes.CLOSE_BATCH_RUNNER: {
+            return { ...state, batchRunnerTargets: [] };
+        }
+        case ModelsActionTypes.SHOW_AUTOLABEL_RUNS: {
+            return { ...state, autolabelRunsTarget: action.payload.target };
+        }
+        case ModelsActionTypes.CLOSE_AUTOLABEL_RUNS: {
+            return { ...state, autolabelRunsTarget: null };
         }
         case ModelsActionTypes.GET_INFERENCES_SUCCESS: {
             const { requestedInferenceIDs } = state;

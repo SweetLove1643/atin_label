@@ -64,6 +64,10 @@ export default function implementAPI(cvat: CVATCore): CVATCore {
     implementationMixin(cvat.lambda.cancel, lambdaManager.cancel.bind(lambdaManager));
     implementationMixin(cvat.lambda.listen, lambdaManager.listen.bind(lambdaManager));
     implementationMixin(cvat.lambda.requests, lambdaManager.requests.bind(lambdaManager));
+    implementationMixin(cvat.lambda.status, lambdaManager.status.bind(lambdaManager));
+    implementationMixin(cvat.lambda.retry, lambdaManager.retry.bind(lambdaManager));
+    implementationMixin(cvat.lambda.snapshots.list, lambdaManager.listSnapshots.bind(lambdaManager));
+    implementationMixin(cvat.lambda.snapshots.restore, lambdaManager.restoreSnapshot.bind(lambdaManager));
     implementationMixin(cvat.lambda.hub.systemInfo, lambdaManager.hubSystemInfo.bind(lambdaManager));
     implementationMixin(cvat.lambda.hub.listModels, lambdaManager.hubListModels.bind(lambdaManager));
     implementationMixin(cvat.lambda.hub.getModel, lambdaManager.hubGetModel.bind(lambdaManager));

@@ -29,8 +29,9 @@ const defaultState: SettingsState = {
         },
     },
     workspace: {
-        autoSave: false,
-        autoSaveInterval: 15 * 60 * 1000,
+        autoSave: true,
+        autoSaveInterval: 2 * 60 * 1000,
+        lowConfidenceThreshold: 0.5,
         focusedObjectPadding: 50,
         automaticBordering: false,
         snapToPoint: false,
@@ -294,6 +295,15 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
                 workspace: {
                     ...state.workspace,
                     autoSave: action.payload.autoSave,
+                },
+            };
+        }
+        case SettingsActionTypes.CHANGE_LOW_CONFIDENCE_THRESHOLD: {
+            return {
+                ...state,
+                workspace: {
+                    ...state.workspace,
+                    lowConfidenceThreshold: action.payload.lowConfidenceThreshold,
                 },
             };
         }

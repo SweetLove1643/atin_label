@@ -21,17 +21,28 @@ from typing import Any, Callable, Iterator
 
 from PIL import Image, ImageOps
 
-from adapters.cvat.converter import prediction_to_cvat_detections
+from adapters.cvat.converter import (
+    binary_mask_to_cvat_interactor_response,
+    prediction_to_cvat_detections,
+)
 from inference.engine import InferenceEngine
+from loaders.base import ImageEmbedding, normalize_interactor_prompts
 from registry.manager import (
     MODELS_DIR,
     REGISTRY_FILE,
+    TEXT_PROMPT_FRAMEWORKS,
     get_default_registry_file,
     get_model,
     get_model_defaults,
     list_models,
+    resolve_model_kind,
 )
-from service.config import DEFAULT_IDLE_UNLOAD_SECONDS, DEFAULT_VRAM_FRACTION
+from service.config import (
+    DEFAULT_IDLE_UNLOAD_SECONDS,
+    DEFAULT_MAX_EMBEDDING_MB,
+    DEFAULT_MAX_EMBEDDINGS,
+    DEFAULT_VRAM_FRACTION,
+)
 from service.functions import build_cvat_function_metadata
 
 _STRUCTURAL_KEYS = ("weights", "framework", "task", "loader_config")
@@ -52,6 +63,21 @@ class EngineOutOfMemoryError(RuntimeError):
 
 class ModelInUseError(RuntimeError):
     """Raised when attempting to delete a model that currently has active requests."""
+
+
+class EmbeddingNotFoundError(RuntimeError):
+    """Raised when interactive prompt decoding is requested without a cached embedding."""
+
+    def __init__(self, model_name: str, frame_key: str) -> None:
+        self.model_name = model_name
+        self.frame_key = frame_key
+        self.detail_payload = {
+            "code": "embedding_not_found",
+            "message": f"Image embedding for model '{model_name}' and frame_key '{frame_key}' is not cached; upload frame to encode",
+            "model": model_name,
+            "frame_key": frame_key,
+        }
+        super().__init__(self.detail_payload["message"])
 
 
 def is_oom_error(exc: BaseException) -> bool:
@@ -242,9 +268,344 @@ class _CacheEntry:
     weight_path: Path | None
     weight_sig: tuple[int, int] | None
     last_used: float
+    token: int = 0
     refcount: int = 0
     pending_close: bool = False
     closed: bool = False
+
+
+@dataclass
+class _EmbeddingEntry:
+    model_name: str
+    frame_key: str
+    embedding: ImageEmbedding
+    nbytes: int
+    is_gpu: bool
+    model_token: int
+    last_used: float
+
+
+MAX_TEXT_PROMPTS = 10
+MAX_TEXT_PROMPT_LENGTH = 64
+
+
+def normalize_text_prompts(prompts: Any) -> list[str]:
+    """Validate text prompts; return them stripped and without duplicates, in order."""
+    if not isinstance(prompts, list) or not prompts:
+        raise ValueError("text_prompts must be a non-empty list of strings")
+    if len(prompts) > MAX_TEXT_PROMPTS:
+        raise ValueError(f"text_prompts must contain at most {MAX_TEXT_PROMPTS} items")
+    result: list[str] = []
+    for prompt in prompts:
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("text_prompts must contain non-empty strings")
+        cleaned = prompt.strip()
+        if len(cleaned) > MAX_TEXT_PROMPT_LENGTH:
+            raise ValueError(
+                f"Each text prompt must be at most {MAX_TEXT_PROMPT_LENGTH} characters long"
+            )
+        if cleaned not in result:
+            result.append(cleaned)
+    return result
+
+
+def _validate_frame_key(frame_key: str) -> str:
+    if not isinstance(frame_key, str):
+        raise ValueError("frame_key must be a non-empty string")
+    cleaned = frame_key.strip()
+    if not cleaned:
+        raise ValueError("frame_key must be a non-empty string")
+    if len(cleaned) > 256:
+        raise ValueError("frame_key length must be <= 256 characters")
+    if any(ch in cleaned for ch in ("\x00", "\r", "\n")):
+        raise ValueError("frame_key contains forbidden control characters")
+    return cleaned
+
+
+class EmbeddingCache:
+    """Thread-safe LRU cache for interactor image embeddings bounded by count, RAM, idle TTL, and VRAM cap."""
+
+    def __init__(
+        self,
+        *,
+        max_entries: int = DEFAULT_MAX_EMBEDDINGS,
+        max_bytes: int = int(DEFAULT_MAX_EMBEDDING_MB * 1024 * 1024),
+        idle_unload_seconds: float = DEFAULT_IDLE_UNLOAD_SECONDS,
+        vram_fraction: float = DEFAULT_VRAM_FRACTION,
+        vram_probe: Callable[[], tuple[int, int] | None] | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        if isinstance(max_entries, bool) or int(max_entries) < 0:
+            raise ValueError("max_entries must be an integer >= 0")
+        if isinstance(max_bytes, bool) or int(max_bytes) < 0:
+            raise ValueError("max_bytes must be an integer >= 0")
+        if isinstance(idle_unload_seconds, bool):
+            raise ValueError("idle_unload_seconds must be a number >= 0")
+        idle_timeout = float(idle_unload_seconds)
+        if not math.isfinite(idle_timeout) or idle_timeout < 0.0:
+            raise ValueError("idle_unload_seconds must be a finite number >= 0")
+        if isinstance(vram_fraction, bool):
+            raise ValueError("vram_fraction must be a number in (0.0, 1.0]")
+        frac = float(vram_fraction)
+        if not math.isfinite(frac) or not (0.0 < frac <= 1.0):
+            raise ValueError("vram_fraction must be in (0.0, 1.0]")
+
+        self.max_entries = int(max_entries)
+        self.max_bytes = int(max_bytes)
+        self.idle_unload_seconds = idle_timeout
+        self.vram_fraction = frac
+        self._vram_probe = vram_probe
+        self._clock = clock or time.monotonic
+
+        self._lock = threading.RLock()
+        self._entries: OrderedDict[tuple[str, str], _EmbeddingEntry] = OrderedDict()
+        self._total_bytes: int = 0
+        self._vram_bytes: int = 0
+
+    def _query_vram_budget_locked(self, new_gpu_bytes: int = 0) -> tuple[int, int] | None:
+        """Return (other_used_vram_bytes, total_vram_bytes) or None when GPU budget is unavailable."""
+        if self._vram_probe is not None:
+            res = self._vram_probe()
+            if res is None:
+                return None
+            return max(0, int(res[0])), max(0, int(res[1]))
+
+        try:
+            import torch
+        except ImportError:
+            return None
+
+        cuda = getattr(torch, "cuda", None)
+        if cuda is None:
+            return None
+        try:
+            if not bool(cuda.is_available()) or int(cuda.device_count()) <= 0:
+                return None
+            dev = cuda.current_device() if hasattr(cuda, "current_device") else 0
+            props = cuda.get_device_properties(dev)
+            total_vram = int(getattr(props, "total_memory", 0))
+            allocated = int(cuda.memory_allocated(dev))
+            if total_vram <= 0:
+                return None
+            other_used = max(0, allocated - self._vram_bytes - max(0, int(new_gpu_bytes)))
+            return other_used, total_vram
+        except Exception:
+            return None
+
+    def _remove_entry_locked(self, key: tuple[str, str]) -> _EmbeddingEntry | None:
+        entry = self._entries.pop(key, None)
+        if entry is not None:
+            self._total_bytes = max(0, self._total_bytes - entry.nbytes)
+            if entry.is_gpu:
+                self._vram_bytes = max(0, self._vram_bytes - entry.nbytes)
+        return entry
+
+    def _evict_oldest_gpu_locked(self) -> _EmbeddingEntry | None:
+        for key, entry in list(self._entries.items()):
+            if entry.is_gpu:
+                return self._remove_entry_locked(key)
+        return None
+
+    def get(
+        self,
+        model_name: str,
+        frame_key: str,
+        *,
+        model_token: int | None = None,
+    ) -> ImageEmbedding | None:
+        """Retrieve a cached embedding and promote it to MRU, or return None on miss."""
+        cleaned_key = _validate_frame_key(frame_key)
+        cache_key = (model_name, cleaned_key)
+        evicted_gpu = False
+        result: ImageEmbedding | None = None
+
+        with self._lock:
+            entry = self._entries.get(cache_key)
+            if entry is not None:
+                if model_token is not None and entry.model_token != model_token:
+                    removed = self._remove_entry_locked(cache_key)
+                    evicted_gpu = bool(removed and removed.is_gpu)
+                else:
+                    self._entries.move_to_end(cache_key)
+                    entry.last_used = self._clock()
+                    result = entry.embedding
+
+        if evicted_gpu:
+            free_cached_memory()
+        return result
+
+    def put(
+        self,
+        model_name: str,
+        frame_key: str,
+        embedding: ImageEmbedding,
+        *,
+        model_token: int = 0,
+    ) -> bool:
+        """Insert an embedding into the LRU cache, enforcing count, byte, and VRAM bounds."""
+        cleaned_key = _validate_frame_key(frame_key)
+        nbytes = max(0, int(embedding.nbytes))
+        is_gpu = bool(embedding.is_gpu)
+        cache_key = (model_name, cleaned_key)
+        evicted_gpu = False
+        stored = False
+
+        if self.max_entries == 0 or self.max_bytes == 0 or nbytes > self.max_bytes:
+            return False
+
+        with self._lock:
+            removed_existing = self._remove_entry_locked(cache_key)
+            if removed_existing is not None and removed_existing.is_gpu:
+                evicted_gpu = True
+
+            if is_gpu:
+                budget = self._query_vram_budget_locked(new_gpu_bytes=nbytes)
+                if budget is not None:
+                    other_used, total_vram = budget
+                    cap_bytes = int(total_vram * self.vram_fraction)
+                    headroom = max(0, cap_bytes - other_used)
+                    effective_vram_limit = min(self.max_bytes, headroom)
+                    if nbytes > effective_vram_limit:
+                        while self._vram_bytes > headroom:
+                            victim = self._evict_oldest_gpu_locked()
+                            if victim is None:
+                                break
+                            evicted_gpu = True
+                    else:
+                        while self._vram_bytes + nbytes > effective_vram_limit:
+                            victim = self._evict_oldest_gpu_locked()
+                            if victim is None:
+                                break
+                            evicted_gpu = True
+                        stored = True
+                else:
+                    stored = True
+            else:
+                stored = True
+
+            if stored:
+                while (
+                    len(self._entries) >= self.max_entries
+                    or self._total_bytes + nbytes > self.max_bytes
+                ) and self._entries:
+                    _k, victim = self._entries.popitem(last=False)
+                    self._total_bytes = max(0, self._total_bytes - victim.nbytes)
+                    if victim.is_gpu:
+                        self._vram_bytes = max(0, self._vram_bytes - victim.nbytes)
+                        evicted_gpu = True
+
+                self._entries[cache_key] = _EmbeddingEntry(
+                    model_name=model_name,
+                    frame_key=cleaned_key,
+                    embedding=embedding,
+                    nbytes=nbytes,
+                    is_gpu=is_gpu,
+                    model_token=int(model_token),
+                    last_used=self._clock(),
+                )
+                self._total_bytes += nbytes
+                if is_gpu:
+                    self._vram_bytes += nbytes
+
+        if evicted_gpu:
+            free_cached_memory()
+        return stored
+
+    def enforce_vram_cap(self) -> int:
+        """Evict oldest GPU embeddings until cached GPU embeddings fit within shared VRAM cap."""
+        evicted_count = 0
+        evicted_gpu = False
+        with self._lock:
+            budget = self._query_vram_budget_locked(new_gpu_bytes=0)
+            if budget is not None:
+                other_used, total_vram = budget
+                cap_bytes = int(total_vram * self.vram_fraction)
+                headroom = max(0, cap_bytes - other_used)
+                effective_limit = min(self.max_bytes, headroom)
+                while self._vram_bytes > effective_limit:
+                    victim = self._evict_oldest_gpu_locked()
+                    if victim is None:
+                        break
+                    evicted_count += 1
+                    evicted_gpu = True
+
+        if evicted_gpu:
+            free_cached_memory()
+        return evicted_count
+
+    def invalidate_model(self, model_name: str) -> int:
+        """Remove all cached embeddings belonging to *model_name*."""
+        removed_count = 0
+        evicted_gpu = False
+        with self._lock:
+            for key in [k for k in self._entries if k[0] == model_name]:
+                removed = self._remove_entry_locked(key)
+                if removed is not None:
+                    removed_count += 1
+                    if removed.is_gpu:
+                        evicted_gpu = True
+
+        if evicted_gpu:
+            free_cached_memory()
+        return removed_count
+
+    def evict_idle(self, now: float | None = None) -> int:
+        """Evict embeddings that have been unused past idle_unload_seconds."""
+        if self.idle_unload_seconds <= 0.0:
+            return 0
+        current_time = self._clock() if now is None else float(now)
+        evicted_count = 0
+        evicted_gpu = False
+        with self._lock:
+            for key, entry in list(self._entries.items()):
+                if (current_time - entry.last_used) >= self.idle_unload_seconds:
+                    removed = self._remove_entry_locked(key)
+                    if removed is not None:
+                        evicted_count += 1
+                        if removed.is_gpu:
+                            evicted_gpu = True
+
+        if evicted_count:
+            logger.info(
+                "Evicted %d idle interactor embedding(s) after %.1fs inactivity",
+                evicted_count,
+                self.idle_unload_seconds,
+            )
+        if evicted_gpu:
+            free_cached_memory()
+        return evicted_count
+
+    def clear(self) -> int:
+        """Remove all cached embeddings and release GPU cache when applicable."""
+        with self._lock:
+            count = len(self._entries)
+            had_gpu = self._vram_bytes > 0
+            self._entries.clear()
+            self._total_bytes = 0
+            self._vram_bytes = 0
+
+        if had_gpu:
+            free_cached_memory()
+        return count
+
+    def stats(self) -> dict[str, Any]:
+        """Return bounded embedding cache occupancy and VRAM budget info."""
+        with self._lock:
+            budget = self._query_vram_budget_locked(new_gpu_bytes=0)
+            vram_cap_bytes: int | None = None
+            if budget is not None:
+                other_used, total_vram = budget
+                cap_bytes = int(total_vram * self.vram_fraction)
+                vram_cap_bytes = max(0, min(self.max_bytes, cap_bytes - other_used))
+
+            return {
+                "count": len(self._entries),
+                "max_entries": self.max_entries,
+                "bytes": self._total_bytes,
+                "max_bytes": self.max_bytes,
+                "vram_bytes": self._vram_bytes,
+                "vram_cap_bytes": vram_cap_bytes,
+            }
 
 
 def _idle_reaper_loop(
@@ -278,6 +639,11 @@ class ModelCache:
         idle_unload_seconds: float = DEFAULT_IDLE_UNLOAD_SECONDS,
         idle_check_interval: float | None = None,
         clock: Callable[[], float] | None = None,
+        embedding_cache: EmbeddingCache | None = None,
+        max_embeddings: int = DEFAULT_MAX_EMBEDDINGS,
+        max_embedding_mb: float = DEFAULT_MAX_EMBEDDING_MB,
+        vram_fraction: float = DEFAULT_VRAM_FRACTION,
+        vram_probe: Callable[[], tuple[int, int] | None] | None = None,
     ) -> None:
         if max_models < 1:
             raise ValueError("max_models must be >= 1")
@@ -294,6 +660,23 @@ class ModelCache:
         self.serialize_inference = bool(serialize_inference)
         self.idle_unload_seconds = idle_timeout
         self._clock = clock or time.monotonic
+
+        if embedding_cache is not None:
+            self.embedding_cache = embedding_cache
+        else:
+            if isinstance(max_embedding_mb, bool):
+                raise ValueError("max_embedding_mb must be a number >= 0")
+            emb_mb = float(max_embedding_mb)
+            if not math.isfinite(emb_mb) or emb_mb < 0.0:
+                raise ValueError("max_embedding_mb must be a finite number >= 0")
+            self.embedding_cache = EmbeddingCache(
+                max_entries=max_embeddings,
+                max_bytes=int(emb_mb * 1024 * 1024),
+                idle_unload_seconds=idle_timeout,
+                vram_fraction=vram_fraction,
+                vram_probe=vram_probe,
+                clock=self._clock,
+            )
 
         if self.idle_unload_seconds > 0.0:
             if idle_check_interval is not None:
@@ -313,12 +696,25 @@ class ModelCache:
         self._loading_count: int = 0
         self._active_counts: dict[str, int] = {}
         self._loading_models: dict[str, int] = {}
+        self._token_seq: int = 0
 
         self._reaper_stop = threading.Event()
         self._reaper_finalizer = weakref.finalize(self, self._reaper_stop.set)
         self._reaper_thread: threading.Thread | None = None
         if self.idle_unload_seconds > 0.0:
             self.start_idle_reaper()
+
+    def model_token(self, model_name: str) -> int | None:
+        """Return the current cache instance token for *model_name*, or None if unloaded."""
+        with self._lock:
+            entry = self._cache.get(model_name)
+            return entry.token if entry is not None and not entry.pending_close else None
+
+    def has_model(self, model_name: str) -> bool:
+        """Return True if *model_name* is currently cached and not pending close."""
+        with self._lock:
+            entry = self._cache.get(model_name)
+            return entry is not None and not entry.pending_close
 
     def _resolved_registry_file(self) -> Path:
         return (
@@ -460,6 +856,7 @@ class ModelCache:
                 if popped is not None:
                     popped.pending_close = True
                     should_close = self._close_entry_if_ready_locked(popped)
+            self.embedding_cache.invalidate_model(model_name)
             try:
                 yield popped is not None
             finally:
@@ -565,6 +962,7 @@ class ModelCache:
                                         entry.pending_close = True
                                         if self._close_entry_if_ready_locked(entry):
                                             evicted_for_missing.append(entry)
+                                self.embedding_cache.invalidate_model(model_name)
                                 self._safe_close_entries(evicted_for_missing)
                                 raise
                             latest_info = None
@@ -625,6 +1023,7 @@ class ModelCache:
                                 entry.pending_close = True
                                 if self._close_entry_if_ready_locked(entry):
                                     to_close_before_load.append(entry)
+                        self.embedding_cache.invalidate_model(model_name)
                         if to_close_before_load:
                             self._safe_close_entries(to_close_before_load)
                             to_close_before_load.clear()
@@ -632,6 +1031,7 @@ class ModelCache:
 
                 # Reserve slot and evict unused LRU models BEFORE loading new weights
                 slot_reserved = False
+                evicted_before_load_names: list[str] = []
                 try:
                     with self._lock:
                         self._loading_count += 1
@@ -644,6 +1044,7 @@ class ModelCache:
                             if victim is None:
                                 break
                             victim.pending_close = True
+                            evicted_before_load_names.append(victim.name)
                             logger.info(
                                 "Pre-evicting LRU model '%s' before loading '%s'",
                                 victim.name,
@@ -651,6 +1052,9 @@ class ModelCache:
                             )
                             if self._close_entry_if_ready_locked(victim):
                                 to_close_before_load.append(victim)
+                    for evicted_name in evicted_before_load_names:
+                        self.embedding_cache.invalidate_model(evicted_name)
+                    self.embedding_cache.enforce_vram_cap()
                     if to_close_before_load:
                         self._safe_close_entries(to_close_before_load)
                         to_close_before_load.clear()
@@ -679,20 +1083,25 @@ class ModelCache:
                     )
 
                     to_close_evicted: list[_CacheEntry] = []
+                    evicted_after_load_names: list[str] = []
                     with self._lock:
                         self._loading_count -= 1
                         self._decrement_loading_model_locked(model_name)
                         slot_reserved = False
+                        self._token_seq += 1
+                        new_entry.token = self._token_seq
 
                         existing = self._cache.pop(model_name, None)
                         if existing is not None:
                             existing.pending_close = True
+                            evicted_after_load_names.append(existing.name)
                             if self._close_entry_if_ready_locked(existing):
                                 to_close_evicted.append(existing)
 
                         while len(self._cache) >= self.max_models:
                             victim = self._pop_eviction_victim_locked()
                             victim.pending_close = True
+                            evicted_after_load_names.append(victim.name)
                             logger.info(
                                 "Evicting LRU model '%s' from cache (refcount=%d)",
                                 victim.name,
@@ -711,8 +1120,11 @@ class ModelCache:
                             self._loading_count = max(0, self._loading_count - 1)
                             self._decrement_loading_model_locked(model_name)
 
+                for evicted_name in evicted_after_load_names:
+                    self.embedding_cache.invalidate_model(evicted_name)
                 if to_close_evicted:
                     self._safe_close_entries(to_close_evicted)
+                self.embedding_cache.enforce_vram_cap()
                 logger.info(
                     "Model '%s' cached in %.1f ms (loaded=%s)",
                     model_name,
@@ -784,13 +1196,14 @@ class ModelCache:
                 evicted.append(name)
                 if self._close_entry_if_ready_locked(entry):
                     to_close.append(entry)
+        self.embedding_cache.clear()
         if to_close:
             self._safe_close_entries(to_close)
         free_cached_memory()
         return evicted
 
     def evict_idle(self, now: float | None = None) -> list[str]:
-        """Unload models that have been idle (refcount == 0) past idle_unload_seconds."""
+        """Unload models and embeddings that have been idle past idle_unload_seconds."""
         if self.idle_unload_seconds <= 0.0:
             return []
         current_time = self._clock() if now is None else float(now)
@@ -808,6 +1221,9 @@ class ModelCache:
                     unloaded.append(name)
                     if self._close_entry_if_ready_locked(entry):
                         to_close.append(entry)
+        for name in unloaded:
+            self.embedding_cache.invalidate_model(name)
+        self.embedding_cache.evict_idle(now=current_time)
         if unloaded:
             logger.info(
                 "Unloading idle model(s) after %.1fs inactivity: %s",
@@ -845,14 +1261,17 @@ class ModelCache:
                     )
                     if self._close_entry_if_ready_locked(entry):
                         to_close.append(entry)
+        for name in targets:
+            self.embedding_cache.invalidate_model(name)
         if to_close:
             self._safe_close_entries(to_close)
         return removed
 
     def close(self) -> None:
-        """Stop background idle reaper and unload all cached models."""
+        """Stop background idle reaper and unload all cached models and embeddings."""
         self.stop_idle_reaper()
         self.reload()
+        self.embedding_cache.clear()
 
 
 def collect_cuda_diagnostics() -> dict[str, Any]:
@@ -1021,6 +1440,7 @@ class PredictionService:
             "loaded_models": loaded,
             "loaded_model_count": len(loaded),
             "max_cached_models": self.cache.max_models,
+            "embedding_cache": self.cache.embedding_cache.stats(),
         }
         if self.log_dir:
             info["log_dir"] = self.log_dir
@@ -1107,9 +1527,13 @@ class PredictionService:
         output_format: str = "standard",
         cvat_output_type: str = "auto",
         polygon_epsilon: float = 1.0,
+        text_prompts: list[str] | None = None,
     ) -> dict[str, Any] | list[dict[str, Any]]:
         if not raw_bytes:
             raise ValueError("Empty image bytes")
+        extra_params: dict[str, Any] = {}
+        if text_prompts is not None:
+            extra_params["text_prompts"] = normalize_text_prompts(text_prompts)
         try:
             with Image.open(io.BytesIO(raw_bytes)) as img:
                 pil_img = ImageOps.exif_transpose(img).convert("RGB")
@@ -1120,7 +1544,16 @@ class PredictionService:
         used_params: dict[str, Any] = {"conf": conf, "imgsz": imgsz}
 
         def _infer(engine: Any) -> dict[str, Any]:
+            if self._resolve_engine_kind(engine) == "interactor":
+                raise ValueError(
+                    f"Model '{model_name}' is an interactor; use /encode and /interact endpoints"
+                )
             model_info = getattr(engine, "model_info", None)
+            if extra_params and (
+                not isinstance(model_info, dict)
+                or model_info.get("framework") not in TEXT_PROMPT_FRAMEWORKS
+            ):
+                raise ValueError(f"Model '{model_name}' does not support text prompts")
             model_default_device = (
                 get_model_defaults(model_info).get("device")
                 if isinstance(model_info, dict)
@@ -1151,6 +1584,7 @@ class PredictionService:
                 imgsz=imgsz,
                 device=effective_device,
                 polygon_epsilon=polygon_epsilon,
+                **extra_params,
             )
 
         prediction = self.cache.run_locked(model_name, _infer)
@@ -1211,3 +1645,353 @@ class PredictionService:
             "in_use": self.cache.in_use_count(model_name),
             "loaded_models": self.cache.loaded_models(),
         }
+
+    @staticmethod
+    def _decode_pil_image(raw_bytes: bytes) -> Image.Image:
+        if not raw_bytes:
+            raise ValueError("Empty image bytes")
+        try:
+            with Image.open(io.BytesIO(raw_bytes)) as img:
+                return ImageOps.exif_transpose(img).convert("RGB")
+        except Exception as exc:
+            raise ValueError(f"Could not decode image bytes: {exc}") from exc
+
+    @staticmethod
+    def _resolve_engine_kind(engine: Any) -> str:
+        explicit_kind = getattr(engine, "kind", None)
+        if isinstance(explicit_kind, str) and explicit_kind:
+            return resolve_model_kind(explicit_kind)
+        model_info = getattr(engine, "model_info", None)
+        if isinstance(model_info, dict):
+            return resolve_model_kind(
+                model_info.get("kind"),
+                framework=model_info.get("framework"),
+            )
+        return "detector"
+
+    def _resolve_effective_device(
+        self,
+        engine: Any,
+        device: str | None,
+    ) -> str | None:
+        if device is not None:
+            return device
+        model_info = getattr(engine, "model_info", None)
+        if isinstance(model_info, dict):
+            model_default = get_model_defaults(model_info).get("device")
+            if model_default is not None:
+                return model_default
+        return self.default_device
+
+    def _validate_interactor_model(self, model_name: str) -> dict[str, Any] | None:
+        reg_path = self.cache._resolved_registry_file()
+        if reg_path.is_file() or self.cache._engine_factory is InferenceEngine:
+            try:
+                record = get_model(model_name, registry_file=self.registry_file)
+            except KeyError:
+                if self.cache._engine_factory is not InferenceEngine and self.cache.has_model(model_name):
+                    return None
+                raise
+            if record.get("enabled", True) is False:
+                raise KeyError(f"Model is disabled: {model_name}")
+            kind = resolve_model_kind(
+                record.get("kind"),
+                framework=record.get("framework"),
+            )
+            if kind != "interactor":
+                raise ValueError(
+                    f"Model '{model_name}' has kind '{kind}', expected 'interactor'"
+                )
+            return record
+        return None
+
+    @staticmethod
+    def _ensure_interactor_engine(model_name: str, engine: Any) -> None:
+        model_info = getattr(engine, "model_info", None)
+        if isinstance(model_info, dict) and model_info.get("enabled", True) is False:
+            raise KeyError(f"Model is disabled: {model_name}")
+        kind = PredictionService._resolve_engine_kind(engine)
+        if kind != "interactor":
+            raise ValueError(
+                f"Model '{model_name}' has kind '{kind}', expected 'interactor'"
+            )
+        if not hasattr(engine, "encode_image") or not hasattr(engine, "decode_prompts"):
+            loader = getattr(engine, "loader", None)
+            if loader is None or not hasattr(loader, "encode_image") or not hasattr(loader, "decode_prompts"):
+                raise ValueError(
+                    f"Model '{model_name}' does not support interactor encode/decode"
+                )
+
+    @staticmethod
+    def _resolve_interactor_output_type(
+        output_type: str,
+        model_info: dict[str, Any] | None,
+    ) -> str:
+        normalized = str(output_type or "auto").strip().lower()
+        if normalized == "auto" and isinstance(model_info, dict):
+            loader_cfg = dict(model_info.get("loader_config") or {})
+            configured = str(loader_cfg.get("output_type") or "mask").strip().lower()
+            normalized = configured if configured in ("mask", "polygon") else "mask"
+        elif normalized == "auto":
+            normalized = "mask"
+        if normalized not in ("mask", "polygon"):
+            raise ValueError(
+                f"Unsupported interactor output_type '{output_type}' (expected auto, mask, polygon)"
+            )
+        return normalized
+
+    @staticmethod
+    def _engine_encode(engine: Any, pil_img: Image.Image, *, device: str | None) -> ImageEmbedding:
+        if hasattr(engine, "encode_image"):
+            return engine.encode_image(pil_img, device=device)
+        return engine.loader.encode_image(pil_img, device=device)
+
+    @staticmethod
+    def _engine_decode(
+        engine: Any,
+        embedding: ImageEmbedding,
+        *,
+        pos_points: list[list[float]],
+        neg_points: list[list[float]],
+        obj_bbox: list[float] | None,
+        multimask_output: bool | None,
+    ) -> dict[str, Any]:
+        if hasattr(engine, "decode_prompts"):
+            return engine.decode_prompts(
+                embedding,
+                pos_points=pos_points,
+                neg_points=neg_points,
+                obj_bbox=obj_bbox,
+                multimask_output=multimask_output,
+            )
+        return engine.loader.decode_prompts(
+            embedding,
+            pos_points=pos_points,
+            neg_points=neg_points,
+            obj_bbox=obj_bbox,
+            multimask_output=multimask_output,
+        )
+
+    def encode_image_bytes(
+        self,
+        model_name: str,
+        raw_bytes: bytes,
+        *,
+        frame_key: str,
+        device: str | None = None,
+        filename: str = "frame.jpg",
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Encode an image once and store its embedding under (model_name, frame_key)."""
+        cleaned_key = _validate_frame_key(frame_key)
+        pil_img = self._decode_pil_image(raw_bytes)
+        self._validate_interactor_model(model_name)
+
+        t0 = time.perf_counter()
+
+        def _encode(engine: Any) -> dict[str, Any]:
+            self._ensure_interactor_engine(model_name, engine)
+            token = self.cache.model_token(model_name)
+            token_val = token if token is not None else 0
+
+            if not force:
+                existing = self.cache.embedding_cache.get(
+                    model_name, cleaned_key, model_token=token
+                )
+                if existing is not None:
+                    return {
+                        "model": model_name,
+                        "frame_key": cleaned_key,
+                        "cached": True,
+                        "reused": True,
+                        "width": int(existing.orig_hw[1]),
+                        "height": int(existing.orig_hw[0]),
+                        "nbytes": int(existing.nbytes),
+                        "is_gpu": bool(existing.is_gpu),
+                    }
+
+            effective_device = self._resolve_effective_device(engine, device)
+            embedding = self._engine_encode(engine, pil_img, device=effective_device)
+            stored = self.cache.embedding_cache.put(
+                model_name,
+                cleaned_key,
+                embedding,
+                model_token=token_val,
+            )
+            return {
+                "model": model_name,
+                "frame_key": cleaned_key,
+                "cached": stored,
+                "reused": False,
+                "width": int(embedding.orig_hw[1]),
+                "height": int(embedding.orig_hw[0]),
+                "nbytes": int(embedding.nbytes),
+                "is_gpu": bool(embedding.is_gpu),
+            }
+
+        res = self.cache.run_locked(model_name, _encode)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        logger.info(
+            "Encoded interactor model='%s' file='%s' frame_key='%s' reused=%s cached=%s nbytes=%d elapsed=%.1fms",
+            model_name,
+            filename,
+            cleaned_key,
+            res["reused"],
+            res["cached"],
+            res["nbytes"],
+            elapsed_ms,
+        )
+        return res
+
+    def interact(
+        self,
+        model_name: str,
+        *,
+        frame_key: str,
+        pos_points: Any = None,
+        neg_points: Any = None,
+        obj_bbox: Any = None,
+        output_type: str = "mask",
+        polygon_epsilon: float = 1.0,
+        multimask_output: bool | None = None,
+        device: str | None = None,
+    ) -> dict[str, Any]:
+        """Decode interactive prompts from a cached embedding; raise EmbeddingNotFoundError on miss."""
+        del device
+        cleaned_key = _validate_frame_key(frame_key)
+        norm_pos, norm_neg, norm_bbox = normalize_interactor_prompts(
+            pos_points=pos_points,
+            neg_points=neg_points,
+            obj_bbox=obj_bbox,
+        )
+        record = self._validate_interactor_model(model_name)
+        resolved_out = self._resolve_interactor_output_type(output_type, record)
+
+        token = self.cache.model_token(model_name)
+        cached = self.cache.embedding_cache.get(model_name, cleaned_key, model_token=token)
+        if cached is None:
+            raise EmbeddingNotFoundError(model_name, cleaned_key)
+
+        if not norm_pos and not norm_neg and norm_bbox is None:
+            return {"shapes": []}
+
+        t0 = time.perf_counter()
+
+        def _decode(engine: Any) -> dict[str, Any]:
+            self._ensure_interactor_engine(model_name, engine)
+            cur_token = self.cache.model_token(model_name)
+            emb = self.cache.embedding_cache.get(model_name, cleaned_key, model_token=cur_token)
+            if emb is None:
+                raise EmbeddingNotFoundError(model_name, cleaned_key)
+
+            model_info = getattr(engine, "model_info", None)
+            out_fmt = self._resolve_interactor_output_type(
+                output_type, model_info if isinstance(model_info, dict) else record
+            )
+            decoded = self._engine_decode(
+                engine,
+                emb,
+                pos_points=norm_pos,
+                neg_points=norm_neg,
+                obj_bbox=norm_bbox,
+                multimask_output=multimask_output,
+            )
+            return binary_mask_to_cvat_interactor_response(
+                decoded["mask"],
+                output_type=out_fmt,
+                polygon_epsilon=polygon_epsilon,
+            )
+
+        res = self.cache.run_locked(model_name, _decode)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        logger.info(
+            "Decoded interactor model='%s' frame_key='%s' output=%s shapes=%d elapsed=%.1fms",
+            model_name,
+            cleaned_key,
+            resolved_out,
+            len(res.get("shapes", [])),
+            elapsed_ms,
+        )
+        return res
+
+    def interact_bytes(
+        self,
+        model_name: str,
+        raw_bytes: bytes,
+        *,
+        frame_key: str,
+        pos_points: Any = None,
+        neg_points: Any = None,
+        obj_bbox: Any = None,
+        output_type: str = "mask",
+        polygon_epsilon: float = 1.0,
+        multimask_output: bool | None = None,
+        device: str | None = None,
+        filename: str = "frame.jpg",
+    ) -> dict[str, Any]:
+        """Encode and cache frame_key if absent, then decode interactive prompts."""
+        cleaned_key = _validate_frame_key(frame_key)
+        norm_pos, norm_neg, norm_bbox = normalize_interactor_prompts(
+            pos_points=pos_points,
+            neg_points=neg_points,
+            obj_bbox=obj_bbox,
+        )
+        pil_img = self._decode_pil_image(raw_bytes)
+        record = self._validate_interactor_model(model_name)
+        resolved_out = self._resolve_interactor_output_type(output_type, record)
+
+        t0 = time.perf_counter()
+        cache_hit = False
+
+        def _encode_and_decode(engine: Any) -> dict[str, Any]:
+            nonlocal cache_hit
+            self._ensure_interactor_engine(model_name, engine)
+            token = self.cache.model_token(model_name)
+            token_val = token if token is not None else 0
+            emb = self.cache.embedding_cache.get(model_name, cleaned_key, model_token=token)
+            if emb is None:
+                effective_device = self._resolve_effective_device(engine, device)
+                emb = self._engine_encode(engine, pil_img, device=effective_device)
+                self.cache.embedding_cache.put(
+                    model_name,
+                    cleaned_key,
+                    emb,
+                    model_token=token_val,
+                )
+            else:
+                cache_hit = True
+
+            if not norm_pos and not norm_neg and norm_bbox is None:
+                return {"shapes": []}
+
+            model_info = getattr(engine, "model_info", None)
+            out_fmt = self._resolve_interactor_output_type(
+                output_type, model_info if isinstance(model_info, dict) else record
+            )
+            decoded = self._engine_decode(
+                engine,
+                emb,
+                pos_points=norm_pos,
+                neg_points=norm_neg,
+                obj_bbox=norm_bbox,
+                multimask_output=multimask_output,
+            )
+            return binary_mask_to_cvat_interactor_response(
+                decoded["mask"],
+                output_type=out_fmt,
+                polygon_epsilon=polygon_epsilon,
+            )
+
+        res = self.cache.run_locked(model_name, _encode_and_decode)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        logger.info(
+            "Interacted model='%s' file='%s' frame_key='%s' cache_hit=%s output=%s shapes=%d elapsed=%.1fms",
+            model_name,
+            filename,
+            cleaned_key,
+            cache_hit,
+            resolved_out,
+            len(res.get("shapes", [])),
+            elapsed_ms,
+        )
+        return res

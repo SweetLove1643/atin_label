@@ -94,7 +94,15 @@ function TaskActionsComponent(props: Readonly<Props>): JSX.Element {
     }, [taskInstance]);
 
     const onRunAutoAnnotation = useCallback(() => {
-        dispatch(modelsActions.showRunModelDialog(taskInstance));
+        if (isBulkMode) {
+            dispatch(modelsActions.showBatchRunner(selectedIds.map((taskID) => ({ taskID, jobID: null }))));
+        } else {
+            dispatch(modelsActions.showRunModelDialog(taskInstance));
+        }
+    }, [taskInstance, isBulkMode, selectedIds]);
+
+    const onUndoAutoAnnotation = useCallback(() => {
+        dispatch(modelsActions.showAutolabelRuns({ taskID: taskInstance.id, jobID: null }));
     }, [taskInstance]);
 
     const onMoveTaskToProject = useCallback(() => {
@@ -246,6 +254,7 @@ function TaskActionsComponent(props: Readonly<Props>): JSX.Element {
             onExportDataset,
             onBackupTask,
             onRunAutoAnnotation,
+            onUndoAutoAnnotation,
             onMoveTaskToProject,
             onDeleteTask,
             selectedIds,

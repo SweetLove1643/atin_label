@@ -12,10 +12,11 @@ import Button from 'antd/lib/button';
 import { MoreOutlined } from '@ant-design/icons';
 
 import { CombinedState } from 'reducers';
-import { Project } from 'cvat-core-wrapper';
+import { DimensionType, Project } from 'cvat-core-wrapper';
 import { useCardHeightHOC, useContextMenuClick } from 'utils/hooks';
 import Preview from 'components/common/preview';
 import ResourceCard from 'components/common/resource-card';
+import SummaryProgress from 'components/statistics/summary-progress';
 import ProjectActionsComponent from './actions-menu';
 
 const useCardHeight = useCardHeightHOC({
@@ -90,6 +91,9 @@ export default function ProjectItemComponent(props: Props): JSX.Element {
                     ),
                 },
                 { label: 'Updated', value: updated },
+                ...(instance.dimension === DimensionType.DIMENSION_1D ? [] : [
+                    { label: 'Annotated', value: <SummaryProgress summary={instance.summary} /> },
+                ]),
             ]}
             contentClassName='cvat-projects-project-item-description'
             menu={(

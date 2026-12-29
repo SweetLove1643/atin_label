@@ -11,6 +11,7 @@ import { Listener, Master } from './master';
 import consts from './consts';
 import {
     Canvas3dModel, DrawData, Mode, Planes, UpdateReasons, ViewType,
+    CameraAction,
 } from './canvas3dModel';
 import {
     createRotationHelper, removeRotationHelper,
@@ -25,19 +26,6 @@ export interface Canvas3dView {
     render(): void;
     keyControls(keys: KeyboardEvent): void;
     focusObjectByClientId(clientID: number, animate?: boolean): void;
-}
-
-export enum CameraAction {
-    ZOOM_IN = 'KeyI',
-    MOVE_UP = 'KeyU',
-    MOVE_DOWN = 'KeyO',
-    MOVE_LEFT = 'KeyJ',
-    ZOOM_OUT = 'KeyK',
-    MOVE_RIGHT = 'KeyL',
-    TILT_UP = 'ArrowUp',
-    TILT_DOWN = 'ArrowDown',
-    ROTATE_RIGHT = 'ArrowRight',
-    ROTATE_LEFT = 'ArrowLeft',
 }
 
 export type Views = {

@@ -17,9 +17,11 @@ from registry.manager import (  # noqa: E402
     KNOWN_WEIGHT_EXTENSIONS,
     MODELS_DIR,
     SUPPORTED_FRAMEWORKS,
+    SUPPORTED_KINDS,
     normalize_imgsz,
     parse_labels_spec,
     register_model,
+    resolve_model_kind,
 )
 from service.inspector import (  # noqa: E402
     _ULTRALYTICS_TASK_MAP,
@@ -73,6 +75,12 @@ def main() -> None:
         "--framework",
         default="ultralytics",
         choices=list(SUPPORTED_FRAMEWORKS),
+    )
+    parser.add_argument(
+        "--kind",
+        default=None,
+        choices=list(SUPPORTED_KINDS),
+        help="Model kind ('detector' or 'interactor'; defaults to 'interactor' for sam2)",
     )
     parser.add_argument("--task", default="auto", help="auto, detection, segmentation, pose, classification")
     parser.add_argument("--display-name", default=None, help="Human-friendly name shown in CVAT")
@@ -133,7 +141,7 @@ def main() -> None:
     defaults: dict[str, Any] = {
         "conf": DEFAULT_INFERENCE_PARAMS["conf"],
         "iou": DEFAULT_INFERENCE_PARAMS["iou"],
-        "imgsz": DEFAULT_INFERENCE_PARAMS["imgsz"],
+        "imgsz": 1024 if args.framework == "sam2" else DEFAULT_INFERENCE_PARAMS["imgsz"],
     }
     defaults.update(inspected_defaults)
     if args.conf is not None:
@@ -145,12 +153,14 @@ def main() -> None:
     if args.device is not None:
         defaults["device"] = args.device
 
+    resolved_kind = resolve_model_kind(args.kind, framework=args.framework)
     info = register_model(
         name=args.name,
         weights=weights,
         framework=args.framework,
         task=task,
         labels=final_labels,
+        kind=resolved_kind,
         display_name=args.display_name,
         description=args.description,
         defaults=defaults or None,
@@ -161,6 +171,7 @@ def main() -> None:
     print("\nModel registered successfully")
     print(f"Name      : {info['name']}")
     print(f"ID        : {info['id']}")
+    print(f"Kind      : {info['kind']}")
     print(f"Framework : {info['framework']}")
     print(f"Task      : {info['task']}")
     print(f"Weights   : {info['weights']}")

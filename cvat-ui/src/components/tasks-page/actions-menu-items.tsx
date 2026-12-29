@@ -17,6 +17,7 @@ interface MenuItemsData {
     onExportDataset: () => void;
     onBackupTask: () => void;
     onRunAutoAnnotation: (() => void) | null;
+    onUndoAutoAnnotation: () => void;
     onMoveTaskToProject: () => void;
     onDeleteTask: () => void;
     startEditField: (key: string) => void;
@@ -24,7 +25,9 @@ interface MenuItemsData {
     isExportDatasetDisabled: boolean;
 }
 
-const bulkAllowedKeys = ['edit_assignee', 'backup_task', 'export_task_dataset', 'delete_task', 'edit_organization'];
+const bulkAllowedKeys = [
+    'edit_assignee', 'backup_task', 'export_task_dataset', 'delete_task', 'edit_organization', 'run_auto_annotation',
+];
 
 export default function TaskActionsItems(menuItemsData: MenuItemsData, taskMenuProps: unknown): MenuProps['items'] {
     const {
@@ -38,6 +41,7 @@ export default function TaskActionsItems(menuItemsData: MenuItemsData, taskMenuP
         onOpenBugTracker,
         onBackupTask,
         onRunAutoAnnotation,
+        onUndoAutoAnnotation,
         onMoveTaskToProject,
         onDeleteTask,
         isExportDatasetDisabled,
@@ -72,11 +76,18 @@ export default function TaskActionsItems(menuItemsData: MenuItemsData, taskMenuP
     }
 
     menuItems.push([{
-        disabled: isAutomaticAnnotationEnabled || isDisabled('run_auto_annotation'),
+        disabled: (!isBulkMode && isAutomaticAnnotationEnabled) || isDisabled('run_auto_annotation'),
         key: 'run_auto_annotation',
         onClick: onRunAutoAnnotation ?? undefined,
         label: withCount('Automatic annotation', 'run_auto_annotation'),
     }, 30]);
+
+    menuItems.push([{
+        disabled: isAutomaticAnnotationEnabled || isDisabled('undo_auto_annotation'),
+        key: 'undo_auto_annotation',
+        onClick: onUndoAutoAnnotation,
+        label: withCount('Undo automatic annotation', 'undo_auto_annotation'),
+    }, 31]);
 
     menuItems.push([{
         key: 'backup_task',

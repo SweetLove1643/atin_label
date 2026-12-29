@@ -519,6 +519,11 @@ export interface ModelsHubState {
     modelActions: Record<string, HubModelActionState>;
 }
 
+export interface AutolabelTarget {
+    taskID: number;
+    jobID: number | null;
+}
+
 export interface ModelsState {
     initialized: boolean;
     fetching: boolean;
@@ -536,6 +541,8 @@ export interface ModelsState {
     };
     modelRunnerIsVisible: boolean;
     modelRunnerTask: any;
+    batchRunnerTargets: AutolabelTarget[];
+    autolabelRunsTarget: AutolabelTarget | null;
     query: ModelsQuery;
     previews: {
         [index: string]: Preview;
@@ -802,6 +809,8 @@ export enum NavigationType {
     FILTERED = 'filtered',
     EMPTY = 'empty',
     CHAPTER = 'chapter',
+    LOW_CONFIDENCE = 'low_confidence',
+    ISSUES = 'issues',
 }
 
 export interface EditingState {
@@ -902,6 +911,7 @@ export interface AnnotationState {
         activatedElementID: number | null;
         activatedAttributeID: number | null;
         selectedStatesID: number[];
+        keptStatesID: number[]; // low-confidence objects accepted by the user in this session
         collapsed: Record<number, boolean>;
         collapsedAll: boolean;
         states: any[];
@@ -916,6 +926,7 @@ export interface AnnotationState {
         saving: {
             forceExit: boolean;
             uploading: boolean;
+            failed: boolean;
         };
         zLayer: {
             min: number;
@@ -1007,6 +1018,7 @@ export interface PlayerSettingsState {
 export interface WorkspaceSettingsState {
     autoSave: boolean;
     autoSaveInterval: number; // in ms
+    lowConfidenceThreshold: number; // from 0 to 1
     focusedObjectPadding: number;
     automaticBordering: boolean;
     snapToPoint: boolean;

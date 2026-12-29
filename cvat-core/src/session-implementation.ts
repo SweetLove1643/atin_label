@@ -572,6 +572,16 @@ export function implementJob(Job: typeof JobClass): typeof JobClass {
         },
     });
 
+    Object.defineProperty(Job.prototype.annotations.replaceObjects, 'implementation', {
+        value: function replaceObjectsImplementation(
+            this: JobClass,
+            statesToRemove: Parameters<typeof JobClass.prototype.annotations.replaceObjects>[0],
+            statesToAdd: Parameters<typeof JobClass.prototype.annotations.replaceObjects>[1],
+        ): ReturnType<typeof JobClass.prototype.annotations.replaceObjects> {
+            return getCollection(this).replaceObjects(statesToRemove, statesToAdd);
+        },
+    });
+
     Object.defineProperty(Job.prototype.annotations.removeBatch, 'implementation', {
         value: function removeBatchAnnotationsImplementation(
             this: JobClass,
@@ -1428,6 +1438,16 @@ export function implementTask(Task: typeof TaskClass): typeof TaskClass {
             objectStates: Parameters<typeof TaskClass.prototype.annotations.put>[0],
         ): ReturnType<typeof TaskClass.prototype.annotations.put> {
             return Promise.resolve(getCollection(this).put(objectStates));
+        },
+    });
+
+    Object.defineProperty(Task.prototype.annotations.replaceObjects, 'implementation', {
+        value: function replaceObjectsImplementation(
+            this: TaskClass,
+            statesToRemove: Parameters<typeof TaskClass.prototype.annotations.replaceObjects>[0],
+            statesToAdd: Parameters<typeof TaskClass.prototype.annotations.replaceObjects>[1],
+        ): ReturnType<typeof TaskClass.prototype.annotations.replaceObjects> {
+            return getCollection(this).replaceObjects(statesToRemove, statesToAdd);
         },
     });
 

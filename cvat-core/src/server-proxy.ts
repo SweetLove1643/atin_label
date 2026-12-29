@@ -22,7 +22,7 @@ import {
     HubLoadModelResponse, HubModelMutationResponse, HubModelMutationResult,
     HubModelRecord, HubModelsListResponse, HubPredictionResult, HubSystemInfo,
     HubUnloadModelResponse, HubUploadResponse, HubVersionsResponse,
-    SerializedAutolabelPreset,
+    SerializedAutolabelPreset, SerializedAutolabelSnapshot,
 } from './server-response-types';
 import {
     APIApiTokenModifiableFields,
@@ -31,7 +31,7 @@ import {
     HubInspectPayload, HubPredictFileParams, HubRegisterModelPayload,
     HubReplaceWeightsPayload, HubRollbackModelPayload, HubUpdateModelPayload,
     HubUploadOptions, AutolabelPresetsFilter, AutolabelPresetCreatePayload,
-    AutolabelPresetUpdatePayload,
+    AutolabelPresetUpdatePayload, AutolabelSnapshotTarget,
 } from './server-request-types';
 import { PaginatedResource, SerializedModel, UpdateStatusData } from './core-types';
 import { Storage } from './storage';
@@ -2043,6 +2043,38 @@ async function getLambdaRequestStatus(
     }
 }
 
+async function retryLambdaRequest(requestID: string): Promise<SerializedFunctionRequest> {
+    const { backendAPI } = config;
+
+    try {
+        const response = await Axios.post(`${backendAPI}/lambda/requests/${requestID}/retry`);
+        return response.data;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function getAutolabelSnapshots(target: AutolabelSnapshotTarget): Promise<SerializedAutolabelSnapshot[]> {
+    const { backendAPI } = config;
+
+    try {
+        const response = await Axios.get(`${backendAPI}/lambda/snapshots`, { params: target });
+        return response.data;
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
+async function restoreAutolabelSnapshot(snapshotID: string, target: AutolabelSnapshotTarget): Promise<void> {
+    const { backendAPI } = config;
+
+    try {
+        await Axios.post(`${backendAPI}/lambda/snapshots/${encodeURIComponent(snapshotID)}/restore`, target);
+    } catch (errorData) {
+        throw generateError(errorData);
+    }
+}
+
 async function cancelLambdaRequest(requestId) {
     const { backendAPI } = config;
 
@@ -2848,6 +2880,11 @@ export default Object.freeze({
         run: runLambdaRequest,
         call: callLambdaFunction,
         cancel: cancelLambdaRequest,
+        retry: retryLambdaRequest,
+        snapshots: Object.freeze({
+            list: getAutolabelSnapshots,
+            restore: restoreAutolabelSnapshot,
+        }),
         hub: Object.freeze({
             systemInfo: getHubSystemInfo,
             listModels: listHubModels,

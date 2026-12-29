@@ -61,6 +61,19 @@ export enum ViewType {
     FRONT = 'front',
 }
 
+export enum CameraAction {
+    ZOOM_IN = 'KeyI',
+    MOVE_UP = 'KeyU',
+    MOVE_DOWN = 'KeyO',
+    MOVE_LEFT = 'KeyJ',
+    ZOOM_OUT = 'KeyK',
+    MOVE_RIGHT = 'KeyL',
+    TILT_UP = 'ArrowUp',
+    TILT_DOWN = 'ArrowDown',
+    ROTATE_RIGHT = 'ArrowRight',
+    ROTATE_LEFT = 'ArrowLeft',
+}
+
 export enum MouseInteraction {
     CLICK = 'click',
     DOUBLE_CLICK = 'dblclick',
