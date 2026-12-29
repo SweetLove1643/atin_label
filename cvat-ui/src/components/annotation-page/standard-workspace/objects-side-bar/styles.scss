@@ -156,8 +156,7 @@
     }
 
     .cvat-issues-sidebar-hidden-issues,
-    .cvat-issues-sidebar-hidden-resolved-status,
-    .cvat-objects-sidebar-show-ground-truth-active {
+    .cvat-issues-sidebar-hidden-resolved-status {
         color: #1890ff;
     }
 }
@@ -275,14 +274,6 @@
                 }
             }
         }
-    }
-
-    .cvat-objects-sidebar-show-ground-truth {
-        margin-right: $grid-unit-size;
-    }
-
-    .cvat-objects-sidebar-show-ground-truth-active {
-        color: #1890ff;
     }
 }
 

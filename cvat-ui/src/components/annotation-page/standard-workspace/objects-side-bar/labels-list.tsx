@@ -27,7 +27,6 @@ import { filterApplicableLabels } from 'utils/filter-applicable-labels';
 import {
     getSelectedStates, isMultiSelectObjectModifierPressed,
 } from 'utils/multi-selection';
-import { filterAnnotations } from 'utils/filter-annotations';
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
 import { isAllowed2DDrawShape } from 'utils/remember-drawing';
 
@@ -53,13 +52,12 @@ function LabelsListComponent(): JSX.Element {
     const dispatch = useDispatch();
 
     const {
-        labels, keyMap, objectStates, selectedStatesID, frame, workspace, hiddenZLayers,
+        labels, keyMap, objectStates, selectedStatesID, workspace, hiddenZLayers,
     } = useSelector((state: CombinedState) => ({
         labels: state.annotation.job.labels,
         keyMap: state.shortcuts.keyMap,
         objectStates: state.annotation.annotations.states,
         selectedStatesID: state.annotation.annotations.selectedStatesID,
-        frame: state.annotation.player.frame.number,
         workspace: state.annotation.workspace,
         hiddenZLayers: getHiddenZLayers(state),
     }), shallowEqual);
@@ -67,7 +65,7 @@ function LabelsListComponent(): JSX.Element {
     const labelIDs = labels.map((label: any): number => label.id);
     const selectionAnchorLabelID = useRef<number | null>(null);
     const selectedIDs = new Set(selectedStatesID);
-    const selectableStates = filterAnnotations(objectStates, { frame, workspace }).filter(
+    const selectableStates = objectStates.filter(
         (state: ObjectState): boolean => (
             [ObjectType.SHAPE, ObjectType.TRACK].includes(state.objectType) &&
             !state.outside && !state.hidden && !hiddenZLayers.has(state.zOrder)

@@ -146,10 +146,8 @@ const defaultState: NotificationsState = {
         },
         review: {
             commentingIssue: null,
-            finishingIssue: null,
             reopeningIssue: null,
             resolvingIssue: null,
-            submittingReview: null,
             deletingIssue: null,
         },
         exporting: {
@@ -1350,22 +1348,6 @@ export default function (state = defaultState, action: AnyAction): Notifications
                 },
             };
         }
-        case ReviewActionTypes.FINISH_ISSUE_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    review: {
-                        ...state.errors.review,
-                        finishingIssue: {
-                            message: 'Could not open a new issue',
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                        },
-                    },
-                },
-            };
-        }
         case ReviewActionTypes.RESOLVE_ISSUE_FAILED: {
             return {
                 ...state,
@@ -1455,22 +1437,6 @@ export default function (state = defaultState, action: AnyAction): Notifications
                         ...state.errors.review,
                         commentingIssue: {
                             message: 'Could not comment the issue',
-                            reason: action.payload.error,
-                            shouldLog: shouldLog(action.payload.error),
-                        },
-                    },
-                },
-            };
-        }
-        case ReviewActionTypes.SUBMIT_REVIEW_FAILED: {
-            return {
-                ...state,
-                errors: {
-                    ...state.errors,
-                    review: {
-                        ...state.errors.review,
-                        submittingReview: {
-                            message: `Could not submit review for the job ${action.payload.jobId}`,
                             reason: action.payload.error,
                             shouldLog: shouldLog(action.payload.error),
                         },

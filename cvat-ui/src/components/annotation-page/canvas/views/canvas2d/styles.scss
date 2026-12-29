@@ -165,3 +165,30 @@
         }
     }
 }
+
+.cvat-canvas-frame-tags {
+    position: absolute;
+    top: $grid-unit-size;
+    left: $grid-unit-size;
+    z-index: 3;
+
+    .ant-tag {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        user-select: none;
+
+        .ant-tag-close-icon {
+            margin-left: $grid-unit-size;
+            font-size: 12px;
+        }
+    }
+}
+
+.cvat-frame-tag {
+    transform-origin: left;
+}
+
+.cvat-canvas-annotation-frame-tags {
+    margin-bottom: $grid-unit-size;
+}

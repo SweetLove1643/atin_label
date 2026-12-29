@@ -11,7 +11,7 @@ import { setNavigationType } from 'actions/annotation-actions';
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { Canvas } from 'cvat-canvas-wrapper';
 import { ObjectState, Source } from 'cvat-core-wrapper';
-import { CombinedState, NavigationType, Workspace } from 'reducers';
+import { CombinedState, NavigationType } from 'reducers';
 import { isLowConfidence } from 'utils/low-confidence';
 import { shallowEqual } from 'utils/redux';
 import LowConfidenceControls from './low-confidence-controls';
@@ -53,7 +53,7 @@ function Zoom(): JSX.Element | null {
 function StatusBar(): JSX.Element {
     const dispatch = useDispatch();
     const {
-        frame, startFrame, stopFrame, states, keptStatesID, threshold, navigationType, workspace,
+        frame, startFrame, stopFrame, states, keptStatesID, threshold, navigationType,
     } = useSelector((state: CombinedState) => ({
         frame: state.annotation.player.frame.number,
         startFrame: state.annotation.job.instance?.startFrame ?? 0,
@@ -62,7 +62,6 @@ function StatusBar(): JSX.Element {
         keptStatesID: state.annotation.annotations.keptStatesID,
         threshold: state.settings.workspace.lowConfidenceThreshold,
         navigationType: state.annotation.player.navigationType,
-        workspace: state.annotation.workspace,
     }), shallowEqual);
 
     const objects = states.filter((state) => !state.isGroundTruth);
@@ -82,29 +81,24 @@ function StatusBar(): JSX.Element {
                     {`Low confidence (< ${threshold}): ${lowCount}`}
                 </span>
             </CVATTooltip>
-            {[Workspace.STANDARD, Workspace.STANDARD3D, Workspace.REVIEW].includes(workspace) && (
-                <LowConfidenceControls />
-            )}
+            <LowConfidenceControls />
             <span className='cvat-status-bar-spacer' />
             <Zoom />
-            {/* single shape workspace controls the navigation itself */}
-            {workspace !== Workspace.SINGLE_SHAPE && (
-                <CVATTooltip title='Frames visited by the next and previous frame buttons' placement='topRight'>
-                    <Select
-                        className='cvat-status-bar-frame-filter'
-                        aria-label='Frame filter'
-                        size='small'
-                        popupMatchSelectWidth={false}
-                        value={navigationType}
-                        options={FRAME_FILTERS}
-                        onChange={(value: NavigationType) => {
-                            dispatch(setNavigationType(value));
-                            // return the keyboard to the shortcuts
-                            (window.document.activeElement as HTMLElement | null)?.blur();
-                        }}
-                    />
-                </CVATTooltip>
-            )}
+            <CVATTooltip title='Frames visited by the next and previous frame buttons' placement='topRight'>
+                <Select
+                    className='cvat-status-bar-frame-filter'
+                    aria-label='Frame filter'
+                    size='small'
+                    popupMatchSelectWidth={false}
+                    value={navigationType}
+                    options={FRAME_FILTERS}
+                    onChange={(value: NavigationType) => {
+                        dispatch(setNavigationType(value));
+                        // return the keyboard to the shortcuts
+                        (window.document.activeElement as HTMLElement | null)?.blur();
+                    }}
+                />
+            </CVATTooltip>
         </div>
     );
 }

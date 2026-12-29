@@ -12,7 +12,7 @@ import { BoundariesActionTypes } from 'actions/boundaries-actions';
 import { Canvas, CanvasMode, RenderData } from 'cvat-canvas-wrapper';
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
 import {
-    DimensionType, getCore, JobStage, Label, LabelType, ObjectState, ObjectType, ShapeType,
+    DimensionType, getCore, Label, LabelType, ObjectState, ObjectType, ShapeType,
 } from 'cvat-core-wrapper';
 import { sanitizeSelectedObjectIDs } from 'utils/multi-selection';
 import { isAllowed2DDrawShape } from 'utils/remember-drawing';
@@ -52,7 +52,7 @@ function computeZRange(states: ObjectState[]): [number, number] {
     return [minZ, maxZ];
 }
 
-export function labelShapeType(labelData?: Label | Partial<LabelType>): ShapeType | null {
+function labelShapeType(labelData?: Label | Partial<LabelType>): ShapeType | null {
     const labelType = labelData instanceof Label ? labelData.type : labelData;
     if (labelType) {
         if (Object.values(ShapeType).includes(labelType as any)) {
@@ -98,14 +98,6 @@ const defaultState: AnnotationState = {
         requestedId: null,
         queryParameters: {
             initialOpenGuide: false,
-            defaultLabel: null,
-            defaultPointsCount: null,
-            defaultRotated: false,
-        },
-        groundTruthInfo: {
-            validationLayout: null,
-            groundTruthJobFramesMeta: null,
-            groundTruthInstance: null,
         },
         frameNumbers: [],
         instance: null,
@@ -229,33 +221,21 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 filters,
                 frameData: data,
                 queryParameters,
-                groundTruthInstance,
-                groundTruthJobFramesMeta,
-                validationLayout,
                 latestDrawing,
             } = action.payload;
 
-            const isReview = job.stage === JobStage.VALIDATION;
-            let workspaceSelected = null;
+            let workspace = Workspace.STANDARD;
             if (job.dimension === DimensionType.DIMENSION_1D) {
-                workspaceSelected = Workspace.AUDIO;
-            } else if (job.dimension === DimensionType.DIMENSION_2D) {
-                if (queryParameters.initialWorkspace !== Workspace.STANDARD3D) {
-                    workspaceSelected = queryParameters.initialWorkspace;
-                }
-                workspaceSelected = workspaceSelected || (isReview ? Workspace.REVIEW : Workspace.STANDARD);
-            } else {
-                workspaceSelected = Workspace.STANDARD3D;
+                workspace = Workspace.AUDIO;
+            } else if (job.dimension === DimensionType.DIMENSION_3D) {
+                workspace = Workspace.STANDARD3D;
             }
-
-            const effectiveWorkspace = isReview && job.dimension === DimensionType.DIMENSION_2D ?
-                Workspace.REVIEW : workspaceSelected;
 
             let defaultLabel: Label | null = job.labels.length ? job.labels[0] : null;
             let activeObjectType;
             let activeShapeType = null;
 
-            if (effectiveWorkspace === Workspace.STANDARD) {
+            if (workspace === Workspace.STANDARD) {
                 defaultLabel = job.labels.find((label: Label) => (
                     label.type === LabelType.ANY || isAllowed2DDrawShape(label.type as unknown as ShapeType)
                 )) ?? null;
@@ -269,7 +249,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     activeObjectType = job.mode === 'interpolation' ? ObjectType.TRACK : ObjectType.SHAPE;
                 }
 
-                if (effectiveWorkspace === Workspace.STANDARD3D) {
+                if (workspace === Workspace.STANDARD3D) {
                     activeShapeType = ShapeType.CUBOID;
                 }
             }
@@ -300,16 +280,8 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                             acc[label.id!] = label.attributes;
                             return acc;
                         }, {}),
-                    groundTruthInfo: {
-                        validationLayout,
-                        groundTruthInstance,
-                        groundTruthJobFramesMeta,
-                    },
                     queryParameters: {
                         initialOpenGuide: queryParameters.initialOpenGuide,
-                        defaultLabel: queryParameters.defaultLabel,
-                        defaultPointsCount: queryParameters.defaultPointsCount,
-                        defaultRotated: queryParameters.defaultRotated,
                     },
                 },
                 annotations: {
@@ -350,7 +322,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     instance: canvas,
                 },
                 colors,
-                workspace: effectiveWorkspace,
+                workspace,
             };
         }
         case AnnotationActionTypes.GET_JOB_FAILED: {
@@ -1266,30 +1238,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                         ...state.annotations.saving,
                         forceExit,
                     },
-                },
-            };
-        }
-        case AnnotationActionTypes.CHANGE_WORKSPACE: {
-            const { workspace } = action.payload;
-            if (state.canvas.activeControl !== ActiveControl.CURSOR && state.workspace !== Workspace.SINGLE_SHAPE) {
-                return state;
-            }
-            const nextStates = state.annotations.states.filter((_state) => !_state.isGroundTruth);
-
-            return {
-                ...state,
-                workspace,
-                annotations: {
-                    ...state.annotations,
-                    states: nextStates,
-                    renderData: getAnnotationsRenderData(nextStates, state.annotations.filters),
-                    activatedStateID: null,
-                    activatedAttributeID: null,
-
-                },
-                canvas: {
-                    ...state.canvas,
-                    activeControl: ActiveControl.CURSOR,
                 },
             };
         }

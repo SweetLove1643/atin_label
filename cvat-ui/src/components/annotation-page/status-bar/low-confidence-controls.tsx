@@ -14,7 +14,7 @@ import {
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { ObjectState } from 'cvat-core-wrapper';
-import { CombinedState, NavigationType, Workspace } from 'reducers';
+import { CombinedState, NavigationType } from 'reducers';
 import { isAbleToChangeFrame } from 'utils/annotation';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { ShortcutScope } from 'utils/enums';
@@ -49,12 +49,10 @@ function LowConfidenceControls(): JSX.Element {
     const dispatch = useDispatch<ThunkDispatch>();
     const store = useStore<CombinedState>();
     const busy = useRef(false);
-    const { keyMap, normalizedKeyMap, workspace } = useSelector((state: CombinedState) => ({
+    const { keyMap, normalizedKeyMap } = useSelector((state: CombinedState) => ({
         keyMap: state.shortcuts.keyMap,
         normalizedKeyMap: state.shortcuts.normalizedKeyMap,
-        workspace: state.annotation.workspace,
     }), shallowEqual);
-    const deletionAvailable = workspace !== Workspace.REVIEW;
 
     const getCandidates = (): ObjectState[] => {
         const { annotation: { annotations }, settings } = store.getState();
@@ -148,7 +146,7 @@ function LowConfidenceControls(): JSX.Element {
     const handlers: Partial<Record<keyof typeof componentShortcuts, (event?: KeyboardEvent) => void>> = {
         NEXT_LOW_CONFIDENCE_OBJECT: next,
         KEEP_LOW_CONFIDENCE_OBJECT: keep,
-        ...(deletionAvailable ? { DELETE_LOW_CONFIDENCE_OBJECT: remove } : {}),
+        DELETE_LOW_CONFIDENCE_OBJECT: remove,
     };
 
     return (
@@ -174,18 +172,16 @@ function LowConfidenceControls(): JSX.Element {
                     onClick={() => keep()}
                 />
             </CVATTooltip>
-            {deletionAvailable && (
-                <CVATTooltip title={`Delete and go to the next one ${normalizedKeyMap.DELETE_LOW_CONFIDENCE_OBJECT}`}>
-                    <Button
-                        className='cvat-low-confidence-delete-button'
-                        aria-label='Delete low-confidence object'
-                        type='text'
-                        size='small'
-                        icon={<DeleteOutlined />}
-                        onClick={() => remove()}
-                    />
-                </CVATTooltip>
-            )}
+            <CVATTooltip title={`Delete and go to the next one ${normalizedKeyMap.DELETE_LOW_CONFIDENCE_OBJECT}`}>
+                <Button
+                    className='cvat-low-confidence-delete-button'
+                    aria-label='Delete low-confidence object'
+                    type='text'
+                    size='small'
+                    icon={<DeleteOutlined />}
+                    onClick={() => remove()}
+                />
+            </CVATTooltip>
         </span>
     );
 }

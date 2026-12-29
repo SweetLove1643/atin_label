@@ -279,18 +279,6 @@
 .cvat-annotation-header-right-group {
     display: flex;
     justify-content: flex-end;
-
-    > div {
-        display: flex;
-        height: 48px;
-        align-items: center;
-        justify-content: center;
-        padding-right: 8px;
-    }
-}
-
-.cvat-workspace-selector {
-    width: 150px;
 }
 
 .cvat-job-info-modal-window {
@@ -598,21 +586,6 @@
 
     > svg {
         transform: scale(1.8);
-    }
-}
-
-.cvat-submit-review-dialog {
-    .ant-modal-body {
-        > div.ant-row:nth-child(2) {
-            > .ant-col {
-                width: 100%;
-
-                > div:nth-child(2) {
-                    margin-top: $grid-unit-size * 2;
-                    margin-bottom: $grid-unit-size * 2;
-                }
-            }
-        }
     }
 }
 

@@ -13,8 +13,8 @@ import {
     finalizePastedShapePoints,
 } from 'cvat-canvas-wrapper';
 import {
-    getCore, MLModel, JobType, Job, LabelType,
-    ObjectState, ObjectType, ShapeType, JobState, JobValidationLayout,
+    getCore, MLModel, Job, LabelType,
+    ObjectState, ObjectType, ShapeType, JobState,
     DimensionType, Source, AudioIntervalState, HistoryActions, SerializedData,
 } from 'cvat-core-wrapper';
 import logger, { EventScope } from 'cvat-logger';
@@ -41,11 +41,7 @@ interface AnnotationsParameters {
     filters: object[];
     frame: number;
     showAllInterpolationTracks: boolean;
-    showGroundTruth: boolean;
     jobInstance: Job;
-    groundTruthInstance: Job | null;
-    validationLayout: JobValidationLayout | null;
-    workspace: Workspace;
 }
 
 const cvat = getCore();
@@ -66,12 +62,10 @@ export function receiveAnnotationsParameters(): AnnotationsParameters {
             player: {
                 frame: { number: frame },
             },
-            job: { instance: jobInstance, groundTruthInfo: { groundTruthInstance, validationLayout } },
-            workspace,
+            job: { instance: jobInstance },
         },
         settings: {
             workspace: { showAllInterpolationTracks },
-            shapes: { showGroundTruth },
         },
     } = state;
 
@@ -79,11 +73,7 @@ export function receiveAnnotationsParameters(): AnnotationsParameters {
         filters,
         frame,
         jobInstance: jobInstance as Job,
-        groundTruthInstance,
-        validationLayout,
         showAllInterpolationTracks,
-        showGroundTruth,
-        workspace,
     };
 }
 
@@ -158,7 +148,6 @@ export enum AnnotationActionTypes {
     TOGGLE_Z_LAYERS_VISIBILITY = 'TOGGLE_Z_LAYERS_VISIBILITY',
     SEARCH_ANNOTATIONS_FAILED = 'SEARCH_ANNOTATIONS_FAILED',
     SEARCH_CHAPTERS_FAILED = 'SEARCH_CHAPTERS_FAILED',
-    CHANGE_WORKSPACE = 'CHANGE_WORKSPACE',
     SAVE_LOGS_SUCCESS = 'SAVE_LOGS_SUCCESS',
     SAVE_LOGS_FAILED = 'SAVE_LOGS_FAILED',
     INTERACT_WITH_CANVAS = 'INTERACT_WITH_CANVAS',
@@ -211,15 +200,6 @@ export function saveLogsAsync(): ThunkAction {
     };
 }
 
-export function changeWorkspace(workspace: Workspace): AnyAction {
-    return {
-        type: AnnotationActionTypes.CHANGE_WORKSPACE,
-        payload: {
-            workspace,
-        },
-    };
-}
-
 export function getDataFailed(error: Error): AnyAction {
     return {
         type: AnnotationActionTypes.GET_DATA_FAILED,
@@ -265,64 +245,6 @@ export function showZLayers(zOrders: number[]): AnyAction {
     };
 }
 
-function presentStatesAsGroundTruth(states: ObjectState[]): ObjectState[] {
-    return states.map((state: ObjectState) => new Proxy(state, {
-        get(_state, prop) {
-            if (prop === 'source') {
-                return Source.GT;
-            }
-
-            if (prop === 'isGroundTruth') {
-                return true;
-            }
-
-            return Reflect.get(_state, prop);
-        },
-        set(_state, prop, value) {
-            if (prop === 'source') {
-                return true;
-            }
-
-            return Reflect.set(_state, prop, value);
-        },
-    }));
-}
-
-const userUnlockedInReviewMode = new Set<number>();
-
-function lockStatesForReviewWorkspace(states: ObjectState[]): ObjectState[] {
-    return states.map((state: ObjectState) => new Proxy(state, {
-        get(target, prop) {
-            if (prop === 'lock') {
-                if (target.isGroundTruth) {
-                    return true;
-                }
-
-                // If user explicitly unlocked this object, return actual lock state
-                if (userUnlockedInReviewMode.has(target.clientID as number)) {
-                    return Reflect.get(target, prop);
-                }
-                return true;
-            }
-            return Reflect.get(target, prop);
-        },
-        set(target, prop, value) {
-            if (prop === 'lock') {
-                if (target.isGroundTruth) {
-                    return Reflect.set(target, prop, true);
-                }
-
-                if (!value) {
-                    userUnlockedInReviewMode.add(target.clientID as number);
-                } else {
-                    userUnlockedInReviewMode.delete(target.clientID as number);
-                }
-            }
-            return Reflect.set(target, prop, value);
-        },
-    }));
-}
-
 async function fetchAnnotations(predefinedFrame?: number): Promise<{
     states: CombinedState['annotation']['annotations']['states'];
     intervals: AudioIntervalState[];
@@ -330,34 +252,10 @@ async function fetchAnnotations(predefinedFrame?: number): Promise<{
 }> {
     const {
         filters, frame, showAllInterpolationTracks, jobInstance,
-        showGroundTruth, groundTruthInstance, validationLayout,
-        workspace,
     } = receiveAnnotationsParameters();
 
     const fetchFrame = typeof predefinedFrame === 'undefined' ? frame : predefinedFrame;
-    let states = await jobInstance.annotations.get(fetchFrame, showAllInterpolationTracks, filters);
-
-    if (jobInstance.type !== JobType.GROUND_TRUTH && showGroundTruth && groundTruthInstance) {
-        let gtFrame: number | null = fetchFrame;
-
-        if (validationLayout) {
-            gtFrame = await validationLayout.getRealFrame(gtFrame);
-        }
-
-        if (gtFrame !== null) {
-            let gtStates = await groundTruthInstance.annotations.get(gtFrame, showAllInterpolationTracks, filters);
-
-            if (workspace === Workspace.REVIEW) {
-                gtStates = presentStatesAsGroundTruth(gtStates);
-            }
-
-            states.push(...gtStates);
-        }
-    }
-
-    if (workspace === Workspace.REVIEW) {
-        states = lockStatesForReviewWorkspace(states);
-    }
+    const states = await jobInstance.annotations.get(fetchFrame, showAllInterpolationTracks, filters);
 
     const intervals = jobInstance.dimension === DimensionType.DIMENSION_1D ?
         await jobInstance.annotations.intervals(filters) : [];
@@ -443,7 +341,7 @@ export function updateCanvasBrushTools(config: {
 export function removeAnnotationsAsync(
     startFrame: number | undefined, stopFrame: number | undefined, delTrackKeyframesOnly: boolean,
 ): ThunkAction {
-    return async (dispatch: ThunkDispatch, getState: () => CombinedState): Promise<void> => {
+    return async (dispatch: ThunkDispatch): Promise<void> => {
         try {
             const { jobInstance } = receiveAnnotationsParameters();
             await jobInstance.annotations.clear({
@@ -455,10 +353,7 @@ export function removeAnnotationsAsync(
             await jobInstance.actions.clear();
             dispatch(fetchAnnotationsAsync());
 
-            const state = getState();
-            if (!state.annotation.job.groundTruthInfo.groundTruthInstance) {
-                getCore().config.globalObjectsCounter = 0;
-            }
+            getCore().config.globalObjectsCounter = 0;
 
             dispatch({
                 type: AnnotationActionTypes.REMOVE_JOB_ANNOTATIONS_SUCCESS,
@@ -1176,10 +1071,6 @@ export function changeFrameAsync(
                 history = await job.actions.get();
             }
 
-            if (state.annotation.workspace === Workspace.REVIEW) {
-                userUnlockedInReviewMode.clear();
-            }
-
             dispatch({
                 type: AnnotationActionTypes.CHANGE_FRAME_SUCCESS,
                 payload: {
@@ -1343,11 +1234,7 @@ export function closeJob(): ThunkAction {
     return async (dispatch: ThunkDispatch, getState): Promise<void> => {
         const state = getState();
         const { instance: canvasInstance } = state.annotation.canvas;
-        const { jobInstance, groundTruthInstance } = receiveAnnotationsParameters();
-
-        if (groundTruthInstance) {
-            await groundTruthInstance.close();
-        }
+        const { jobInstance } = receiveAnnotationsParameters();
 
         if (jobInstance) {
             await jobInstance.close();
@@ -1372,10 +1259,6 @@ export function getJobAsync({
     initialFilters: object[];
     queryParameters: {
         initialOpenGuide: boolean;
-        initialWorkspace: Workspace | null;
-        defaultLabel: string | null;
-        defaultPointsCount: number | null;
-        defaultRotated: boolean;
     }
 }): ThunkAction {
     return async (dispatch: ThunkDispatch, getState): Promise<void> => {
@@ -1409,18 +1292,7 @@ export function getJobAsync({
                 await loadCanvas3d();
             }
 
-            let gtJob: Job | null = null;
-            if (job.type === JobType.ANNOTATION || job.type === JobType.REPLICA) {
-                try {
-                    [gtJob] = await cvat.jobs.get({ taskID, type: JobType.GROUND_TRUTH });
-                } catch (_e) {
-                    // gtJob is not available for workers
-                    // do nothing
-                }
-            }
-
-            // frame query parameter does not work for GT job
-            const frameNumber = Number.isInteger(initialFrame) && gtJob?.id !== job.id ?
+            const frameNumber = Number.isInteger(initialFrame) ?
                 initialFrame as number :
                 (await job.frames.search(
                     { notDeleted: !showDeletedFrames }, job.startFrame, job.stopFrame,
@@ -1443,14 +1315,6 @@ export function getJobAsync({
             const issues = await job.issues();
             const colors = [...cvat.enums.colors];
 
-            let groundTruthJobFramesMeta = null;
-            let validationLayout = null;
-            if (gtJob) {
-                await gtJob.annotations.clear({ reload: true }); // fetch gt annotations from the server
-                groundTruthJobFramesMeta = await cvat.frames.getMeta('job', gtJob.id);
-                validationLayout = await job.validationLayout();
-            }
-
             await job.logger.log(EventScope.loadJob, { duration: Date.now() - start });
 
             const openTime = Date.now();
@@ -1462,9 +1326,6 @@ export function getJobAsync({
                     frameNumbers,
                     jobMeta,
                     queryParameters,
-                    groundTruthInstance: gtJob || null,
-                    groundTruthJobFramesMeta,
-                    validationLayout,
                     issues,
                     frameNumber,
                     frameFilename: frameData?.filename,
@@ -1647,15 +1508,11 @@ async function updateObjectsLayers(
     dispatch: ThunkDispatch,
     update: (jobInstance: Job) => Promise<ObjectState[]>,
 ): Promise<void> {
-    const { jobInstance, workspace } = receiveAnnotationsParameters();
+    const { jobInstance } = receiveAnnotationsParameters();
     try {
-        let updatedStates = await update(jobInstance);
+        const updatedStates = await update(jobInstance);
         if (!updatedStates.length) {
             return;
-        }
-
-        if (workspace === Workspace.REVIEW) {
-            updatedStates = lockStatesForReviewWorkspace(updatedStates);
         }
 
         dispatch(activateObject(null, null, null));
@@ -1671,7 +1528,7 @@ async function updateObjectsLayers(
 
 export function updateAnnotationsAsync(statesToUpdate: ObjectState[], batch = false): ThunkAction {
     return async (dispatch: ThunkDispatch, getState): Promise<void> => {
-        const { jobInstance, workspace } = receiveAnnotationsParameters();
+        const { jobInstance } = receiveAnnotationsParameters();
         try {
             if (statesToUpdate.some((state): boolean => state.updateFlags.zOrder)) {
                 // deactivate object to visualize changes immediately (UX)
@@ -1690,11 +1547,7 @@ export function updateAnnotationsAsync(statesToUpdate: ObjectState[], batch = fa
             }
 
             const promises = statesToSave.map((objectState) => objectState.save());
-            let states = await Promise.all(promises);
-
-            if (workspace === Workspace.REVIEW) {
-                states = lockStatesForReviewWorkspace(states);
-            }
+            const states = await Promise.all(promises);
 
             const needToUpdateAll = states
                 .some((state) => state.shapeType === ShapeType.MASK || state.parentID !== null);
@@ -1771,24 +1624,6 @@ export function compactLayersAsync(frame: number): ThunkAction {
             dispatch,
             (jobInstance) => jobInstance.annotations.compactLayers(frame),
         );
-    };
-}
-
-export function changeWorkspaceAsync(workspace: Workspace): ThunkAction {
-    return async (dispatch: ThunkDispatch, getState): Promise<void> => {
-        const state = getState();
-        const { workspace: currentWorkspace } = state.annotation;
-
-        if (currentWorkspace === Workspace.REVIEW && workspace !== Workspace.REVIEW) {
-            userUnlockedInReviewMode.clear();
-        }
-
-        dispatch(changeWorkspace(workspace));
-
-        // Re-fetch annotations to apply or remove the Proxy wrapper
-        if (currentWorkspace === Workspace.REVIEW || workspace === Workspace.REVIEW) {
-            dispatch(fetchAnnotationsAsync());
-        }
     };
 }
 

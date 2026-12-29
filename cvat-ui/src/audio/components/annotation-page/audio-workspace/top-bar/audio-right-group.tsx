@@ -5,7 +5,6 @@
 import React, { useEffect, useCallback } from 'react';
 import { Col } from 'antd/lib/grid';
 import Icon, { InfoCircleOutlined } from '@ant-design/icons';
-import Select from 'antd/lib/select';
 import Button from 'antd/lib/button';
 import Modal from 'antd/lib/modal';
 import notification from 'antd/lib/notification';
@@ -13,7 +12,6 @@ import notification from 'antd/lib/notification';
 import { FilterIcon, FullscreenIcon, GuideIcon } from 'icons';
 import config from 'config';
 import { Job, JobStage, JobState } from 'cvat-core-wrapper';
-import { Workspace } from 'reducers';
 
 import MDEditor from '@uiw/react-md-editor';
 import rehypeSanitize from 'rehype-sanitize';
@@ -21,9 +19,7 @@ import rehypeSanitize from 'rehype-sanitize';
 interface Props {
     showStatistics(): void;
     showFilters(): void;
-    changeWorkspace(workspace: Workspace): void;
     jobInstance: Job;
-    workspace: Workspace;
     annotationFilters: object[];
     initialOpenGuide: boolean;
 }
@@ -31,9 +27,7 @@ interface Props {
 function AudioRightGroup(props: Props): JSX.Element {
     const {
         showStatistics,
-        changeWorkspace,
         showFilters,
-        workspace,
         jobInstance,
         annotationFilters,
         initialOpenGuide,
@@ -147,18 +141,6 @@ function AudioRightGroup(props: Props): JSX.Element {
                 <Icon component={FilterIcon} />
                 Filters
             </Button>
-            <div>
-                <Select
-                    popupClassName='cvat-workspace-selector-dropdown'
-                    className='cvat-workspace-selector'
-                    onChange={changeWorkspace}
-                    value={workspace}
-                >
-                    <Select.Option key={Workspace.AUDIO} value={Workspace.AUDIO}>
-                        {Workspace.AUDIO}
-                    </Select.Option>
-                </Select>
-            </div>
         </Col>
     );
 }

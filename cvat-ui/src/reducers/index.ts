@@ -11,7 +11,7 @@ import { OrientationVisibility } from 'cvat-canvas3d-wrapper';
 import {
     MLModel, Organization, Job, Task, Project, Label, User,
     FramesMetaData, RQStatus, Event, Invitation, SerializedAPISchema,
-    Request, JobValidationLayout, ObjectState,
+    Request, ObjectState,
     AboutData, ShapeType, ObjectType, ApiToken, AudioIntervalState,
     Membership, AnnotationFormats, CloudStorage,
     HubModelRecord, HubSystemInfo,
@@ -667,11 +667,9 @@ export interface NotificationsState {
             resetError: null | ErrorState;
         };
         review: {
-            finishingIssue: null | ErrorState;
             resolvingIssue: null | ErrorState;
             reopeningIssue: null | ErrorState;
             commentingIssue: null | ErrorState;
-            submittingReview: null | ErrorState;
             deletingIssue: null | ErrorState;
         };
         exporting: {
@@ -773,7 +771,6 @@ export enum ActiveControl {
     SPLIT = 'split',
     SLICE = 'slice',
     EDIT = 'edit',
-    OPEN_ISSUE = 'open_issue',
     AI_TOOLS = 'ai_tools',
     AUDIO_REGION_CREATE = 'audio_region_create',
     AUDIO_REGION_RECORD = 'audio_region_record',
@@ -852,15 +849,7 @@ export interface AnnotationState {
         frameNumbers: number[];
         queryParameters: {
             initialOpenGuide: boolean;
-            defaultLabel: string | null;
-            defaultPointsCount: number | null;
-            defaultRotated: boolean;
         };
-        groundTruthInfo: {
-            validationLayout: JobValidationLayout | null;
-            groundTruthJobFramesMeta: FramesMetaData | null;
-            groundTruthInstance: Job | null;
-        },
         attributes: Record<number, any[]>;
         fetching: boolean;
         saving: boolean;
@@ -957,10 +946,6 @@ export interface AnnotationState {
 export enum Workspace {
     STANDARD3D = 'Standard 3D',
     STANDARD = 'Standard',
-    ATTRIBUTES = 'Attribute annotation',
-    SINGLE_SHAPE = 'Single shape',
-    TAGS = 'Tag annotation',
-    REVIEW = 'Review',
     AUDIO = 'Audio annotation',
 }
 
@@ -1035,7 +1020,6 @@ export interface ShapesSettingsState {
     outlineColor: string;
     showBitmap: boolean;
     showProjections: boolean;
-    showGroundTruth: boolean;
     orientationVisibility: OrientationVisibility;
 }
 
@@ -1054,29 +1038,12 @@ export interface ShortcutsState {
     defaultState: Record<string, KeyMapItem>
 }
 
-export enum ReviewStatus {
-    ACCEPTED = 'accepted',
-    REJECTED = 'rejected',
-    REVIEW_FURTHER = 'review_further',
-}
-
-export enum NewIssueSource {
-    ISSUE_TOOL = 'tool',
-    QUICK_ISSUE = 'quick_issue',
-}
-
 export interface ReviewState {
     issues: any[];
     frameIssues: any[];
-    latestComments: string[];
-    newIssue: {
-        position: number[] | null;
-        source: NewIssueSource | null;
-    }
     issuesHidden: boolean;
     issuesResolvedHidden: boolean;
     fetching: {
-        jobId: number | null;
         issueId: number | null;
     };
 }

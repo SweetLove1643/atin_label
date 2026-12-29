@@ -3,7 +3,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-import config from 'config';
 import { AnnotationActionTypes } from 'actions/annotation-actions';
 import { ReviewActionTypes } from 'actions/review-actions';
 import { AuthActionTypes } from 'actions/auth-actions';
@@ -12,16 +11,10 @@ import { ReviewState } from '.';
 
 const defaultState: ReviewState = {
     issues: [],
-    latestComments: [],
     frameIssues: [],
-    newIssue: {
-        position: null,
-        source: null,
-    },
     issuesHidden: false,
     issuesResolvedHidden: false,
     fetching: {
-        jobId: null,
         issueId: null,
     },
 };
@@ -48,80 +41,12 @@ export default function (state: ReviewState = defaultState, action: any): Review
                 frameIssues,
             };
         }
-        case AnnotationActionTypes.CHANGE_FRAME:
-        case ReviewActionTypes.CANCEL_ISSUE:
-        case AnnotationActionTypes.DELETE_FRAME_SUCCESS: {
-            return {
-                ...state,
-                newIssue: {
-                    position: null,
-                    source: null,
-                },
-            };
-        }
-        case ReviewActionTypes.SUBMIT_REVIEW: {
-            const { jobId } = action.payload;
-            return {
-                ...state,
-                fetching: {
-                    ...state.fetching,
-                    jobId,
-                },
-            };
-        }
-        case ReviewActionTypes.SUBMIT_REVIEW_SUCCESS:
-        case ReviewActionTypes.SUBMIT_REVIEW_FAILED: {
-            return {
-                ...state,
-                fetching: {
-                    ...state.fetching,
-                    jobId: null,
-                },
-            };
-        }
         case AnnotationActionTypes.CHANGE_FRAME_SUCCESS: {
             const { number: frame } = action.payload;
 
             return {
                 ...state,
                 frameIssues: state.issues.filter((issue: any): boolean => issue.frame === frame),
-            };
-        }
-        case ReviewActionTypes.START_ISSUE: {
-            const { position, source } = action.payload;
-            return {
-                ...state,
-                newIssue: {
-                    position,
-                    source,
-                },
-            };
-        }
-        case ReviewActionTypes.FINISH_ISSUE_SUCCESS: {
-            const { frame, issue } = action.payload;
-            const issues = [...state.issues, issue];
-            const frameIssues = issues.filter((_issue: any): boolean => _issue.frame === frame);
-
-            return {
-                ...state,
-                latestComments: state.latestComments.includes(issue.comments[0].message) ?
-                    state.latestComments :
-                    Array.from(
-                        new Set(
-                            [...state.latestComments, issue.comments[0].message].filter(
-                                (message: string): boolean => ![
-                                    config.QUICK_ISSUE_INCORRECT_POSITION_TEXT,
-                                    config.QUICK_ISSUE_INCORRECT_ATTRIBUTE_TEXT,
-                                ].includes(message),
-                            ),
-                        ),
-                    ).slice(-config.LATEST_COMMENTS_SHOWN_QUICK_ISSUE),
-                frameIssues,
-                issues,
-                newIssue: {
-                    position: null,
-                    source: null,
-                },
             };
         }
         case ReviewActionTypes.COMMENT_ISSUE:

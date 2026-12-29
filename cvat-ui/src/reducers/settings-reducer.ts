@@ -21,7 +21,6 @@ const defaultState: SettingsState = {
         outlineColor: '#000000',
         showBitmap: false,
         showProjections: false,
-        showGroundTruth: false,
         orientationVisibility: {
             x: false,
             y: false,
@@ -119,15 +118,6 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
                 shapes: {
                     ...state.shapes,
                     colorBy: action.payload.colorBy,
-                },
-            };
-        }
-        case SettingsActionTypes.CHANGE_SHOW_GROUND_TRUTH: {
-            return {
-                ...state,
-                shapes: {
-                    ...state.shapes,
-                    showGroundTruth: action.payload.showGroundTruth,
                 },
             };
         }
@@ -481,19 +471,6 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
             return {
                 ...state,
                 imageFilters: filters,
-                shapes: {
-                    ...state.shapes,
-                    showGroundTruth: false,
-                },
-            };
-        }
-        case AnnotationActionTypes.CHANGE_WORKSPACE: {
-            return {
-                ...state,
-                shapes: {
-                    ...state.shapes,
-                    showGroundTruth: false,
-                },
             };
         }
         case AuthActionTypes.LOGOUT_SUCCESS: {

@@ -8,7 +8,6 @@ import { withRouter } from 'react-router';
 import { RouteComponentProps } from 'react-router-dom';
 
 import {
-    changeWorkspaceAsync,
     collectStatisticsAsync,
     saveAnnotationsAsync,
     setForceExitAnnotationFlag as setForceExitAnnotationFlagAction,
@@ -51,7 +50,6 @@ interface DispatchToProps {
     audioUndo(): void;
     audioRedo(): void;
     setForceExitAnnotationFlag(forceExit: boolean): void;
-    changeWorkspace(workspace: Workspace): void;
     onAudioPlayPause(): void;
     onAudioSeek(request: AudioSeekRequest): void;
 }
@@ -120,9 +118,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         },
         audioRedo(): void {
             dispatch(audioRedoAsync());
-        },
-        changeWorkspace(workspace: Workspace): void {
-            dispatch(changeWorkspaceAsync(workspace));
         },
         setForceExitAnnotationFlag(forceExit: boolean): void {
             dispatch(setForceExitAnnotationFlagAction(forceExit));
@@ -198,14 +193,6 @@ class AudioTopBarContainer extends React.PureComponent<Props> {
         if (redoAction) audioRedo();
     };
 
-    private changeWorkspace = (workspace: Workspace): void => {
-        const { changeWorkspace } = this.props;
-        changeWorkspace(workspace);
-        if (window.document.activeElement) {
-            (window.document.activeElement as HTMLElement).blur();
-        }
-    };
-
     private beforeUnloadCallback = (event: BeforeUnloadEvent): string | undefined => {
         const {
             jobInstance, forceExit, setForceExitAnnotationFlag, frameNumber,
@@ -273,7 +260,6 @@ class AudioTopBarContainer extends React.PureComponent<Props> {
                 audioDuration={audioDuration ?? 0}
                 annotationFilters={annotationFilters}
                 initialOpenGuide={initialOpenGuide}
-                changeWorkspace={this.changeWorkspace}
                 showFilters={showFilters}
                 showStatistics={() => showStatistics(jobInstance)}
                 onUndoClick={this.undo}

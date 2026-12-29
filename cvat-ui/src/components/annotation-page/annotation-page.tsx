@@ -11,12 +11,8 @@ import Button from 'antd/lib/button';
 
 import './styles.scss';
 import { DimensionType, Job, LabelType } from 'cvat-core-wrapper';
-import AttributeAnnotationWorkspace from 'components/annotation-page/attribute-annotation-workspace/attribute-annotation-workspace';
-import SingleShapeWorkspace from 'components/annotation-page/single-shape-workspace/single-shape-workspace';
-import ReviewAnnotationsWorkspace from 'components/annotation-page/review-workspace/review-workspace';
 import StandardWorkspaceComponent from 'components/annotation-page/standard-workspace/standard-workspace';
 import StandardWorkspace3DComponent from 'components/annotation-page/standard3D-workspace/standard3D-workspace';
-import TagAnnotationWorkspace from 'components/annotation-page/tag-annotation-workspace/tag-annotation-workspace';
 import FiltersModalComponent from 'components/annotation-page/top-bar/filters-modal';
 import { JobNotFoundComponent } from 'components/common/not-found';
 import StatisticsModalComponent from 'components/annotation-page/top-bar/statistics-modal';
@@ -167,17 +163,12 @@ export default function AnnotationPageComponent(props: Props): JSX.Element {
                 <AnnotationTopBarContainer />
             </Layout.Header>
             <Layout.Content className='cvat-annotation-layout-content'>
-                {workspace === Workspace.STANDARD3D && <StandardWorkspace3DComponent />}
-                {workspace === Workspace.STANDARD && <StandardWorkspaceComponent />}
-                {workspace === Workspace.SINGLE_SHAPE && <SingleShapeWorkspace />}
-                {workspace === Workspace.ATTRIBUTES && <AttributeAnnotationWorkspace />}
-                {workspace === Workspace.TAGS && <TagAnnotationWorkspace />}
-                {workspace === Workspace.REVIEW && <ReviewAnnotationsWorkspace />}
+                {workspace === Workspace.STANDARD3D ? <StandardWorkspace3DComponent /> : <StandardWorkspaceComponent />}
             </Layout.Content>
             <StatusBar />
             {job.dimension === DimensionType.DIMENSION_2D &&
-                [Workspace.STANDARD, Workspace.REVIEW].includes(workspace) &&
-                <PolySimplifyController key={workspace} />}
+                workspace === Workspace.STANDARD &&
+                <PolySimplifyController />}
             <FiltersModalComponent />
             <StatisticsModalComponent />
             <SearchFramesModal />

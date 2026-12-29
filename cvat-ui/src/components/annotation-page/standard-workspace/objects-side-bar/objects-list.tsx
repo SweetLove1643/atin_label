@@ -85,7 +85,6 @@ interface Props {
     visibleSkeletonElements: Record<number, number[]>;
     switchLockAllShortcut: string;
     switchHiddenAllShortcut: string;
-    showGroundTruth: boolean;
     changeStatesOrdering(value: StatesOrdering): void;
     selectLayer(zOrder: number): void;
     toggleLayersVisibility(zOrders: number[]): void;
@@ -98,7 +97,6 @@ interface Props {
     expandAllStates(): void;
     hideAllStates(): void;
     showAllStates(): void;
-    changeShowGroundTruth(): void;
     selectObjects(clientIDs: number[]): void;
 }
 
@@ -117,7 +115,6 @@ function ObjectListComponent(props: Props): JSX.Element {
         visibleSkeletonElements,
         switchLockAllShortcut,
         switchHiddenAllShortcut,
-        showGroundTruth,
         changeStatesOrdering,
         selectLayer,
         toggleLayersVisibility,
@@ -130,7 +127,6 @@ function ObjectListComponent(props: Props): JSX.Element {
         expandAllStates,
         hideAllStates,
         showAllStates,
-        changeShowGroundTruth,
         selectObjects,
     } = props;
     const multiSelectionSupported = isMultiSelectionSupported(workspace);
@@ -590,14 +586,12 @@ function ObjectListComponent(props: Props): JSX.Element {
     return (
         <div className='cvat-objects-sidebar-object-list'>
             <ObjectListHeader
-                workspace={workspace}
                 statesHidden={statesHidden}
                 statesLocked={statesLocked}
                 statesCollapsed={statesCollapsedAll}
                 statesOrdering={statesOrdering}
                 switchLockAllShortcut={switchLockAllShortcut}
                 switchHiddenAllShortcut={switchHiddenAllShortcut}
-                showGroundTruth={showGroundTruth}
                 count={objectStates.length}
                 changeStatesOrdering={changeStatesOrdering}
                 lockAllStates={lockAllStates}
@@ -606,7 +600,6 @@ function ObjectListComponent(props: Props): JSX.Element {
                 expandAllStates={expandAllStates}
                 hideAllStates={hideAllStates}
                 showAllStates={showAllStates}
-                changeShowGroundTruth={changeShowGroundTruth}
             />
             <div
                 className={`cvat-objects-sidebar-states-list ${

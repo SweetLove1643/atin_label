@@ -11,7 +11,6 @@ import message from 'antd/lib/message';
 
 import {
     changeFrameAsync,
-    changeWorkspaceAsync,
     setHoveredChapter as setHoveredChapterAction,
     collectStatisticsAsync,
     deleteFrameAsync,
@@ -38,7 +37,7 @@ import {
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
 import { FramesMetaData, Job } from 'cvat-core-wrapper';
 import {
-    ActiveControl, CombinedState, FrameSpeed, NavigationType, Workspace,
+    ActiveControl, CombinedState, FrameSpeed, NavigationType,
 } from 'reducers';
 import { isAbleToChangeFrame, jobHasUnsavedChanges } from 'utils/annotation';
 import { KeyMap } from 'utils/mousetrap-react';
@@ -69,7 +68,6 @@ interface StateToProps {
     autoSave: boolean;
     autoSaveInterval: number;
     showDeletedFrames: boolean;
-    workspace: Workspace;
     keyMap: KeyMap;
     normalizedKeyMap: Record<string, string>;
     canvasInstance: Canvas | Canvas3d;
@@ -111,7 +109,6 @@ interface DispatchToProps {
         frameTo: number,
     ): void;
     setForceExitAnnotationFlag(forceExit: boolean): void;
-    changeWorkspace(workspace: Workspace): void;
     setHoveredChapter(id: number | null): void;
     deleteFrame(frame: number): void;
     restoreFrame(frame: number): void;
@@ -152,7 +149,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
                 },
             },
             drawing: { activeRectDrawingMethod: rectDrawingMethod },
-            workspace,
         },
         settings: {
             player: { frameSpeed, frameStep, showDeletedFrames },
@@ -196,7 +192,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         autoSave,
         autoSaveInterval,
         showDeletedFrames,
-        workspace,
         keyMap,
         normalizedKeyMap,
         canvasInstance: canvasInstance as NonNullable<typeof canvasInstance>,
@@ -266,9 +261,6 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
                     message.info('No more frames match the frame filter');
                 }
             });
-        },
-        changeWorkspace(workspace: Workspace): void {
-            dispatch(changeWorkspaceAsync(workspace));
         },
         setHoveredChapter(id: number | null) {
             dispatch(setHoveredChapterAction(id));
@@ -700,14 +692,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
         restoreFrame(frameNumber);
     };
 
-    private changeWorkspace = (workspace: Workspace): void => {
-        const { changeWorkspace } = this.props;
-        changeWorkspace(workspace);
-        if (window.document.activeElement) {
-            (window.document.activeElement as HTMLElement).blur();
-        }
-    };
-
     private readonly setHoveredChapter = (id: number | null): void => {
         const { setHoveredChapter } = this.props;
         setHoveredChapter(id);
@@ -779,7 +763,6 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
             canvasUndoAction,
             canvasRedoAction,
             canvasHistorySource,
-            workspace,
             keyMap,
             ranges,
             normalizedKeyMap,
@@ -824,12 +807,10 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 onCopyFilenameIconClick={this.onCopyFilenameIconClick}
                 onDeleteFrame={this.onDeleteFrame}
                 onRestoreFrame={this.onRestoreFrame}
-                changeWorkspace={this.changeWorkspace}
                 switchShowSearchPallet={switchShowSearchPallet}
                 showSearchFrameByName={showSearchFrameByName}
                 switchNavigationBlocked={switchNavigationBlocked}
                 keyMap={keyMap}
-                workspace={workspace}
                 playing={playing}
                 chapters={chapters}
                 hoveredChapter={hoveredChapter}

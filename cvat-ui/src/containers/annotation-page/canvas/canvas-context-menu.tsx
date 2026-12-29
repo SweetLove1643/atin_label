@@ -7,12 +7,11 @@ import React from 'react';
 
 import { connect } from 'react-redux';
 import {
-    CombinedState, ContextMenuType, NewIssueSource, Workspace,
+    CombinedState, ContextMenuType,
 } from 'reducers';
 
 import CanvasContextMenuComponent from 'components/annotation-page/canvas/views/canvas2d/canvas-context-menu';
-import { copyShape, pasteShapeAsync, updateCanvasContextMenu } from 'actions/annotation-actions';
-import { reviewActions, finishIssueAsync } from 'actions/review-actions';
+import { updateCanvasContextMenu } from 'actions/annotation-actions';
 import { ThunkDispatch } from 'utils/redux';
 import { Canvas } from 'cvat-canvas-wrapper';
 import { ObjectState, ShapeType } from 'cvat-core-wrapper';
@@ -27,8 +26,6 @@ interface StateToProps {
     left: number;
     type: ContextMenuType;
     collapsed: boolean | undefined;
-    workspace: Workspace;
-    latestComments: string[];
     activatedStateID: number | null;
 }
 
@@ -37,9 +34,6 @@ interface DispatchToProps {
         visible: boolean, left: number, top: number,
         pointID: number | null, type?: ContextMenuType,
     ): void;
-    onStartIssue(position: number[]): void;
-    openIssue(position: number[], message: string): void;
-    onCopyObject(objectState: ObjectState): void;
 }
 
 function mapStateToProps(state: CombinedState): StateToProps {
@@ -55,9 +49,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
                 },
                 ready,
             },
-            workspace,
         },
-        review: { latestComments },
     } = state;
 
     let objectState = objectStates.find((_state: ObjectState) => {
@@ -81,8 +73,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         left,
         top,
         type,
-        workspace,
-        latestComments,
     };
 }
 
@@ -93,19 +83,6 @@ function mapDispatchToProps(dispatch: ThunkDispatch): DispatchToProps {
             pointID: number | null, type?: ContextMenuType,
         ): void {
             dispatch(updateCanvasContextMenu(visible, left, top, pointID, type));
-        },
-        onStartIssue(position: number[]): void {
-            dispatch(reviewActions.startIssue(position));
-            dispatch(updateCanvasContextMenu(false, 0, 0));
-        },
-        openIssue(position: number[], message: string): void {
-            dispatch(reviewActions.startIssue(position, NewIssueSource.QUICK_ISSUE));
-            dispatch(finishIssueAsync(message));
-            dispatch(updateCanvasContextMenu(false, 0, 0));
-        },
-        onCopyObject(objectState: ObjectState): void {
-            dispatch(copyShape(objectState));
-            dispatch(pasteShapeAsync());
         },
     };
 }
@@ -317,11 +294,6 @@ class CanvasContextMenuContainer extends React.PureComponent<Props, State> {
             contextMenuParentID,
             objectStates,
             type,
-            workspace,
-            latestComments,
-            onStartIssue,
-            openIssue,
-            onCopyObject,
         } = this.props;
 
         return (
@@ -334,11 +306,6 @@ class CanvasContextMenuContainer extends React.PureComponent<Props, State> {
                     top={top}
                     visible={visible}
                     objectStates={objectStates}
-                    workspace={workspace}
-                    latestComments={latestComments}
-                    onStartIssue={onStartIssue}
-                    openIssue={openIssue}
-                    onCopyObject={onCopyObject}
                 />
             ) : null
         );

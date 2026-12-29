@@ -4,16 +4,14 @@
 // SPDX-License-Identifier: MIT
 
 import './styles.scss';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
 
-import { ActiveControl, CombinedState, NewIssueSource } from 'reducers';
+import { CombinedState } from 'reducers';
 
 import { commentIssueAsync, resolveIssueAsync, reopenIssueAsync } from 'actions/review-actions';
-import { Canvas, CanvasMode } from 'cvat-canvas-wrapper';
-import { updateActiveControl } from 'actions/annotation-actions';
-import CreateIssueDialog from './create-issue-dialog';
+import { Canvas } from 'cvat-canvas-wrapper';
 import HiddenIssueLabel from './hidden-issue-label';
 import IssueDialog from './issue-dialog';
 
@@ -26,8 +24,6 @@ export default function IssueAggregatorComponent(): JSX.Element | null {
         issuesResolvedHidden,
         canvasInstance,
         canvasIsReady,
-        newIssuePosition,
-        newIssueSource,
         issueFetching,
     } = useSelector((state: CombinedState) => ({
         frameIssues: state.review.frameIssues,
@@ -35,8 +31,6 @@ export default function IssueAggregatorComponent(): JSX.Element | null {
         issuesResolvedHidden: state.review.issuesResolvedHidden,
         canvasInstance: state.annotation.canvas.instance,
         canvasIsReady: state.annotation.canvas.ready,
-        newIssuePosition: state.review.newIssue.position,
-        newIssueSource: state.review.newIssue.source,
         issueFetching: state.review.fetching.issueId,
     }), shallowEqual);
 
@@ -47,13 +41,6 @@ export default function IssueAggregatorComponent(): JSX.Element | null {
 
     const issueLabels: JSX.Element[] = [];
     const issueDialogs: JSX.Element[] = [];
-
-    const onCreateIssue = useCallback(() => {
-        if (canvasReady && canvasInstance.mode() === CanvasMode.SELECT_REGION) {
-            canvasInstance.selectRegion(false);
-            dispatch(updateActiveControl(ActiveControl.CURSOR));
-        }
-    }, [canvasReady, canvasInstance]);
 
     useEffect(() => {
         if (canvasReady) {
@@ -96,25 +83,9 @@ export default function IssueAggregatorComponent(): JSX.Element | null {
                     return acc;
                 }, {}) : {};
 
-            if (newIssuePosition) {
-                // regions[0] is always empty because key is an id of an issue (<0, >0 are possible)
-                regions[0] = {
-                    points: newIssuePosition,
-                    hidden: false,
-                };
-            }
-
             canvasInstance.setupIssueRegions(regions);
-
-            if (newIssuePosition) {
-                setExpandedIssue(null);
-                const element = window.document.getElementById('cvat_canvas_issue_region_0');
-                if (element) {
-                    element.style.display = 'block';
-                }
-            }
         }
-    }, [newIssuePosition, frameIssues, issuesResolvedHidden, issuesHidden, canvasReady]);
+    }, [frameIssues, issuesResolvedHidden, issuesHidden, canvasReady]);
 
     if (!canvasReady || !geometry) {
         return null;
@@ -195,27 +166,8 @@ export default function IssueAggregatorComponent(): JSX.Element | null {
         }
     }
 
-    const translated = newIssuePosition ? newIssuePosition.map((coord: number): number => coord + geometry.offset) : [];
-    const createLeft = translated.length ?
-        Math.max(...translated.filter((_: number, idx: number): boolean => idx % 2 === 0)) :
-        null;
-    const createTop = translated.length ?
-        Math.min(...translated.filter((_: number, idx: number): boolean => idx % 2 !== 0)) :
-        null;
-
     return (
         <>
-            {newIssueSource === NewIssueSource.ISSUE_TOOL && createLeft !== null && createTop !== null ? (
-                <CreateIssueDialog
-                    top={createTop}
-                    left={createLeft}
-                    angle={-geometry.angle}
-                    scale={1 / geometry.scale}
-                    onCreateIssue={onCreateIssue}
-                    canvasRect={canvasRect}
-                    clientCoordinates={canvasInstance.translateFromSVG([createLeft, createTop]) as [number, number]}
-                />
-            ) : null}
             {issueDialogs}
             {issueLabels}
         </>

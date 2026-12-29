@@ -2,14 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React, { CSSProperties } from 'react';
+import React from 'react';
 import { Col } from 'antd/lib/grid';
 import Icon from '@ant-design/icons';
 import Popover from 'antd/lib/popover';
 
 import CVATTooltip from 'components/common/cvat-tooltip';
 import GlobalHotKeys, { KeyMap } from 'utils/mousetrap-react';
-import { NavigationType, Workspace } from 'reducers';
+import { NavigationType } from 'reducers';
 import {
     BackJumpIcon,
     FirstIcon,
@@ -41,7 +41,6 @@ interface Props {
     backwardShortcut: string;
     chapters: Chapter[];
     keyMap: KeyMap;
-    workspace: Workspace;
     navigationType: NavigationType;
     onSwitchPlay(): void;
     onPrevFrame(): void;
@@ -127,7 +126,6 @@ function PlayerButtons(props: Props): JSX.Element {
         keyMap,
         chapters,
         navigationType,
-        workspace,
         onSwitchPlay,
         onPrevFrame,
         onNextFrame,
@@ -142,7 +140,7 @@ function PlayerButtons(props: Props): JSX.Element {
         onSelectChapter,
     } = props;
 
-    const handlers: Partial<Record<keyof typeof componentShortcuts, ((event?: KeyboardEvent) => void)>> = {
+    const handlers: Record<keyof typeof componentShortcuts, ((event?: KeyboardEvent) => void)> = {
         NEXT_FRAME: (event: KeyboardEvent | undefined) => {
             event?.preventDefault();
             onNextFrame();
@@ -151,36 +149,34 @@ function PlayerButtons(props: Props): JSX.Element {
             event?.preventDefault();
             onPrevFrame();
         },
-        ...(workspace !== Workspace.SINGLE_SHAPE ? {
-            FORWARD_FRAME: (event: KeyboardEvent | undefined) => {
-                event?.preventDefault();
-                onForward();
-            },
-            BACKWARD_FRAME: (event: KeyboardEvent | undefined) => {
-                event?.preventDefault();
-                onBackward();
-            },
-            SEARCH_FORWARD: (event: KeyboardEvent | undefined) => {
-                event?.preventDefault();
-                onSearchAnnotations('forward');
-            },
-            SEARCH_BACKWARD: (event: KeyboardEvent | undefined) => {
-                event?.preventDefault();
-                onSearchAnnotations('backward');
-            },
-            CHAPTER_BACKWARD: (event: KeyboardEvent | undefined) => {
-                event?.preventDefault();
-                onSearchChapters('backward');
-            },
-            CHAPTER_FORWARD: (event: KeyboardEvent | undefined) => {
-                event?.preventDefault();
-                onSearchChapters('forward');
-            },
-            PLAY_PAUSE: (event: KeyboardEvent | undefined) => {
-                event?.preventDefault();
-                onSwitchPlay();
-            },
-        } : {}),
+        FORWARD_FRAME: (event: KeyboardEvent | undefined) => {
+            event?.preventDefault();
+            onForward();
+        },
+        BACKWARD_FRAME: (event: KeyboardEvent | undefined) => {
+            event?.preventDefault();
+            onBackward();
+        },
+        SEARCH_FORWARD: (event: KeyboardEvent | undefined) => {
+            event?.preventDefault();
+            onSearchAnnotations('forward');
+        },
+        SEARCH_BACKWARD: (event: KeyboardEvent | undefined) => {
+            event?.preventDefault();
+            onSearchAnnotations('backward');
+        },
+        CHAPTER_BACKWARD: (event: KeyboardEvent | undefined) => {
+            event?.preventDefault();
+            onSearchChapters('backward');
+        },
+        CHAPTER_FORWARD: (event: KeyboardEvent | undefined) => {
+            event?.preventDefault();
+            onSearchChapters('forward');
+        },
+        PLAY_PAUSE: (event: KeyboardEvent | undefined) => {
+            event?.preventDefault();
+            onSwitchPlay();
+        },
     };
 
     // the last two are set by the frame filter in the status bar
@@ -234,11 +230,6 @@ function PlayerButtons(props: Props): JSX.Element {
         nextButtonTooltipMessage = nextChapterText;
     }
 
-    const navIconStyle: CSSProperties = workspace === Workspace.SINGLE_SHAPE ? {
-        pointerEvents: 'none',
-        opacity: 0.5,
-    } : {};
-
     return (
         <Col className='cvat-player-buttons'>
             <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
@@ -252,7 +243,6 @@ function PlayerButtons(props: Props): JSX.Element {
             )}
             <CVATTooltip title='Go to the first frame'>
                 <Icon
-                    style={navIconStyle}
                     className='cvat-player-first-button'
                     component={FirstIcon}
                     onClick={onFirstFrame}
@@ -260,7 +250,6 @@ function PlayerButtons(props: Props): JSX.Element {
             </CVATTooltip>
             <CVATTooltip title={`Go back with a step ${backwardShortcut}`}>
                 <Icon
-                    style={navIconStyle}
                     className='cvat-player-backward-button'
                     component={BackJumpIcon}
                     onClick={onBackward}
@@ -310,7 +299,6 @@ function PlayerButtons(props: Props): JSX.Element {
             {!playing ? (
                 <CVATTooltip title={`Play ${playPauseShortcut}`}>
                     <Icon
-                        style={navIconStyle}
                         className='cvat-player-play-button'
                         component={PlayIcon}
                         onClick={onSwitchPlay}
@@ -319,7 +307,6 @@ function PlayerButtons(props: Props): JSX.Element {
             ) : (
                 <CVATTooltip title={`Pause ${playPauseShortcut}`}>
                     <Icon
-                        style={navIconStyle}
                         className='cvat-player-pause-button'
                         component={PauseIcon}
                         onClick={onSwitchPlay}
@@ -369,7 +356,6 @@ function PlayerButtons(props: Props): JSX.Element {
             </Popover>
             <CVATTooltip title={`Go next with a step ${forwardShortcut}`}>
                 <Icon
-                    style={navIconStyle}
                     className='cvat-player-forward-button'
                     component={ForwardJumpIcon}
                     onClick={onForward}
@@ -377,7 +363,6 @@ function PlayerButtons(props: Props): JSX.Element {
             </CVATTooltip>
             <CVATTooltip title='Go to the last frame'>
                 <Icon
-                    style={navIconStyle}
                     className='cvat-player-last-button'
                     component={LastIcon}
                     onClick={onLastFrame}

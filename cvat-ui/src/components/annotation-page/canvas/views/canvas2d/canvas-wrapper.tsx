@@ -15,7 +15,7 @@ import debounce from 'lodash/debounce';
 
 import GlobalHotKeys, { KeyMap } from 'utils/mousetrap-react';
 import {
-    ColorBy, GridColor, Workspace, ActiveControl, CombinedState,
+    ColorBy, GridColor, ActiveControl, CombinedState,
 } from 'reducers';
 import { EventScope } from 'cvat-logger';
 import {
@@ -29,7 +29,6 @@ import { openZLayerInObjectsSidebar, scrollAndExpandState } from 'utils/objects-
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
 import config from 'config';
 import CVATTooltip from 'components/common/cvat-tooltip';
-import FrameTags from 'components/annotation-page/tag-annotation-workspace/frame-tags';
 import { LayerStackIcon } from 'icons';
 import {
     confirmCanvasReadyAsync,
@@ -59,7 +58,6 @@ import {
     changeContrastLevel,
     changeSaturationLevel,
 } from 'actions/settings-actions';
-import { reviewActions } from 'actions/review-actions';
 
 import { filterAnnotations } from 'utils/filter-annotations';
 import { ImageFilter } from 'utils/image-processing';
@@ -75,6 +73,7 @@ import {
 } from 'utils/multi-selection';
 import ImageSetupsContent from './image-setups-content';
 import CanvasTipsComponent from './canvas-hints';
+import FrameTags from './frame-tags';
 
 const cvat = getCore();
 const MAX_DISTANCE_TO_OPEN_SHAPE = 50;
@@ -117,7 +116,6 @@ interface StateToProps {
     textPosition: 'auto' | 'center';
     textContent: string;
     showAllInterpolationTracks: boolean;
-    workspace: Workspace;
     currentZLayer: number;
     hiddenZLayers: Set<number>;
     sidebarCollapsed: boolean;
@@ -152,7 +150,6 @@ interface DispatchToProps {
     onGetDataFailed(error: Error): void;
     onCanvasErrorOccurred(error: Error): void;
     onUpdateCanvasHistory(source: CanvasHistorySource, undoAction?: string, redoAction?: string): void;
-    onStartIssue(position: number[]): void;
     onUpdateEditedObject(editedState: ObjectState | null): void;
 }
 
@@ -178,7 +175,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
                 renderData,
             },
             sidebarCollapsed,
-            workspace,
         },
         settings: {
             player: {
@@ -256,7 +252,6 @@ function mapStateToProps(state: CombinedState): StateToProps {
         sidebarCollapsed,
         adaptiveZoom,
         intelligentPolygonCrop,
-        workspace,
         keyMap,
         activeControl,
         imageFilters,
@@ -354,11 +349,8 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         onCanvasErrorOccurred(error: Error): void {
             dispatch(canvasErrorOccurred(error));
         },
-        onUpdateCanvasHistory(source: CanvasHistorySource, undoAction?: string, redoAction?: string): void {
+        onUpdateCanvasHistory(source, undoAction, redoAction) {
             dispatch(updateCanvasHistory(source, undoAction, redoAction));
-        },
-        onStartIssue(position: number[]): void {
-            dispatch(reviewActions.startIssue(position));
         },
         onUpdateEditedObject(editedState: ObjectState | null): void {
             dispatch(updateEditedStateAsync(editedState));
@@ -607,7 +599,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         canvasInstance.html().removeEventListener('canvas.clicked', this.onCanvasShapeClicked);
         canvasInstance.html().removeEventListener('canvas.drawn', this.onCanvasShapeDrawn);
         canvasInstance.html().removeEventListener('canvas.selected', this.onCanvasSelected);
-        canvasInstance.html().removeEventListener('canvas.regionselected', this.onCanvasPositionSelected);
 
         canvasInstance.html().removeEventListener('canvas.error', this.onCanvasErrorOccurrence);
         canvasInstance.html().removeEventListener('canvas.warning', this.onCanvasWarningOccurrence);
@@ -654,7 +645,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
     private onCanvasShapeDrawn = (event: any): void => {
         const {
             jobInstance, activeLabelID, activeObjectType, frame, updateActiveControl, onCreateAnnotations,
-            onUpdateEditedObject, activeObjectHidden, workspace, currentZLayer,
+            onUpdateEditedObject, activeObjectHidden, currentZLayer,
         } = this.props;
 
         if (!event.detail.continue) {
@@ -672,7 +663,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         state.zOrder = currentZLayer;
         state.occluded = state.occluded || false;
         state.outside = state.outside || false;
-        state.hidden = state.hidden || (activeObjectHidden && workspace !== Workspace.SINGLE_SHAPE);
+        state.hidden = state.hidden || activeObjectHidden;
         if (state.shapeType === ShapeType.SKELETON && Array.isArray(state.elements)) {
             state.elements.forEach((element: Record<string, any>) => {
                 element.objectType = state.objectType;
@@ -706,15 +697,9 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         onSelectObjects(states.map((state: ObjectState): number => state.clientID));
     };
 
-    private onCanvasPositionSelected = (event: any): void => {
-        const { onStartIssue } = this.props;
-        const { points } = event.detail;
-        onStartIssue(points);
-    };
-
     private onCanvasMouseDown = (e: MouseEvent): void => {
         const {
-            workspace, activatedStateID, selectedStatesID, onActivateObject, onSelectObjects, activeControl,
+            activatedStateID, selectedStatesID, onActivateObject, onSelectObjects, activeControl,
         } = this.props;
         const shapeElement = (e.target as Element)?.closest?.('.cvat_canvas_shape');
         const selectionBox = (e.target as Element)?.closest?.('.cvat_canvas_selected_objects_box');
@@ -738,7 +723,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
                 e.preventDefault();
             }
 
-            if (activatedStateID !== null && workspace !== Workspace.ATTRIBUTES) {
+            if (activatedStateID !== null) {
                 onActivateObject(null, null);
             }
         }
@@ -850,12 +835,8 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
 
     private onCanvasCursorMoved = async (event: any): Promise<void> => {
         const {
-            activatedStateID, activatedElementID, workspace, onActivateObject, selectedStatesID,
+            activatedStateID, activatedElementID, onActivateObject, selectedStatesID,
         } = this.props;
-
-        if (![Workspace.STANDARD, Workspace.REVIEW, Workspace.SINGLE_SHAPE].includes(workspace)) {
-            return;
-        }
 
         if (selectedStatesID.length) {
             return;
@@ -976,39 +957,27 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         const {
             activatedStateID,
             activatedAttributeID,
-            workspace,
             annotations,
         } = this.props;
         const { canvasInstance } = this.props as { canvasInstance: Canvas };
 
         if (activatedStateID !== null) {
             const [activatedState] = annotations.filter((state: any): boolean => state.clientID === activatedStateID);
-            if (activatedState && workspace === Workspace.ATTRIBUTES) {
-                if (activatedState.objectType !== ObjectType.TAG) {
-                    canvasInstance.focus(activatedStateID);
-                } else {
-                    canvasInstance.fit();
-                }
-            }
             if (activatedState && activatedState.objectType !== ObjectType.TAG) {
                 canvasInstance.activate(activatedStateID, activatedAttributeID);
             }
-        } else if (workspace === Workspace.ATTRIBUTES) {
-            canvasInstance.fit();
         }
     }
 
     private updateCanvas(): void {
         const {
             hiddenZLayers, annotations, frameData,
-            workspace, frame, imageFilters, renderData,
+            frame, imageFilters, renderData,
         } = this.props;
 
         const { canvasInstance } = this.props as { canvasInstance: Canvas };
         if (frameData !== null && canvasInstance) {
             const filteredAnnotations = filterAnnotations(annotations, {
-                frame,
-                workspace,
                 exclude: [ObjectType.TAG],
             }).filter((state: ObjectState): boolean => !hiddenZLayers.has(state.zOrder));
             const proxy = new Proxy(frameData, {
@@ -1128,7 +1097,6 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         canvasInstance.html().addEventListener('canvas.clicked', this.onCanvasShapeClicked);
         canvasInstance.html().addEventListener('canvas.drawn', this.onCanvasShapeDrawn);
         canvasInstance.html().addEventListener('canvas.selected', this.onCanvasSelected);
-        canvasInstance.html().addEventListener('canvas.regionselected', this.onCanvasPositionSelected);
 
         canvasInstance.html().addEventListener('canvas.error', this.onCanvasErrorOccurrence);
         canvasInstance.html().addEventListener('canvas.warning', this.onCanvasWarningOccurrence);

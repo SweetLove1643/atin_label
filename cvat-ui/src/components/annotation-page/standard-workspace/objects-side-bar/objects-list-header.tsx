@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 import React from 'react';
-import Icon, {
+import {
     CaretDownOutlined,
     CaretUpFilled,
     EyeInvisibleFilled,
@@ -17,18 +17,15 @@ import Text from 'antd/lib/typography/Text';
 
 import StatesOrderingSelector from 'components/annotation-page/standard-workspace/objects-side-bar/states-ordering-selector';
 import CVATTooltip from 'components/common/cvat-tooltip';
-import { StatesOrdering, Workspace } from 'reducers';
-import { ShowGroundTruthIcon } from 'icons';
+import { StatesOrdering } from 'reducers';
 
 interface Props {
-    workspace: Workspace;
     statesHidden: boolean;
     statesLocked: boolean;
     statesCollapsed: boolean;
     statesOrdering: StatesOrdering;
     switchLockAllShortcut: string;
     switchHiddenAllShortcut: string;
-    showGroundTruth: boolean;
     count: number;
     changeStatesOrdering(value: StatesOrdering): void;
     lockAllStates(): void;
@@ -37,7 +34,6 @@ interface Props {
     expandAllStates(): void;
     hideAllStates(): void;
     showAllStates(): void;
-    changeShowGroundTruth(): void;
 }
 
 function LockAllSwitcher(props: Props): JSX.Element {
@@ -70,25 +66,6 @@ function HideAllSwitcher(props: Props): JSX.Element {
     );
 }
 
-function GTSwitcher(props: Props): JSX.Element {
-    const {
-        showGroundTruth, changeShowGroundTruth,
-    } = props;
-    return (
-        <Col span={3}>
-            <CVATTooltip title='Show Ground truth annotations'>
-                <Icon
-                    className={
-                        `cvat-objects-sidebar-show-ground-truth ${showGroundTruth ? 'cvat-objects-sidebar-show-ground-truth-active' : ''}`
-                    }
-                    component={ShowGroundTruthIcon}
-                    onClick={changeShowGroundTruth}
-                />
-            </CVATTooltip>
-        </Col>
-    );
-}
-
 function CollapseAllSwitcher(props: Props): JSX.Element {
     const { statesCollapsed, expandAllStates, collapseAllStates } = props;
     return (
@@ -106,7 +83,7 @@ function CollapseAllSwitcher(props: Props): JSX.Element {
 
 function ObjectListHeader(props: Props): JSX.Element {
     const {
-        workspace, statesOrdering, count, changeStatesOrdering,
+        statesOrdering, count, changeStatesOrdering,
     } = props;
 
     return (
@@ -123,9 +100,6 @@ function ObjectListHeader(props: Props): JSX.Element {
                     <Row justify='space-around' align='middle'>
                         <LockAllSwitcher {...props} />
                         <HideAllSwitcher {...props} />
-                        { workspace === Workspace.REVIEW && (
-                            <GTSwitcher {...props} />
-                        )}
                         <CollapseAllSwitcher {...props} />
                     </Row>
                 </Col>

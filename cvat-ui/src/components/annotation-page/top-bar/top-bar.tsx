@@ -7,7 +7,7 @@ import React from 'react';
 import { Col, Row } from 'antd/lib/grid';
 
 import {
-    ActiveControl, NavigationType, Workspace,
+    ActiveControl, NavigationType,
 } from 'reducers';
 import { Job, JobType } from 'cvat-core-wrapper';
 import { RectDrawingMethod } from 'cvat-canvas-wrapper';
@@ -31,7 +31,6 @@ interface Props {
     stopFrame: number;
     undoAction?: string;
     redoAction?: string;
-    workspace: Workspace;
     undoShortcut: string;
     redoShortcut: string;
     drawShortcut: string;
@@ -52,7 +51,6 @@ interface Props {
     keyMap: KeyMap;
     jobInstance: Job;
     ranges: string;
-    changeWorkspace(workspace: Workspace): void;
     showStatistics(): void;
     showFilters(): void;
     onSwitchPlay(): void;
@@ -95,7 +93,6 @@ export default function AnnotationTopBarComponent(props: Props): JSX.Element {
         inputFrameRef,
         startFrame,
         stopFrame,
-        workspace,
         undoShortcut,
         redoShortcut,
         drawShortcut,
@@ -116,7 +113,6 @@ export default function AnnotationTopBarComponent(props: Props): JSX.Element {
         keyMap,
         showStatistics,
         showFilters,
-        changeWorkspace,
         onSwitchPlay,
         onPrevFrame,
         onNextFrame,
@@ -157,7 +153,6 @@ export default function AnnotationTopBarComponent(props: Props): JSX.Element {
             navigationType={navigationType}
             chapters={chapters}
             keyMap={keyMap}
-            workspace={workspace}
             onPrevFrame={onPrevFrame}
             onNextFrame={onNextFrame}
             onForward={onForward}
@@ -191,7 +186,6 @@ export default function AnnotationTopBarComponent(props: Props): JSX.Element {
             searchFrameByNameShortcut={searchFrameByNameShortcut}
             inputFrameRef={inputFrameRef}
             keyMap={keyMap}
-            workspace={workspace}
             onSliderChange={onSliderChange}
             onInputChange={onInputChange}
             onURLIconClick={onURLIconClick}
@@ -227,11 +221,9 @@ export default function AnnotationTopBarComponent(props: Props): JSX.Element {
                 </Row>
             </Col>
             <RightGroup
-                workspace={workspace}
                 jobInstance={jobInstance}
                 annotationFilters={annotationFilters}
                 initialOpenGuide={initialOpenGuide}
-                changeWorkspace={changeWorkspace}
                 showStatistics={showStatistics}
                 showFilters={showFilters}
             />
