@@ -9,3 +9,7 @@ Read all of `docs/06-editor.md` part 6.1, 6.2 and 6.4. This is the most importan
 - Shortcuts are registered in the existing shortcut system and must not collide.
 
 Acceptance: unit tests, type check, lint and UI build pass; backend tests pass.
+
+Added 2026-12-27:
+- Undo button for a whole autolabel run on a task or job, using `GET /api/lambda/snapshots` and `POST /api/lambda/snapshots/<id>/restore` (P5-3): list of runs, warning when annotations changed since the run, confirmation, reload of the annotations after a restore. Refuse while the editor has unsaved changes.
+- The single frame path in `tools-control.tsx` drops `shape.score` and `element.score`: keep them.

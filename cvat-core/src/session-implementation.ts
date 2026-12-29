@@ -1003,8 +1003,9 @@ export function implementTask(Task: typeof TaskClass): typeof TaskClass {
             this: TaskClass,
             storage: Parameters<typeof TaskClass.restore>[0],
             file: Parameters<typeof TaskClass.restore>[1],
+            onUpdate?: Parameters<typeof TaskClass.restore>[2],
         ): ReturnType<typeof TaskClass.restore> {
-            const rqID = await serverProxy.tasks.restore(storage, file);
+            const rqID = await serverProxy.tasks.restore(storage, file, onUpdate);
             return rqID;
         },
     });

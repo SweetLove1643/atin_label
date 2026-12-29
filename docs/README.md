@@ -1,6 +1,6 @@
 # ATIN Label: kế hoạch xây dựng (bản 3)
 
-- **Cập nhật:** 2026-12-27. **Trạng thái:** CHỜ DUYỆT LẦN CUỐI. Chưa gọi `agy` viết code; mới xoá `quan/`.
+- **Cập nhật:** 2026-12-27. **Trạng thái:** đã duyệt, đang làm, tạm dừng 23:35. Tình trạng và việc còn lại: [10-tinh-trang-va-viec-con-lai.md](10-tinh-trang-va-viec-con-lai.md).
 - **Tên "ATIN Label"** là tên tạm, đổi được ở một chỗ (2.1).
 
 ## 1. Hướng mới

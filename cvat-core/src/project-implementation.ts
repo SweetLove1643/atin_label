@@ -168,8 +168,9 @@ export default function implementProject(Project: typeof ProjectClass): typeof P
             this: ProjectClass,
             storage: Parameters<typeof ProjectClass.restore>[0],
             file: Parameters<typeof ProjectClass.restore>[1],
+            onUpdate?: Parameters<typeof ProjectClass.restore>[2],
         ): ReturnType<typeof ProjectClass.restore> {
-            const rqID = await serverProxy.projects.restore(storage, file);
+            const rqID = await serverProxy.projects.restore(storage, file, onUpdate);
             return rqID;
         },
     });

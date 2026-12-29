@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import math
 import textwrap
 import time
 import urllib.parse
@@ -75,17 +76,32 @@ from cvat.apps.lambda_manager.permissions import (
     LambdaPermission,
     LambdaPresetPermission,
     LambdaRequestPermission,
+    LambdaSnapshotPermission,
+    resolve_snapshot_target,
 )
-from cvat.apps.lambda_manager.request_queue import build_request_id, check_and_clear_conflicts
+from cvat.apps.lambda_manager.request_queue import (
+    build_request_id,
+    check_and_clear_conflicts,
+    ensure_no_active_runs,
+)
 from cvat.apps.lambda_manager.rq import LambdaRQMeta
 from cvat.apps.lambda_manager.serializers import (
     AutolabelPresetReadSerializer,
     AutolabelPresetWriteSerializer,
     FunctionCallRequestSerializer,
     FunctionCallSerializer,
+    SnapshotRestoreRequestSerializer,
+    SnapshotRestoreResponseSerializer,
+    SnapshotSummarySerializer,
 )
 from cvat.apps.lambda_manager.signals import internal_ai_agent_function_call_signal
-from cvat.apps.lambda_manager.snapshots import create_snapshot
+from cvat.apps.lambda_manager.snapshots import (
+    create_snapshot,
+    find_snapshot,
+    list_snapshot_summaries,
+    record_snapshot_post_run,
+    safe_restore_snapshot,
+)
 from cvat.apps.lambda_manager.utils import ROIHelper
 from cvat.apps.lambda_manager.validation import (
     validate_safe_model_name,
@@ -95,6 +111,7 @@ from cvat.apps.lambda_manager.validation import (
 )
 
 slogger = ServerLogManager(__name__)
+DEFAULT_ANNOTATION_SCORE = 1.0
 
 
 @dataclass
@@ -999,6 +1016,21 @@ class DetectionResultConverter:
     def __init__(self, db_task: Task) -> None:
         self._labels = self._convert_labels(db_task.get_labels(prefetch=True))
 
+    @staticmethod
+    def _parse_score(raw_value: Any) -> float:
+        if raw_value is None or isinstance(raw_value, bool):
+            return DEFAULT_ANNOTATION_SCORE
+        try:
+            score = float(raw_value)
+        except (TypeError, ValueError):
+            return DEFAULT_ANNOTATION_SCORE
+        if not math.isfinite(score):
+            return DEFAULT_ANNOTATION_SCORE
+        score = min(1.0, max(0.0, score))
+        if score == 0.0:
+            score = 0.0
+        return score
+
     @classmethod
     def _convert_labels(cls, db_labels) -> dict:
         labels = {}
@@ -1062,6 +1094,7 @@ class DetectionResultConverter:
                     anno.get("mask", []) if anno["type"] == "mask" else anno.get("points", [])
                 ),
                 "z_order": 0,
+                "score": self._parse_score(anno.get("confidence")),
             }
 
             if shape["type"] in ("rectangle", "ellipse"):
@@ -1079,13 +1112,17 @@ class DetectionResultConverter:
 
             if shape["type"] == "skeleton":
                 parsed_elements = [
-                    self._parse_anno(
-                        labels=label["sublabels"],
-                        conv_mask_to_poly=conv_mask_to_poly,
-                        frame=frame,
-                        anno=x,
+                    parsed
+                    for x in anno.get("elements", [])
+                    if (
+                        parsed := self._parse_anno(
+                            labels=label["sublabels"],
+                            conv_mask_to_poly=conv_mask_to_poly,
+                            frame=frame,
+                            anno=x,
+                        )
                     )
-                    for x in anno["elements"]
+                    is not None
                 ]
 
                 # find a center to set position of missing points
@@ -1113,6 +1150,7 @@ class DetectionResultConverter:
                             "points": center,
                             "outside": True,
                             "z_order": 0,
+                            "score": DEFAULT_ANNOTATION_SCORE,
                         }
 
                 shape["elements"] = list(map(_map, label["sublabels"].values()))
@@ -1480,18 +1518,38 @@ class LambdaJob:
                 delete_existing=delete_existing,
             )
         else:
-            create_snapshot(db_task.id, db_job.id if db_job else None)
-            if cleanup:
-                delete_existing()
+            snapshot_path = create_snapshot(
+                db_task.id,
+                db_job.id if db_job else None,
+                function_id=getattr(function, "id", None),
+            )
+            try:
+                if cleanup:
+                    delete_existing()
 
-            if function.kind == FunctionKind.REID:
-                count = cls._call_reid(
-                    function,
-                    db_task,
-                    kwargs.get("threshold"),
-                    kwargs.get("max_distance"),
-                    db_job=db_job,
-                )
+                if function.kind == FunctionKind.REID:
+                    count = cls._call_reid(
+                        function,
+                        db_task,
+                        kwargs.get("threshold"),
+                        kwargs.get("max_distance"),
+                        db_job=db_job,
+                    )
+            finally:
+                if snapshot_path is not None:
+                    try:
+                        record_snapshot_post_run(
+                            snapshot_path,
+                            task_id=db_task.id,
+                            job_id=db_job.id if db_job else None,
+                        )
+                    except Exception:
+                        slogger.glob.warning(
+                            "Failed to record post-run snapshot digest for task %s%s",
+                            db_task.id,
+                            f" job {db_job.id}" if db_job else "",
+                            exc_info=True,
+                        )
 
         if count:
             rq_job = rq.get_current_job()
@@ -2326,3 +2384,119 @@ class AutolabelPresetViewSet(
             perm = LambdaPresetPermission.create_scope_list(self.request)
             queryset = perm.filter(queryset)
         return queryset
+
+
+@extend_schema(tags=["lambda"])
+class LambdaSnapshotViewSet(viewsets.ViewSet):
+    basename = "lambda_snapshot"
+    detail = False
+    iam_supports_organization_params = False
+    iam_permission_class = LambdaSnapshotPermission
+    serializer_class = None
+
+    @extend_schema(
+        operation_id="lambda_list_snapshots",
+        summary="List auto-annotation snapshots for a task or job",
+        parameters=[
+            OpenApiParameter(
+                "task",
+                location=OpenApiParameter.QUERY,
+                type=OpenApiTypes.INT,
+                required=False,
+                description="Task ID to list snapshots for",
+            ),
+            OpenApiParameter(
+                "job",
+                location=OpenApiParameter.QUERY,
+                type=OpenApiTypes.INT,
+                required=False,
+                description="Job ID to list snapshots for",
+            ),
+        ],
+        responses={"200": SnapshotSummarySerializer(many=True)},
+    )
+    def list(self, request: ExtendedRequest) -> Response:
+        db_task, db_job = resolve_snapshot_target(request, self)
+        summaries = list_snapshot_summaries(db_task.id, db_job.id if db_job else None)
+        serializer = SnapshotSummarySerializer(summaries, many=True)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        operation_id="lambda_restore_snapshot",
+        summary="Restore annotations from an auto-annotation snapshot",
+        parameters=[
+            OpenApiParameter(
+                "snapshot_id",
+                location=OpenApiParameter.PATH,
+                type=OpenApiTypes.STR,
+                required=True,
+                description="Snapshot identifier",
+            ),
+        ],
+        request=SnapshotRestoreRequestSerializer,
+        responses={
+            "200": SnapshotRestoreResponseSerializer,
+            "409": OpenApiResponse(description="An auto-annotation request is currently active"),
+        },
+    )
+    def restore(self, request: ExtendedRequest, snapshot_id: str) -> Response:
+        db_task, db_job = resolve_snapshot_target(request, self)
+        job_id = db_job.id if db_job else None
+
+        try:
+            snapshot_path = find_snapshot(db_task.id, snapshot_id, job_id)
+        except ValidationError as err:
+            return Response(
+                data={"detail": err.message},
+                status=err.code or status.HTTP_400_BAD_REQUEST,
+            )
+
+        if snapshot_path is None:
+            return Response(
+                data={"detail": "Snapshot not found"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        queue = LambdaQueue()._get_queue()
+        task_rq_id = build_request_id(db_task.id)
+        with get_rq_lock_for_job(queue, task_rq_id):
+            try:
+                ensure_no_active_runs(queue, task_id=db_task.id, job_id=job_id)
+                snapshot_path = find_snapshot(db_task.id, snapshot_id, job_id)
+            except ValidationError as err:
+                return Response(
+                    data={"detail": err.message},
+                    status=err.code or status.HTTP_400_BAD_REQUEST,
+                )
+
+            if snapshot_path is None:
+                return Response(
+                    data={"detail": "Snapshot not found"},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            try:
+                result = safe_restore_snapshot(
+                    snapshot_path,
+                    task_id=db_task.id,
+                    job_id=job_id,
+                )
+            except (OSError, EOFError):
+                slogger.glob.error(
+                    "Failed to read or write autolabel snapshot for task %s%s",
+                    db_task.id,
+                    f" job {job_id}" if job_id is not None else "",
+                    exc_info=True,
+                )
+                return Response(
+                    data={"detail": "Failed to read or write snapshot"},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+            except (ValueError, json.JSONDecodeError) as err:
+                return Response(
+                    data={"detail": str(err)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        serializer = SnapshotRestoreResponseSerializer(result)
+        return Response(data=serializer.data, status=status.HTTP_200_OK)

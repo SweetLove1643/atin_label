@@ -94,3 +94,50 @@
     display: flex;
     justify-content: center;
 }
+
+.cvat-project-autolabel-presets {
+    margin-top: $grid-unit-size;
+}
+
+.cvat-project-autolabel-presets-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: $grid-unit-size;
+    margin-bottom: $grid-unit-size * 1.5;
+}
+
+.cvat-project-autolabel-presets-loading {
+    display: flex;
+    justify-content: center;
+    padding: $grid-unit-size * 2 0;
+}
+
+.cvat-project-autolabel-presets-list {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size;
+}
+
+.cvat-project-autolabel-preset-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: $grid-unit-size;
+    padding: $grid-unit-size $grid-unit-size * 1.5;
+    border: 1px solid $border-color-1;
+    border-radius: var(--cvat-border-radius-sm);
+    background: var(--cvat-color-fill-alter);
+}
+
+.cvat-project-autolabel-preset-info {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size * 0.5;
+
+    .ant-tag {
+        margin-inline-end: 0;
+    }
+}

@@ -262,3 +262,36 @@ class AutolabelPresetWriteSerializer(serializers.ModelSerializer):
                 "Could not update preset due to a conflicting preset name or default setting."
             ) from exc
         return instance
+
+
+class SnapshotCountsSerializer(serializers.Serializer):
+    shapes = serializers.IntegerField(min_value=0)
+    tags = serializers.IntegerField(min_value=0)
+    tracks = serializers.IntegerField(min_value=0)
+    intervals = serializers.IntegerField(min_value=0)
+
+
+class SnapshotSummarySerializer(serializers.Serializer):
+    id = serializers.CharField()
+    task_id = serializers.IntegerField()
+    job_id = serializers.IntegerField(allow_null=True)
+    created_at = serializers.DateTimeField(allow_null=True)
+    run_finished_at = serializers.DateTimeField(allow_null=True)
+    function_id = serializers.CharField(allow_null=True)
+    reason = serializers.CharField()
+    annotations_changed = serializers.BooleanField()
+    counts = SnapshotCountsSerializer()
+
+
+class SnapshotRestoreRequestSerializer(serializers.Serializer):
+    task = serializers.IntegerField(required=False, min_value=0)
+    job = serializers.IntegerField(required=False, min_value=0)
+
+
+class SnapshotRestoreResponseSerializer(serializers.Serializer):
+    restored_snapshot_id = serializers.CharField()
+    backup_snapshot_id = serializers.CharField()
+    task_id = serializers.IntegerField()
+    job_id = serializers.IntegerField(allow_null=True)
+    annotations_changed = serializers.BooleanField()
+    counts = SnapshotCountsSerializer()

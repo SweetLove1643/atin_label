@@ -64,6 +64,27 @@ export default function implementAPI(cvat: CVATCore): CVATCore {
     implementationMixin(cvat.lambda.cancel, lambdaManager.cancel.bind(lambdaManager));
     implementationMixin(cvat.lambda.listen, lambdaManager.listen.bind(lambdaManager));
     implementationMixin(cvat.lambda.requests, lambdaManager.requests.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.systemInfo, lambdaManager.hubSystemInfo.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.listModels, lambdaManager.hubListModels.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.getModel, lambdaManager.hubGetModel.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.uploadWeights, lambdaManager.hubUploadWeights.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.deleteUpload, lambdaManager.hubDeleteUpload.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.inspectUpload, lambdaManager.hubInspectUpload.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.registerModel, lambdaManager.hubRegisterModel.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.updateModel, lambdaManager.hubUpdateModel.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.deleteModel, lambdaManager.hubDeleteModel.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.loadModel, lambdaManager.hubLoadModel.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.unloadModel, lambdaManager.hubUnloadModel.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.reloadModels, lambdaManager.hubReloadModels.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.listVersions, lambdaManager.hubListVersions.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.replaceWeights, lambdaManager.hubReplaceWeights.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.rollbackModel, lambdaManager.hubRollbackModel.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.predictFile, lambdaManager.hubPredictFile.bind(lambdaManager));
+    implementationMixin(cvat.lambda.hub.fetchTaskFrame, lambdaManager.hubFetchTaskFrame.bind(lambdaManager));
+    implementationMixin(cvat.lambda.presets.list, lambdaManager.listPresets.bind(lambdaManager));
+    implementationMixin(cvat.lambda.presets.create, lambdaManager.createPreset.bind(lambdaManager));
+    implementationMixin(cvat.lambda.presets.update, lambdaManager.updatePreset.bind(lambdaManager));
+    implementationMixin(cvat.lambda.presets.delete, lambdaManager.deletePreset.bind(lambdaManager));
 
     implementationMixin(cvat.requests.list, requestsManager.list.bind(requestsManager));
     implementationMixin(cvat.requests.listen, requestsManager.listen.bind(requestsManager));

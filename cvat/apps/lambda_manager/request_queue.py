@@ -42,32 +42,30 @@ def is_rq_job_active(rq_job: rq.job.Job | None) -> bool:
     return rq_job is not None and rq_job.get_status(refresh=False) in ACTIVE_JOB_STATUSES
 
 
-def check_and_clear_conflicts(queue, *, task_id: int, job_id: int | None) -> str:
-    """Validate task/job concurrency conflicts, clear terminal target job, and return rq_id."""
+def _check_active_conflicts(
+    queue,
+    *,
+    task_id: int,
+    job_id: int | None,
+    same_target_message: str,
+    parent_task_message: str,
+    child_job_message_template: str,
+) -> tuple[str, rq.job.Job | None]:
     task_rq_id = build_request_id(task_id)
     rq_id = build_request_id(task_id, job_id)
 
     if job_id is not None:
         task_rq_job = queue.fetch_job(task_rq_id)
         if is_rq_job_active(task_rq_job):
-            raise ValidationError(
-                f"Cannot run auto-annotation on job #{job_id} while task #{task_id} is running",
-                code=status.HTTP_409_CONFLICT,
-            )
+            raise ValidationError(parent_task_message, code=status.HTTP_409_CONFLICT)
 
         target_rq_job = queue.fetch_job(rq_id)
         if is_rq_job_active(target_rq_job):
-            raise ValidationError(
-                f"Only one running request is allowed for the same job #{job_id}",
-                code=status.HTTP_409_CONFLICT,
-            )
+            raise ValidationError(same_target_message, code=status.HTTP_409_CONFLICT)
     else:
         target_rq_job = queue.fetch_job(task_rq_id)
         if is_rq_job_active(target_rq_job):
-            raise ValidationError(
-                f"Only one running request is allowed for the same task #{task_id}",
-                code=status.HTTP_409_CONFLICT,
-            )
+            raise ValidationError(same_target_message, code=status.HTTP_409_CONFLICT)
 
         child_job_ids = list(
             Job.objects.filter(segment__task_id=task_id).values_list("id", flat=True)
@@ -78,12 +76,53 @@ def check_and_clear_conflicts(queue, *, task_id: int, job_id: int | None) -> str
             for child_id, child_rq_job in zip(id_chunk, child_rq_jobs):
                 if is_rq_job_active(child_rq_job):
                     raise ValidationError(
-                        f"Cannot run auto-annotation on task #{task_id} while job #{child_id} "
-                        "is running",
+                        child_job_message_template.format(child_id=child_id),
                         code=status.HTTP_409_CONFLICT,
                     )
+
+    return rq_id, target_rq_job
+
+
+def check_and_clear_conflicts(queue, *, task_id: int, job_id: int | None) -> str:
+    """Validate task/job concurrency conflicts, clear terminal target job, and return rq_id."""
+    rq_id, target_rq_job = _check_active_conflicts(
+        queue,
+        task_id=task_id,
+        job_id=job_id,
+        same_target_message=(
+            f"Only one running request is allowed for the same job #{job_id}"
+            if job_id is not None
+            else f"Only one running request is allowed for the same task #{task_id}"
+        ),
+        parent_task_message=(
+            f"Cannot run auto-annotation on job #{job_id} while task #{task_id} is running"
+        ),
+        child_job_message_template=(
+            f"Cannot run auto-annotation on task #{task_id} while job #{{child_id}} is running"
+        ),
+    )
 
     if target_rq_job is not None:
         target_rq_job.delete()
 
     return rq_id
+
+
+def ensure_no_active_runs(queue, *, task_id: int, job_id: int | None) -> None:
+    """Raise HTTP 409 ValidationError if an auto-annotation run is active on the target."""
+    _check_active_conflicts(
+        queue,
+        task_id=task_id,
+        job_id=job_id,
+        same_target_message=(
+            f"Cannot restore snapshot while auto-annotation is active on job #{job_id}"
+            if job_id is not None
+            else f"Cannot restore snapshot while auto-annotation is active on task #{task_id}"
+        ),
+        parent_task_message=(
+            f"Cannot restore snapshot on job #{job_id} while auto-annotation is active on task #{task_id}"
+        ),
+        child_job_message_template=(
+            f"Cannot restore snapshot on task #{task_id} while auto-annotation is active on job #{{child_id}}"
+        ),
+    )

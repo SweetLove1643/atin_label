@@ -34,6 +34,17 @@ const defaultState: ModelsState = {
     },
     previews: {},
     selected: [],
+    hub: {
+        initialized: false,
+        fetching: false,
+        available: true,
+        error: null,
+        models: [],
+        systemInfo: null,
+        systemFetching: false,
+        systemError: null,
+        modelActions: {},
+    },
 };
 
 export default function (
@@ -230,6 +241,130 @@ export default function (
         }
         case SelectionActionsTypes.CLEAR_SELECTED_RESOURCES: {
             return { ...state, selected: [] };
+        }
+        case ModelsActionTypes.GET_HUB_MODELS: {
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    fetching: true,
+                    error: null,
+                },
+            };
+        }
+        case ModelsActionTypes.GET_HUB_MODELS_SUCCESS: {
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    initialized: true,
+                    fetching: false,
+                    available: true,
+                    error: null,
+                    models: action.payload.models,
+                },
+            };
+        }
+        case ModelsActionTypes.GET_HUB_MODELS_FAILED: {
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    initialized: true,
+                    fetching: false,
+                    available: action.payload.available,
+                    error: action.payload.error,
+                },
+            };
+        }
+        case ModelsActionTypes.GET_HUB_SYSTEM: {
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    systemFetching: true,
+                    systemError: null,
+                },
+            };
+        }
+        case ModelsActionTypes.GET_HUB_SYSTEM_SUCCESS: {
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    available: true,
+                    systemFetching: false,
+                    systemError: null,
+                    systemInfo: action.payload.systemInfo,
+                },
+            };
+        }
+        case ModelsActionTypes.GET_HUB_SYSTEM_FAILED: {
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    available: action.payload.available ? state.hub.available : false,
+                    systemInfo: action.payload.available ? state.hub.systemInfo : null,
+                    systemFetching: false,
+                    systemError: action.payload.error,
+                },
+            };
+        }
+        case ModelsActionTypes.HUB_MODEL_ACTION_START: {
+            const { modelName, action: modelAction } = action.payload;
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    modelActions: {
+                        ...state.hub.modelActions,
+                        [modelName]: {
+                            loading: true,
+                            action: modelAction,
+                            error: null,
+                        },
+                    },
+                },
+            };
+        }
+        case ModelsActionTypes.HUB_MODEL_ACTION_SUCCESS: {
+            const { modelName } = action.payload;
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    modelActions: omit(state.hub.modelActions, modelName),
+                },
+            };
+        }
+        case ModelsActionTypes.HUB_MODEL_ACTION_FAILED: {
+            const { modelName, error } = action.payload;
+            const prev = state.hub.modelActions[modelName];
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    modelActions: {
+                        ...state.hub.modelActions,
+                        [modelName]: {
+                            loading: false,
+                            action: prev?.action ?? null,
+                            error,
+                        },
+                    },
+                },
+            };
+        }
+        case ModelsActionTypes.HUB_MODEL_ACTION_CLEAR_ERROR: {
+            const { modelName } = action.payload;
+            return {
+                ...state,
+                hub: {
+                    ...state.hub,
+                    modelActions: omit(state.hub.modelActions, modelName),
+                },
+            };
         }
         default: {
             return state;

@@ -2,10 +2,19 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React, { useCallback, useRef } from 'react';
+import React, {
+    useCallback, useMemo, useRef,
+} from 'react';
 
-import { Attribute, Label, LabelType } from 'cvat-core-wrapper';
+import {
+    Attribute,
+    AutolabelPresetMappingEntry,
+    Label,
+    LabelType,
+} from 'cvat-core-wrapper';
 import ObjectMatcher from './object-mapper';
+
+export type ServerMapping = Record<string, AutolabelPresetMappingEntry>;
 
 export type Md2JobAttributesMapping = [AttributeInterface | null, AttributeInterface | null][];
 export type Md2JobLabelsMapping = [LabelInterface, LabelInterface][];
@@ -30,6 +39,7 @@ export interface LabelInterface {
 interface Props {
     modelLabels: LabelInterface[];
     taskLabels: LabelInterface[];
+    initialMapping?: ServerMapping | null;
     onUpdateMapping(mapping: FullMapping): void;
 }
 
@@ -77,9 +87,83 @@ function computeAttributesAutoMapping(
     return autoMapping;
 }
 
+function resolveAttributesFromEntry(
+    modelAttributes: AttributeInterface[],
+    taskAttributes: AttributeInterface[],
+    attrEntry?: Record<string, string>,
+): [AttributeInterface, AttributeInterface][] {
+    if (!attrEntry) {
+        return [];
+    }
+    const result: [AttributeInterface, AttributeInterface][] = [];
+    for (const [modelAttrName, taskAttrName] of Object.entries(attrEntry)) {
+        const mdAttr = modelAttributes.find((a) => a.name === modelAttrName);
+        const dbAttr = taskAttributes.find((a) => a.name === taskAttrName);
+        if (mdAttr && dbAttr) {
+            result.push([mdAttr, dbAttr]);
+        }
+    }
+    return result;
+}
+
+function buildInitialFullMapping(
+    modelLabels: LabelInterface[],
+    taskLabels: LabelInterface[],
+    serverMapping: ServerMapping,
+): FullMapping {
+    const result: FullMapping = [];
+    for (const [modelLabelName, entry] of Object.entries(serverMapping)) {
+        const modelLabel = modelLabels.find((l) => l.name === modelLabelName);
+        const taskLabel = taskLabels.find((l) => l.name === entry.name);
+        if (!modelLabel || !taskLabel || !labelsCompatible(modelLabel, taskLabel)) {
+            continue;
+        }
+        const attrMapping = resolveAttributesFromEntry(
+            modelLabel.attributes || [],
+            taskLabel.attributes || [],
+            entry.attributes,
+        );
+        const subMapping = (
+            modelLabel.type === LabelType.SKELETON &&
+            taskLabel.type === LabelType.SKELETON &&
+            entry.sublabels
+        ) ?
+            buildInitialFullMapping(
+                (modelLabel.sublabels || []) as LabelInterface[],
+                (taskLabel.sublabels || []) as LabelInterface[],
+                entry.sublabels,
+            ) :
+            [];
+        result.push([modelLabel, taskLabel, attrMapping, subMapping]);
+    }
+    return result;
+}
+
 function LabelsMapperComponent(props: Props): JSX.Element {
-    const { modelLabels, taskLabels, onUpdateMapping } = props;
-    const mappingRef = useRef<FullMapping>([]);
+    const {
+        modelLabels, taskLabels, initialMapping, onUpdateMapping,
+    } = props;
+
+    const hasExplicitInitialMapping = Boolean(initialMapping && Object.keys(initialMapping).length > 0);
+
+    const initialFullMapping = useMemo<FullMapping>(() => {
+        if (hasExplicitInitialMapping && initialMapping) {
+            return buildInitialFullMapping(modelLabels, taskLabels, initialMapping);
+        }
+        return computeLabelsAutoMapping(modelLabels, taskLabels).map(([mdLabel, dbLabel]) => [
+            mdLabel,
+            dbLabel,
+            [],
+            [],
+        ]);
+    }, [modelLabels, taskLabels, hasExplicitInitialMapping, initialMapping]);
+
+    const defaultTopLevelMapping = useMemo<Md2JobLabelsMapping>(
+        () => initialFullMapping.map(([mdLabel, dbLabel]) => [mdLabel, dbLabel]),
+        [initialFullMapping],
+    );
+
+    const mappingRef = useRef<FullMapping>(initialFullMapping);
     const setMapping = useCallback((_mapping: FullMapping) => {
         mappingRef.current = _mapping;
         onUpdateMapping(_mapping);
@@ -149,7 +233,7 @@ function LabelsMapperComponent(props: Props): JSX.Element {
             leftData={modelLabels}
             rightData={taskLabels}
             allowManyToOne
-            defaultMapping={computeLabelsAutoMapping(modelLabels, taskLabels)}
+            defaultMapping={defaultTopLevelMapping}
             deleteMappingLabel='Remove mapped label'
             infoMappingLabel='Specify mapping between labels'
             containerClassName='cvat-runner-label-mapper'
@@ -180,18 +264,27 @@ function LabelsMapperComponent(props: Props): JSX.Element {
             }}
             rowExtras={(modelLabel: LabelInterface, taskLabel: LabelInterface): JSX.Element[] => {
                 const extras = [];
+                const presetEntry = hasExplicitInitialMapping ? initialMapping?.[modelLabel.name] : undefined;
 
                 if (modelLabel.attributes?.length && taskLabel.attributes?.length) {
+                    const defaultAttributes = presetEntry ?
+                        resolveAttributesFromEntry(
+                            modelLabel.attributes || [],
+                            taskLabel.attributes || [],
+                            presetEntry.attributes,
+                        ) :
+                        (computeAttributesAutoMapping(
+                            modelLabel.attributes || [],
+                            taskLabel.attributes || [],
+                        ) as [AttributeInterface, AttributeInterface][]);
+
                     extras.push(
                         <React.Fragment key='attributes'>
                             <ObjectMatcher
                                 leftData={modelLabel.attributes}
                                 rightData={taskLabel.attributes}
                                 allowManyToOne={false}
-                                defaultMapping={computeAttributesAutoMapping(
-                                    modelLabel.attributes || [],
-                                    taskLabel.attributes || [],
-                                ) as [AttributeInterface, AttributeInterface][]}
+                                defaultMapping={defaultAttributes}
                                 rowClassName='cvat-runner-attribute-mapping-row'
                                 containerClassName='cvat-runner-attribute-mapper'
                                 deleteMappingLabel='Remove mapped attribute'
@@ -221,16 +314,21 @@ function LabelsMapperComponent(props: Props): JSX.Element {
                 }
 
                 if (modelLabel.type === LabelType.SKELETON && taskLabel.type === LabelType.SKELETON) {
+                    const [, existingParentItem] = getMappingItem(modelLabel, taskLabel, initialFullMapping);
+                    const defaultSublabels: [LabelInterface, LabelInterface][] = presetEntry?.sublabels ?
+                        (existingParentItem?.[3] || []).map(([ms, ts]) => [ms, ts]) :
+                        computeLabelsAutoMapping(
+                            modelLabel.sublabels || [],
+                            taskLabel.sublabels || [],
+                        );
+
                     extras.push(
                         <React.Fragment key='skeleton'>
                             <ObjectMatcher
                                 leftData={modelLabel.sublabels || []}
                                 rightData={taskLabel.sublabels || []}
                                 allowManyToOne={false}
-                                defaultMapping={computeLabelsAutoMapping(
-                                    modelLabel.sublabels || [],
-                                    taskLabel.sublabels || [],
-                                )}
+                                defaultMapping={defaultSublabels}
                                 rowClassName='cvat-runner-label-mapping-row'
                                 containerClassName='cvat-runner-label-mapper'
                                 deleteMappingLabel='Remove mapped label'
@@ -247,18 +345,27 @@ function LabelsMapperComponent(props: Props): JSX.Element {
                                 }}
                                 rowExtras={(modelSublabel: LabelInterface, taskSublabel: LabelInterface) => {
                                     const sublabelRowExtras = [];
+                                    const subPresetEntry = presetEntry?.sublabels?.[modelSublabel.name];
 
                                     if (modelSublabel.attributes?.length && taskSublabel.attributes?.length) {
+                                        const defaultSubAttrs = subPresetEntry ?
+                                            resolveAttributesFromEntry(
+                                                modelSublabel.attributes || [],
+                                                taskSublabel.attributes || [],
+                                                subPresetEntry.attributes,
+                                            ) :
+                                            (computeAttributesAutoMapping(
+                                                modelSublabel.attributes || [],
+                                                taskSublabel.attributes || [],
+                                            ) as [AttributeInterface, AttributeInterface][]);
+
                                         sublabelRowExtras.push(
                                             <React.Fragment key='attributes'>
                                                 <ObjectMatcher
                                                     leftData={modelSublabel.attributes}
                                                     rightData={taskSublabel.attributes}
                                                     allowManyToOne={false}
-                                                    defaultMapping={computeAttributesAutoMapping(
-                                                        modelSublabel.attributes || [],
-                                                        taskSublabel.attributes || [],
-                                                    ) as [AttributeInterface, AttributeInterface][]}
+                                                    defaultMapping={defaultSubAttrs}
                                                     rowClassName='cvat-runner-attribute-mapping-row'
                                                     containerClassName='cvat-runner-attribute-mapper'
                                                     deleteMappingLabel='Remove mapped attribute'

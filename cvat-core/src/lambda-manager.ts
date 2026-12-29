@@ -7,7 +7,35 @@ import serverProxy from './server-proxy';
 import { ArgumentError } from './exceptions';
 import MLModel from './ml-model';
 import { ModelKind, RQStatus, ShapeType } from './enums';
-import { SerializedCollection, SerializedFunctionRequest } from './server-response-types';
+import {
+    HubDeleteModelResponse,
+    HubInspectResponse,
+    HubLoadModelResponse,
+    HubModelMutationResult,
+    HubModelRecord,
+    HubModelsListResponse,
+    HubPredictionResult,
+    HubSystemInfo,
+    HubUnloadModelResponse,
+    HubUploadResponse,
+    HubVersionsResponse,
+    SerializedAutolabelPreset,
+    SerializedCollection,
+    SerializedFunctionRequest,
+} from './server-response-types';
+import {
+    AutolabelPresetCreatePayload,
+    AutolabelPresetsFilter,
+    AutolabelPresetUpdatePayload,
+    HubInspectPayload,
+    HubPredictFileParams,
+    HubRegisterModelPayload,
+    HubReplaceWeightsPayload,
+    HubRollbackModelPayload,
+    HubUpdateModelPayload,
+    HubUploadOptions,
+} from './server-request-types';
+import { PaginatedResource } from './core-types';
 import { mask2Rle } from './rle-utils';
 
 export interface MinimalShape {
@@ -418,6 +446,124 @@ export class LambdaManager {
         };
         this.ensureVisibilityListener();
         this.schedulePoll(requestID, 0);
+    }
+
+    async hubSystemInfo(): Promise<HubSystemInfo> {
+        return serverProxy.lambda.hub.systemInfo();
+    }
+
+    async hubListModels(): Promise<HubModelsListResponse> {
+        return serverProxy.lambda.hub.listModels();
+    }
+
+    async hubGetModel(modelName: string): Promise<HubModelRecord> {
+        return serverProxy.lambda.hub.getModel(modelName);
+    }
+
+    async hubUploadWeights(file: File, options?: HubUploadOptions): Promise<HubUploadResponse> {
+        return serverProxy.lambda.hub.uploadWeights(file, options);
+    }
+
+    async hubDeleteUpload(uploadId: string): Promise<{ deleted: boolean; upload_id: string }> {
+        return serverProxy.lambda.hub.deleteUpload(uploadId);
+    }
+
+    async hubInspectUpload(
+        uploadId: string,
+        payload?: HubInspectPayload,
+        signal?: AbortSignal,
+    ): Promise<HubInspectResponse> {
+        return serverProxy.lambda.hub.inspectUpload(uploadId, payload, signal);
+    }
+
+    async hubRegisterModel(payload: HubRegisterModelPayload): Promise<HubModelRecord> {
+        return serverProxy.lambda.hub.registerModel(payload);
+    }
+
+    async hubUpdateModel(
+        modelName: string,
+        payload: HubUpdateModelPayload,
+    ): Promise<HubModelRecord> {
+        return serverProxy.lambda.hub.updateModel(modelName, payload);
+    }
+
+    async hubDeleteModel(
+        modelName: string,
+        deleteWeights = false,
+    ): Promise<HubDeleteModelResponse> {
+        return serverProxy.lambda.hub.deleteModel(modelName, deleteWeights);
+    }
+
+    async hubLoadModel(modelName: string): Promise<HubLoadModelResponse> {
+        return serverProxy.lambda.hub.loadModel(modelName);
+    }
+
+    async hubUnloadModel(modelName: string): Promise<HubUnloadModelResponse> {
+        return serverProxy.lambda.hub.unloadModel(modelName);
+    }
+
+    async hubReloadModels(
+        modelName?: string,
+    ): Promise<{ reloaded: string[]; loaded_models: string[] }> {
+        return serverProxy.lambda.hub.reloadModels(modelName);
+    }
+
+    async hubListVersions(modelName: string): Promise<HubVersionsResponse> {
+        return serverProxy.lambda.hub.listVersions(modelName);
+    }
+
+    async hubReplaceWeights(
+        modelName: string,
+        payload: HubReplaceWeightsPayload,
+    ): Promise<HubModelMutationResult> {
+        return serverProxy.lambda.hub.replaceWeights(modelName, payload);
+    }
+
+    async hubRollbackModel(
+        modelName: string,
+        payload?: HubRollbackModelPayload,
+    ): Promise<HubModelMutationResult> {
+        return serverProxy.lambda.hub.rollbackModel(modelName, payload);
+    }
+
+    async hubPredictFile(
+        modelName: string,
+        imageBlob: Blob,
+        filename: string,
+        params?: HubPredictFileParams,
+        signal?: AbortSignal,
+    ): Promise<HubPredictionResult> {
+        return serverProxy.lambda.hub.predictFile(modelName, imageBlob, filename, params, signal);
+    }
+
+    async hubFetchTaskFrame(
+        taskId: number,
+        frameNumber: number,
+        quality: 'compressed' | 'original' = 'compressed',
+        signal?: AbortSignal,
+    ): Promise<Blob> {
+        return serverProxy.lambda.hub.fetchTaskFrame(taskId, frameNumber, quality, signal);
+    }
+
+    async listPresets(
+        filter: AutolabelPresetsFilter = {},
+    ): Promise<PaginatedResource<SerializedAutolabelPreset>> {
+        return serverProxy.lambda.presets.list(filter);
+    }
+
+    async createPreset(payload: AutolabelPresetCreatePayload): Promise<SerializedAutolabelPreset> {
+        return serverProxy.lambda.presets.create(payload);
+    }
+
+    async updatePreset(
+        id: number,
+        payload: AutolabelPresetUpdatePayload,
+    ): Promise<SerializedAutolabelPreset> {
+        return serverProxy.lambda.presets.update(id, payload);
+    }
+
+    async deletePreset(id: number): Promise<void> {
+        return serverProxy.lambda.presets.delete(id);
     }
 }
 

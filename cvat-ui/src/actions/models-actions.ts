@@ -5,10 +5,17 @@
 
 import { ActionUnion, createAction, ThunkAction } from 'utils/redux';
 import {
-    ActiveInference, ModelsQuery,
+    ActiveInference, HubModelActionState, ModelsQuery,
 } from 'reducers';
 import {
-    getCore, LambdaRequestProgress, MLModel, RQStatus,
+    getCore,
+    HubModelRecord,
+    HubSystemInfo,
+    HubUpdateModelPayload,
+    LambdaRequestProgress,
+    MLModel,
+    RQStatus,
+    ServerError,
 } from 'cvat-core-wrapper';
 import resolveModelPreviewFallback from 'utils/model-preview';
 
@@ -37,6 +44,16 @@ export enum ModelsActionTypes {
     GET_MODEL_PREVIEW = 'GET_MODEL_PREVIEW',
     GET_MODEL_PREVIEW_SUCCESS = 'GET_MODEL_PREVIEW_SUCCESS',
     GET_MODEL_PREVIEW_FAILED = 'GET_MODEL_PREVIEW_FAILED',
+    GET_HUB_MODELS = 'GET_HUB_MODELS',
+    GET_HUB_MODELS_SUCCESS = 'GET_HUB_MODELS_SUCCESS',
+    GET_HUB_MODELS_FAILED = 'GET_HUB_MODELS_FAILED',
+    GET_HUB_SYSTEM = 'GET_HUB_SYSTEM',
+    GET_HUB_SYSTEM_SUCCESS = 'GET_HUB_SYSTEM_SUCCESS',
+    GET_HUB_SYSTEM_FAILED = 'GET_HUB_SYSTEM_FAILED',
+    HUB_MODEL_ACTION_START = 'HUB_MODEL_ACTION_START',
+    HUB_MODEL_ACTION_SUCCESS = 'HUB_MODEL_ACTION_SUCCESS',
+    HUB_MODEL_ACTION_FAILED = 'HUB_MODEL_ACTION_FAILED',
+    HUB_MODEL_ACTION_CLEAR_ERROR = 'HUB_MODEL_ACTION_CLEAR_ERROR',
 }
 
 export const modelsActions = {
@@ -96,6 +113,32 @@ export const modelsActions = {
     ),
     getModelPreviewFailed: (modelID: string | number, error: any) => (
         createAction(ModelsActionTypes.GET_MODEL_PREVIEW_FAILED, { modelID, error })
+    ),
+    getHubModels: () => createAction(ModelsActionTypes.GET_HUB_MODELS),
+    getHubModelsSuccess: (models: HubModelRecord[]) => (
+        createAction(ModelsActionTypes.GET_HUB_MODELS_SUCCESS, { models })
+    ),
+    getHubModelsFailed: (error: string, available: boolean) => (
+        createAction(ModelsActionTypes.GET_HUB_MODELS_FAILED, { error, available })
+    ),
+    getHubSystem: () => createAction(ModelsActionTypes.GET_HUB_SYSTEM),
+    getHubSystemSuccess: (systemInfo: HubSystemInfo) => (
+        createAction(ModelsActionTypes.GET_HUB_SYSTEM_SUCCESS, { systemInfo })
+    ),
+    getHubSystemFailed: (error: string, available: boolean) => (
+        createAction(ModelsActionTypes.GET_HUB_SYSTEM_FAILED, { error, available })
+    ),
+    hubModelActionStart: (modelName: string, action: NonNullable<HubModelActionState['action']>) => (
+        createAction(ModelsActionTypes.HUB_MODEL_ACTION_START, { modelName, action })
+    ),
+    hubModelActionSuccess: (modelName: string) => (
+        createAction(ModelsActionTypes.HUB_MODEL_ACTION_SUCCESS, { modelName })
+    ),
+    hubModelActionFailed: (modelName: string, error: string) => (
+        createAction(ModelsActionTypes.HUB_MODEL_ACTION_FAILED, { modelName, error })
+    ),
+    hubModelActionClearError: (modelName: string) => (
+        createAction(ModelsActionTypes.HUB_MODEL_ACTION_CLEAR_ERROR, { modelName })
     ),
 };
 
@@ -270,3 +313,153 @@ export const getModelPreviewAsync = (model: MLModel): ThunkAction => async (disp
         dispatch(modelsActions.getModelPreviewFailed(model.id, error));
     }
 };
+
+function isHubUnreachableError(error: unknown): boolean {
+    if (error instanceof ServerError) {
+        return [0, 502, 503, 504].includes(error.code);
+    }
+    const maybeCode = (error as { code?: unknown } | null | undefined)?.code;
+    if (typeof maybeCode === 'number') {
+        return [0, 502, 503, 504].includes(maybeCode);
+    }
+    return false;
+}
+
+function formatHubErrorMessage(error: unknown): string {
+    if (error instanceof Error) {
+        return error.message;
+    }
+    return String(error);
+}
+
+export function getHubModelsAsync(): ThunkAction<Promise<void>> {
+    return async (dispatch): Promise<void> => {
+        dispatch(modelsActions.getHubModels());
+        try {
+            const response = await core.lambda.hub.listModels();
+            dispatch(modelsActions.getHubModelsSuccess(response.models || []));
+        } catch (error) {
+            const unreachable = isHubUnreachableError(error);
+            const message = formatHubErrorMessage(error);
+            dispatch(modelsActions.getHubModelsFailed(message, !unreachable));
+        }
+    };
+}
+
+export function getHubSystemAsync(): ThunkAction<Promise<void>> {
+    return async (dispatch): Promise<void> => {
+        dispatch(modelsActions.getHubSystem());
+        try {
+            const systemInfo = await core.lambda.hub.systemInfo();
+            dispatch(modelsActions.getHubSystemSuccess(systemInfo));
+        } catch (error) {
+            const unreachable = isHubUnreachableError(error);
+            const message = formatHubErrorMessage(error);
+            dispatch(modelsActions.getHubSystemFailed(message, !unreachable));
+        }
+    };
+}
+
+export function refreshHubStateAsync(includeFunctions = true): ThunkAction<Promise<void>> {
+    return async (dispatch, getState): Promise<void> => {
+        await Promise.allSettled([
+            dispatch(getHubModelsAsync()),
+            dispatch(getHubSystemAsync()),
+        ]);
+        if (includeFunctions && getState().models.hub.available) {
+            await dispatch(getModelsAsync());
+        }
+    };
+}
+
+export function loadHubModelAsync(
+    modelName: string,
+): ThunkAction<Promise<{ ok: boolean; error?: string }>> {
+    return async (dispatch): Promise<{ ok: boolean; error?: string }> => {
+        dispatch(modelsActions.hubModelActionStart(modelName, 'load'));
+        try {
+            await core.lambda.hub.loadModel(modelName);
+            dispatch(modelsActions.hubModelActionSuccess(modelName));
+            await dispatch(refreshHubStateAsync(false));
+            return { ok: true };
+        } catch (error) {
+            const message = formatHubErrorMessage(error);
+            dispatch(modelsActions.hubModelActionFailed(modelName, message));
+            return { ok: false, error: message };
+        }
+    };
+}
+
+export function unloadHubModelAsync(
+    modelName: string,
+): ThunkAction<Promise<{ ok: boolean; error?: string }>> {
+    return async (dispatch): Promise<{ ok: boolean; error?: string }> => {
+        dispatch(modelsActions.hubModelActionStart(modelName, 'unload'));
+        try {
+            await core.lambda.hub.unloadModel(modelName);
+            dispatch(modelsActions.hubModelActionSuccess(modelName));
+            await dispatch(refreshHubStateAsync(false));
+            return { ok: true };
+        } catch (error) {
+            const message = formatHubErrorMessage(error);
+            dispatch(modelsActions.hubModelActionFailed(modelName, message));
+            return { ok: false, error: message };
+        }
+    };
+}
+
+export function toggleHubModelEnabledAsync(
+    modelName: string,
+    enabled: boolean,
+): ThunkAction<Promise<{ ok: boolean; error?: string }>> {
+    return async (dispatch): Promise<{ ok: boolean; error?: string }> => {
+        dispatch(modelsActions.hubModelActionStart(modelName, 'toggle'));
+        try {
+            await core.lambda.hub.updateModel(modelName, { enabled });
+            dispatch(modelsActions.hubModelActionSuccess(modelName));
+            await dispatch(refreshHubStateAsync(true));
+            return { ok: true };
+        } catch (error) {
+            const message = formatHubErrorMessage(error);
+            dispatch(modelsActions.hubModelActionFailed(modelName, message));
+            return { ok: false, error: message };
+        }
+    };
+}
+
+export function updateHubModelAsync(
+    modelName: string,
+    payload: HubUpdateModelPayload,
+): ThunkAction<Promise<HubModelRecord>> {
+    return async (dispatch): Promise<HubModelRecord> => {
+        dispatch(modelsActions.hubModelActionStart(modelName, 'update'));
+        try {
+            const updated = await core.lambda.hub.updateModel(modelName, payload);
+            dispatch(modelsActions.hubModelActionSuccess(modelName));
+            await dispatch(refreshHubStateAsync(true));
+            return updated;
+        } catch (error) {
+            const message = formatHubErrorMessage(error);
+            dispatch(modelsActions.hubModelActionFailed(modelName, message));
+            throw error;
+        }
+    };
+}
+
+export function deleteHubModelAsync(
+    modelName: string,
+    deleteWeights = false,
+): ThunkAction<Promise<void>> {
+    return async (dispatch): Promise<void> => {
+        dispatch(modelsActions.hubModelActionStart(modelName, 'delete'));
+        try {
+            await core.lambda.hub.deleteModel(modelName, deleteWeights);
+            dispatch(modelsActions.hubModelActionSuccess(modelName));
+            await dispatch(refreshHubStateAsync(true));
+        } catch (error) {
+            const message = formatHubErrorMessage(error);
+            dispatch(modelsActions.hubModelActionFailed(modelName, message));
+            throw error;
+        }
+    };
+}
