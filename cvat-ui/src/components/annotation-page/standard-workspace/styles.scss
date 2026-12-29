@@ -246,6 +246,61 @@
     }
 }
 
+.cvat-reauto-preview-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+
+    text {
+        fill: var(--cvat-color-text);
+        stroke: var(--cvat-color-bg-container);
+        stroke-width: 0.2em;
+        paint-order: stroke;
+    }
+}
+
+.cvat-reauto-preview-removed {
+    fill: none;
+    stroke: var(--cvat-color-error);
+}
+
+.cvat-reauto-preview-panel {
+    position: absolute;
+    left: 50%;
+    bottom: $grid-unit-size * 2;
+    transform: translateX(-50%);
+    z-index: 100;
+    width: $grid-unit-size * 44;
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size;
+    padding: $grid-unit-size * 1.5;
+    border: 1px solid var(--cvat-color-border);
+    border-radius: $border-radius-base;
+    background: var(--cvat-color-bg-elevated);
+    box-shadow: $box-shadow-base;
+
+    .ant-slider {
+        margin: 0 $grid-unit-size;
+    }
+}
+
+.cvat-reauto-preview-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: $grid-unit-size;
+}
+
+.cvat-text-prompt-runner {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size;
+    margin-top: $grid-unit-size * 2;
+    padding-top: $grid-unit-size * 2;
+    border-top: 1px solid var(--cvat-color-border-secondary);
+}
+
 .cvat-automatic-annotation-region-of-interest-overlay {
     position: absolute;
     left: 0;

@@ -112,6 +112,8 @@ from cvat.apps.lambda_manager.validation import (
 
 slogger = ServerLogManager(__name__)
 DEFAULT_ANNOTATION_SCORE = 1.0
+MAX_TEXT_PROMPTS = 10
+MAX_TEXT_PROMPT_LENGTH = 64
 
 
 @dataclass
@@ -227,6 +229,9 @@ class LambdaFunction:
         raw_version = data.get("version")
         self.version = 1 if raw_version is None else int(raw_version)
         self.help_message = data.get("help_message", "")
+        self.supports_text_prompts = self.kind == FunctionKind.DETECTOR and bool(
+            data.get("supports_text_prompts", False)
+        )
         self.gateway = gateway
 
         if "supported_shape_types" in data and data["supported_shape_types"] is not None:
@@ -261,6 +266,9 @@ class LambdaFunction:
             "version": self.version,
         }
 
+        if self.supports_text_prompts:
+            response["supports_text_prompts"] = True
+
         if self.kind is FunctionKind.INTERACTOR:
             response.update(
                 {
@@ -280,6 +288,29 @@ class LambdaFunction:
             )
 
         return response
+
+    def _parse_text_prompts(self, text_prompts: Any) -> list[str]:
+        if not self.supports_text_prompts:
+            raise ValidationError(
+                f"`{self.id}` lambda function does not support text prompts",
+                code=status.HTTP_400_BAD_REQUEST,
+            )
+        if (
+            not isinstance(text_prompts, list)
+            or len(text_prompts) > MAX_TEXT_PROMPTS
+            or not all(
+                isinstance(prompt, str)
+                and prompt.strip()
+                and len(prompt.strip()) <= MAX_TEXT_PROMPT_LENGTH
+                for prompt in text_prompts
+            )
+        ):
+            raise ValidationError(
+                f"text_prompts must be a list of at most {MAX_TEXT_PROMPTS} non-empty strings, "
+                f"up to {MAX_TEXT_PROMPT_LENGTH} characters each",
+                code=status.HTTP_400_BAD_REQUEST,
+            )
+        return list(dict.fromkeys(prompt.strip() for prompt in text_prompts))
 
     def invoke(
         self,
@@ -343,6 +374,13 @@ class LambdaFunction:
         signer = None
 
         model_labels = self.labels
+        text_prompts = None
+        if self.kind == FunctionKind.DETECTOR and data.get("text_prompts"):
+            # An open-vocabulary detector labels its results with the prompts themselves
+            text_prompts = self._parse_text_prompts(data["text_prompts"])
+            model_labels = [
+                {"name": prompt, "type": "any", "attributes": []} for prompt in text_prompts
+            ]
         task_labels = db_task.get_labels(prefetch=True)
 
         def labels_compatible(model_label: dict, task_label: Label) -> bool:
@@ -460,9 +498,9 @@ class LambdaFunction:
         if not mapping:
             mapping = make_default_mapping(model_labels, task_labels)
         else:
-            validate_labels_mapping(mapping, self.labels, task_labels)
+            validate_labels_mapping(mapping, model_labels, task_labels)
 
-        mapping = update_mapping(mapping, self.labels, task_labels)
+        mapping = update_mapping(mapping, model_labels, task_labels)
 
         # Check job frame boundaries
         if db_job:
@@ -510,6 +548,8 @@ class LambdaFunction:
 
         if self.kind == FunctionKind.DETECTOR:
             payload.update({"image": image_bytes, "image_mime": image_mime})
+            if text_prompts:
+                payload["text_prompts"] = text_prompts
         elif self.kind == FunctionKind.INTERACTOR:
             point_dx = -roi["xtl"] if roi else 0
             point_dy = -roi["ytl"] if roi else 0

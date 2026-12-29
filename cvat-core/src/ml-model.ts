@@ -53,6 +53,10 @@ export default class MLModel {
         return this.kind;
     }
 
+    public get supportsTextPrompts(): boolean {
+        return this.kind === ModelKind.DETECTOR && Boolean(this.serialized.supports_text_prompts);
+    }
+
     public get params(): ModelParams {
         const result: ModelParams = {
             canvas: {

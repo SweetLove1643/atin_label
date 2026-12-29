@@ -67,15 +67,27 @@ RICH_DETECTOR_META = {
     ],
 }
 
+TEXT_DETECTOR_ID = "test-text-detector"
+TEXT_DETECTOR_META = {
+    "id": TEXT_DETECTOR_ID,
+    "name": "Open Vocabulary Detector",
+    "kind": "detector",
+    "version": 1,
+    "labels": [],
+    "supports_text_prompts": True,
+}
+
 
 class ConfidenceScoreTests(_SafetyTestBase, ExportApiTestBase, ImportApiTestBase):
     def _get_data_from_ai_engine(self, method, path, **kwargs):
         if path == "/v1/functions":
             base = super()._get_data_from_ai_engine(method, path, **kwargs)
             return {
-                "functions": [*base["functions"], RICH_DETECTOR_META],
-                "count": base["count"] + 1,
+                "functions": [*base["functions"], RICH_DETECTOR_META, TEXT_DETECTOR_META],
+                "count": base["count"] + 2,
             }
+        if path.rsplit("/", 1)[-1] == TEXT_DETECTOR_ID:
+            return TEXT_DETECTOR_META
         if path.rsplit("/", 1)[-1] == RICH_DETECTOR_ID:
             return RICH_DETECTOR_META
         return super()._get_data_from_ai_engine(method, path, **kwargs)
@@ -114,6 +126,70 @@ class ConfidenceScoreTests(_SafetyTestBase, ExportApiTestBase, ImportApiTestBase
             )
         }
         return task, labels
+
+    def test_text_prompts_single_frame(self):
+        task, labels = self._create_rich_score_task(image_count=1)
+
+        response = self._get_request(LAMBDA_FUNCTIONS_PATH, self.admin)
+        flags = {item["id"]: item.get("supports_text_prompts") for item in response.json()}
+        self.assertTrue(flags[TEXT_DETECTOR_ID])
+        self.assertIsNone(flags[RICH_DETECTOR_ID])
+
+        prompts = ["person with helmet", "forklift"]
+        body = {
+            "task": task["id"],
+            "frame": 0,
+            "text_prompts": prompts,
+            "mapping": {prompt: {"name": "car"} for prompt in prompts},
+        }
+
+        def invoke(func, payload):
+            self.assertEqual(payload["text_prompts"], prompts)
+            return [
+                {
+                    "confidence": "0.42",
+                    "label": "person with helmet",
+                    "points": [5, 5, 30, 30],
+                    "type": "rectangle",
+                },
+                {
+                    "confidence": "0.9",
+                    "label": "something else",
+                    "points": [5, 5, 30, 30],
+                    "type": "rectangle",
+                },
+            ]
+
+        with mock.patch(
+            "cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke", side_effect=invoke
+        ) as mock_invoke:
+            response = self._post_request(
+                f"{LAMBDA_FUNCTIONS_PATH}/{TEXT_DETECTOR_ID}", self.admin, data=body
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+            shapes = response.json()["shapes"]
+            self.assertEqual(
+                [(shape["label_id"], shape["score"]) for shape in shapes],
+                [(labels["car"]["id"], 0.42)],
+            )
+            mock_invoke.reset_mock()
+
+            for invalid in ["car", ["x" * 65], [f"p{i}" for i in range(11)], [1], [" "]]:
+                with self.subTest(text_prompts=invalid):
+                    response = self._post_request(
+                        f"{LAMBDA_FUNCTIONS_PATH}/{TEXT_DETECTOR_ID}",
+                        self.admin,
+                        data={"task": task["id"], "frame": 0, "text_prompts": invalid},
+                    )
+                    self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+            response = self._post_request(
+                f"{LAMBDA_FUNCTIONS_PATH}/{RICH_DETECTOR_ID}",
+                self.admin,
+                data={"task": task["id"], "frame": 0, "text_prompts": ["car"]},
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            mock_invoke.assert_not_called()
 
     def test_scores_kept_for_shapes_masks_skeletons_single_frame_reload_and_task_backup(self):
         task, labels = self._create_rich_score_task(image_count=1)

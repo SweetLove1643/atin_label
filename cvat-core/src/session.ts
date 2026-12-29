@@ -229,6 +229,16 @@ function buildDuplicatedAPI(prototype): void {
                     return result;
                 },
 
+                async replaceObjects(statesToRemove, statesToAdd) {
+                    const result = await PluginRegistry.apiWrapper.call(
+                        this,
+                        prototype.annotations.replaceObjects,
+                        statesToRemove,
+                        statesToAdd,
+                    );
+                    return result;
+                },
+
                 async import(data) {
                     const result = await PluginRegistry.apiWrapper.call(this, prototype.annotations.import, data);
                     return result;
@@ -452,6 +462,7 @@ export class Session {
         ) => Promise<ObjectState[]>;
         compactLayers: (frame: number) => Promise<ObjectState[]>;
         removeBatch: (objectStates: ObjectState[], force?: boolean) => Promise<number[]>;
+        replaceObjects: (statesToRemove: ObjectState[], statesToAdd: ObjectState[]) => Promise<number[]>;
         clear: (options?: {
             reload?: boolean;
             from?: number;
@@ -580,6 +591,7 @@ export class Session {
             updateLayer: Object.getPrototypeOf(this).annotations.updateLayer.bind(this),
             compactLayers: Object.getPrototypeOf(this).annotations.compactLayers.bind(this),
             removeBatch: Object.getPrototypeOf(this).annotations.removeBatch.bind(this),
+            replaceObjects: Object.getPrototypeOf(this).annotations.replaceObjects.bind(this),
             clear: Object.getPrototypeOf(this).annotations.clear.bind(this),
             search: Object.getPrototypeOf(this).annotations.search.bind(this),
             upload: Object.getPrototypeOf(this).annotations.upload.bind(this),

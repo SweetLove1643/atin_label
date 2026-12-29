@@ -39,6 +39,10 @@ import ModelSelectorDropdownContent from './model-selector-dropdown-content';
 
 export type RegionOfInterest = NonNullable<AnnotateTaskRequestBody['roi']> | null;
 
+export type DetectorInitialSettings = Pick<
+    SerializedAutolabelPreset, 'function_id' | 'threshold' | 'mapping' | 'conv_mask_to_poly'
+>;
+
 interface Props {
     withCleanup: boolean;
     models: MLModel[];
@@ -48,6 +52,7 @@ interface Props {
     frameWidth?: number;
     frameHeight?: number;
     canvasInstance?: Canvas;
+    initialSettings?: DetectorInitialSettings | null; // read once, when the component is created
     onRegionOfInterestChange?: (regionOfInterest: RegionOfInterest) => void;
     runInference(model: MLModel, body: object): void;
 }
@@ -83,17 +88,28 @@ function convertMappingToServer(mapping: FullMapping): ServerMapping {
 function DetectorRunner(props: Props): JSX.Element {
     const {
         models, withCleanup, labels, dimension, projectId, runInference,
-        frameWidth, frameHeight, canvasInstance, onRegionOfInterestChange,
+        frameWidth, frameHeight, canvasInstance, onRegionOfInterestChange, initialSettings,
     } = props;
 
-    const [modelID, setModelID] = useState<string | null>(null);
+    // Without a known model the default preset of the project is applied by ProjectPresetsBar.
+    const [remembered] = useState(() => (
+        initialSettings && models.some((_model) => _model.id === initialSettings.function_id) ? initialSettings : null
+    ));
+
+    const [modelID, setModelID] = useState<string | null>(remembered?.function_id ?? null);
     const [threshold, setThreshold] = useState<number>(0.5);
     const [distance, setDistance] = useState<number>(50);
     const [cleanup, setCleanup] = useState<boolean>(false);
     const [mapping, setMapping] = useState<FullMapping>([]);
-    const [convertMasksToPolygons, setConvertMasksToPolygons] = useState<boolean>(false);
-    const [detectorThreshold, setDetectorThreshold] = useState<number | null>(null);
-    const [appliedPresetMapping, setAppliedPresetMapping] = useState<ServerMapping | null>(null);
+    const [convertMasksToPolygons, setConvertMasksToPolygons] = useState<boolean>(
+        remembered?.conv_mask_to_poly ?? false,
+    );
+    const [detectorThreshold, setDetectorThreshold] = useState<number | null>(
+        remembered?.threshold ?? null,
+    );
+    const [appliedPresetMapping, setAppliedPresetMapping] = useState<ServerMapping | null>(
+        remembered?.mapping ?? null,
+    );
     const [mappingResetNonce, setMappingResetNonce] = useState<number>(0);
     const [regionOfInterest, setRegionOfInterest] = useState<RegionOfInterest>(null);
 
