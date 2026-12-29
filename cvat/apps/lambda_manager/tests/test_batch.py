@@ -5,13 +5,16 @@
 from __future__ import annotations
 
 import threading
+from functools import partial
 from unittest import mock
 
 from django.conf import settings
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from cvat.apps.engine.models import Task
+from cvat.apps.engine.rq import define_dependent_job
 from cvat.apps.engine.tests.utils import get_paginated_collection, set_rq_async_mode
 from cvat.apps.lambda_manager.execution import get_annotated_frames
 from cvat.apps.lambda_manager.tests.test_lambda import (
@@ -20,7 +23,7 @@ from cvat.apps.lambda_manager.tests.test_lambda import (
     id_function_reid_with_response_data,
 )
 from cvat.apps.lambda_manager.tests.test_safety import _make_http_error, _SafetyTestBase
-from cvat.apps.lambda_manager.views import LambdaFunction
+from cvat.apps.lambda_manager.views import LambdaFunction, LambdaQueue
 
 DETECTION = {"confidence": "0.9", "label": "car", "points": [2, 2, 10, 10], "type": "rectangle"}
 
@@ -263,6 +266,32 @@ class OnlyUnannotatedFramesTests(_BatchTestBase):
                     data={"task": task["id"], "only_unannotated": True, **extra},
                 )
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class CancelRunTests(_BatchTestBase):
+    @override_settings(ONE_RUNNING_JOB_IN_QUEUE_PER_USER=True)
+    def test_cancelled_run_does_not_block_later_runs_of_the_user(self):
+        tasks = [self._create_car_task(image_count=2)[0] for _ in range(2)]
+        set_rq_async_mode(is_async=True)
+        self.addCleanup(set_rq_async_mode, is_async=False)
+        with mock.patch(
+            "cvat.apps.lambda_manager.views.define_dependent_job",
+            side_effect=partial(define_dependent_job, should_be_dependent=True),
+        ):
+            first, second = (
+                self._post_request(
+                    LAMBDA_REQUESTS_PATH,
+                    self.owner,
+                    data={"function": id_function_detector, "task": task["id"]},
+                ).data["id"]
+                for task in tasks
+            )
+
+        second_job = LambdaQueue().fetch_job(second)
+        self.assertTrue(second_job.is_deferred)
+        self._delete_lambda_request(first, self.owner)
+        self.assertTrue(LambdaQueue().fetch_job(second).is_queued)
+        self._delete_lambda_request(second, self.owner)
 
 
 class RunPermissionTests(_BatchTestBase):
