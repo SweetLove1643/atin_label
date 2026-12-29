@@ -31,13 +31,4 @@
     > div:not(first-child) {
         margin-top: $grid-unit-size;
     }
-
-    > div:nth-child(4) {
-        display: flex;
-        justify-content: flex-end;
-
-        > button {
-            width: $grid-unit-size * 15;
-        }
-    }
 }

@@ -178,16 +178,6 @@ html, body {
     margin: $grid-unit-size * 0.5 0;
 }
 
-.cvat-advanced-configuration-wrapper {
-    .ant-collapse-item > .ant-collapse-header {
-        align-items: center;
-    }
-
-    .cvat-title {
-        padding-top: 0;
-    }
-}
-
 .ant-notification-notice {
     p {
         margin-bottom: 0;
