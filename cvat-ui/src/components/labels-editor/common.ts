@@ -7,16 +7,64 @@ import {
     SerializedLabel, SerializedAttribute, getCore, LabelType,
 } from 'cvat-core-wrapper';
 
-export interface SkeletonConfiguration {
-    type: 'skeleton';
-    svg: string;
-    sublabels: SerializedLabel[];
-}
-
 export type LabelOptColor = SerializedLabel;
+
+export const STANDARD_LABEL_TYPES: LabelType[] = [
+    LabelType.ANY,
+    LabelType.RECTANGLE,
+    LabelType.POLYGON,
+    LabelType.POLYLINE,
+    LabelType.TAG,
+];
 
 const core = getCore();
 let id = 0;
+
+export function formatLabelType(type: LabelType): string {
+    return `${type[0].toUpperCase()}${type.slice(1)}`;
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+    const sNorm = s / 100;
+    const lNorm = l / 100;
+    const a = sNorm * Math.min(lNorm, 1 - lNorm);
+    const channel = (n: number): string => {
+        const k = (n + h / 30) % 12;
+        const color = lNorm - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+        return Math.round(255 * color).toString(16).padStart(2, '0');
+    };
+    return `#${channel(0)}${channel(8)}${channel(4)}`;
+}
+
+export function pickDistinctColor(existingColors: (string | undefined)[]): string {
+    const used = new Set(
+        existingColors
+            .filter((color): color is string => typeof color === 'string' && color.trim().length > 0)
+            .map((color) => color.trim().toLowerCase()),
+    );
+
+    const paletteColor = core.enums.colors.find((color) => !used.has(color.toLowerCase()));
+    if (paletteColor) {
+        return paletteColor.toLowerCase();
+    }
+
+    for (let i = 0; i < 360; i++) {
+        const hue = ((used.size + i) * 137.508) % 360;
+        const candidate = hslToHex(hue, 75, 55);
+        if (!used.has(candidate)) {
+            return candidate;
+        }
+    }
+
+    return hslToHex((used.size * 137.508) % 360, 75, 55);
+}
+
+export function parsePastedLabelNames(text: string): string[] {
+    return text
+        .split(/[,\r\n]+/)
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0);
+}
 
 // Number attributes store a [minimum, maximum, step] triple in "values"
 // instead of a list of options.
@@ -190,49 +238,4 @@ export function equalArrayHead(arr1: string[], arr2: string[]): boolean {
     }
 
     return true;
-}
-
-export function toSVGCoord(svg: SVGSVGElement, coord: number[], raiseError = false): number[] {
-    const result = [];
-    const ctm = svg.getScreenCTM();
-
-    if (!ctm) {
-        if (raiseError) throw new Error('Screen CTM is null');
-        return coord;
-    }
-
-    const inversed = ctm.inverse();
-    if (!inversed) {
-        if (raiseError) throw new Error('Inversed screen CTM is null');
-        return coord;
-    }
-
-    for (let i = 0; i < coord.length; i += 2) {
-        let point = svg.createSVGPoint();
-        point.x = coord[i];
-        point.y = coord[i + 1];
-        point = point.matrixTransform(inversed);
-        result.push(point.x, point.y);
-    }
-
-    return result;
-}
-
-export function fromSVGCoord(svg: SVGSVGElement, coord: number[], raiseError = false): number[] {
-    const result = [];
-    const ctm = svg.getScreenCTM();
-    if (!ctm) {
-        if (raiseError) throw new Error('Inversed screen CTM is null');
-        return coord;
-    }
-
-    for (let i = 0; i < coord.length; i += 2) {
-        let point = svg.createSVGPoint();
-        point.x = coord[i];
-        point.y = coord[i + 1];
-        point = point.matrixTransform(ctm);
-        result.push(point.x, point.y);
-    }
-
-    return result;
 }

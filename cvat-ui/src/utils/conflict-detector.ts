@@ -100,10 +100,6 @@ const shortcutScopeConflicts: Record<ShortcutScope, ShortcutScope[]> = {
         ShortcutScope.GENERAL,
         ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     ],
-    [ShortcutScope.LABELS_EDITOR]: [
-        ShortcutScope.GENERAL,
-        ShortcutScope.LABELS_EDITOR,
-    ],
 };
 
 export function conflict(sequence: string, existingSequence: string): boolean {
