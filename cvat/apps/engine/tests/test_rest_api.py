@@ -3160,6 +3160,7 @@ class TaskMoveAPITestCase(ApiTestBase):
                     "label_id": cls.task.label_set.first().id,
                     "group": 0,
                     "source": "manual",
+                    "score": 0.42,
                     "attributes": [],
                 }
             ],
@@ -6256,6 +6257,7 @@ class JobAnnotationAPITestCase(ApiTestBase):
                     "label_id": task["labels"][0]["id"],
                     "group": 0,
                     "source": "manual",
+                    "score": 0.42,
                     "attributes": [],
                 }
             ],
@@ -6380,6 +6382,7 @@ class JobAnnotationAPITestCase(ApiTestBase):
                     "label_id": task["labels"][0]["id"],
                     "group": 0,
                     "source": "manual",
+                    "score": 1.0,
                     "attributes": [],
                 }
             ],
@@ -6521,6 +6524,7 @@ class JobAnnotationAPITestCase(ApiTestBase):
                     "label_id": 11010101,
                     "group": 0,
                     "source": "manual",
+                    "score": 1.0,
                     "attributes": [],
                 }
             ],
@@ -6695,6 +6699,7 @@ class TaskAnnotationAPITestCase(ExportApiTestBase, ImportApiTestBase, JobAnnotat
                     "label_id": task["labels"][0]["id"],
                     "group": 0,
                     "source": "manual",
+                    "score": 1.0,
                     "attributes": [],
                 }
             ],
@@ -6819,6 +6824,7 @@ class TaskAnnotationAPITestCase(ExportApiTestBase, ImportApiTestBase, JobAnnotat
                     "label_id": task["labels"][0]["id"],
                     "group": 0,
                     "source": "manual",
+                    "score": 1.0,
                     "attributes": [],
                 }
             ],
@@ -6960,6 +6966,7 @@ class TaskAnnotationAPITestCase(ExportApiTestBase, ImportApiTestBase, JobAnnotat
                     "label_id": 11010101,
                     "group": 0,
                     "source": "manual",
+                    "score": 1.0,
                     "attributes": [],
                 }
             ],

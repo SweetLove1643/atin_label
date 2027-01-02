@@ -1364,6 +1364,7 @@ export default class Collection {
                     label_id: state.label.id,
                     group: 0,
                     source: state.source,
+                    ...([Source.AUTO, Source.SEMI_AUTO].includes(state.source) ? { score: state.score } : {}),
                 });
             } else {
                 checkObjectType('state rotation', state.rotation ?? 0, 'number');

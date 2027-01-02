@@ -8,9 +8,10 @@ import { ScriptingError } from '../exceptions';
 import { ObjectType } from '../enums';
 import type { SerializedTag } from '../server-response-types';
 import { ImageObject } from './image-object';
+import { ScoredMixin } from './scored';
 import { serializeAttributes } from './utils';
 
-export class Tag extends ImageObject {
+export class Tag extends ScoredMixin(ImageObject) {
     protected withContext(): ReturnType<ImageObject['withContext']> & {
         save: (data: ObjectState) => ObjectState;
         export: () => SerializedTag;
@@ -29,6 +30,7 @@ export class Tag extends ImageObject {
             frame: this.frame,
             label_id: this.label.id,
             source: this.source,
+            score: this.score,
             group: 0, // TODO: why server requires group for tags?
             attributes: serializeAttributes(this.attributes),
         };
@@ -43,7 +45,7 @@ export class Tag extends ImageObject {
     public get(frame: number): Omit<Required<SerializedData>,
     'elements' | 'occluded' | 'outside' | 'rotation' | 'zOrder' |
     'points' | 'hidden' | 'pinned' | 'keyframe' | 'shapeType' |
-    'parentID' | 'descriptions' | 'keyframes' | 'score' | 'votes'
+    'parentID' | 'descriptions' | 'keyframes'
     > {
         if (frame !== this.frame) {
             throw new ScriptingError('Received frame is not equal to the frame of the shape');
@@ -61,6 +63,8 @@ export class Tag extends ImageObject {
             updated: this.updated,
             frame,
             source: this.source,
+            score: this.score,
+            votes: this.votes,
             __internal: this.withContext(),
         };
     }

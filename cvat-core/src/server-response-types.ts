@@ -398,6 +398,7 @@ export interface SerializedTag {
     frame: number;
     group: number;
     source: Source;
+    score?: number;
     attributes: SerializedAttributes;
 }
 

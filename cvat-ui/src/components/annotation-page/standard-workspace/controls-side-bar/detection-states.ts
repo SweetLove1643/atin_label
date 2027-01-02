@@ -30,6 +30,7 @@ export default function createStatesFromDetections(
             frame,
             label: jobLabel,
             objectType: ObjectType.TAG,
+            score: tag.score,
             source: core.enums.Source.AUTO,
         });
     });

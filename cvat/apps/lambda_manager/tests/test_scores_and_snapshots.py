@@ -237,7 +237,7 @@ class ConfidenceScoreTests(_SafetyTestBase, ExportApiTestBase, ImportApiTestBase
 
         def assert_expected_scores(annotations: dict, *, mask_type: str = "mask") -> None:
             self.assertEqual(len(annotations["tags"]), 1)
-            self.assertNotIn("score", annotations["tags"][0])
+            self.assertAlmostEqual(annotations["tags"][0]["score"], 0.65, places=6)
 
             by_type = {shape["type"]: shape for shape in annotations["shapes"]}
             self.assertAlmostEqual(by_type["rectangle"]["score"], 0.73, places=6)
@@ -323,7 +323,7 @@ class ConfidenceScoreTests(_SafetyTestBase, ExportApiTestBase, ImportApiTestBase
         self.assertEqual(imported_ann.status_code, status.HTTP_200_OK)
         imported_data = imported_ann.json()
         self.assertEqual(len(imported_data["tags"]), 1)
-        self.assertNotIn("score", imported_data["tags"][0])
+        self.assertAlmostEqual(imported_data["tags"][0]["score"], 0.65, places=6)
 
         imp_by_type = {shape["type"]: shape for shape in imported_data["shapes"]}
         self.assertAlmostEqual(imp_by_type["rectangle"]["score"], 0.73, places=6)
@@ -374,7 +374,7 @@ class ConfidenceScoreTests(_SafetyTestBase, ExportApiTestBase, ImportApiTestBase
 
         loaded = self._get_request(f"/api/tasks/{task['id']}/annotations", self.owner).json()
         self.assertEqual(len(loaded["tags"]), 1)
-        self.assertNotIn("score", loaded["tags"][0])
+        self.assertEqual(loaded["tags"][0]["score"], 1.0)
 
         scores_by_xtl = {shape["points"][0]: shape["score"] for shape in loaded["shapes"]}
         self.assertEqual(

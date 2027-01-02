@@ -4442,7 +4442,10 @@ class AnnotationSerializer(serializers.Serializer):
 
 
 class LabeledImageSerializer(
-    AnnotationSerializer, FrameAnnotationSerializer, AttributedAnnotationSerializer
+    AnnotationSerializer,
+    FrameAnnotationSerializer,
+    AttributedAnnotationSerializer,
+    ScoredAnnotationSerializer,
 ):
     pass
 
@@ -4564,7 +4567,9 @@ class LabeledImageSerializerFromDB(serializers.BaseSerializer):
     # Because default DRF serializer is too slow on huge collections
     def to_representation(self, instance):
         def convert_tag(tag):
-            result = _convert_annotation(tag, ["id", "label_id", "frame", "group", "source"])
+            result = _convert_annotation(
+                tag, ["id", "label_id", "frame", "group", "source", "score"]
+            )
             result["attributes"] = _convert_attributes(tag["attributes"])
             return result
 

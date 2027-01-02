@@ -168,7 +168,8 @@ export default class ObjectState {
             objectType: serialized.objectType,
             shapeType: serialized.shapeType || null,
             updateFlags,
-            score: serialized.objectType === ObjectType.SHAPE ? (serialized.score ?? 1.0) : undefined,
+            score: [ObjectType.SHAPE, ObjectType.TAG].includes(serialized.objectType) ?
+                (serialized.score ?? 1.0) : undefined,
             votes: serialized.objectType === ObjectType.SHAPE ? (serialized.votes ?? 0) : undefined,
         };
 

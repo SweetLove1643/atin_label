@@ -1158,6 +1158,7 @@ class DetectionResultConverter:
                 "source": "auto",
                 "attributes": attrs,
                 "group": None,
+                "score": self._parse_score(anno.get("confidence")),
             }
         else:
             shape = {

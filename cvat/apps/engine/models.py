@@ -1665,7 +1665,7 @@ class ScoredAnnotationMixin(models.Model):
         abstract = True
 
 
-class LabeledImage(Annotation, FrameAnnotationMixin):
+class LabeledImage(Annotation, FrameAnnotationMixin, ScoredAnnotationMixin):
     pass
 
 

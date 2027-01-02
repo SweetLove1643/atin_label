@@ -150,7 +150,6 @@ export function mergeReautoResults(
     let duplicates = 0;
     const add: number[] = [];
     results.forEach((result, index) => {
-        // Tags have no score, they always pass the threshold.
         if ((result.score ?? 1) < threshold || !labelInScope(result)) return;
         // Tags of a region say nothing about the image.
         if (region && result.objectType === 'tag') return;
