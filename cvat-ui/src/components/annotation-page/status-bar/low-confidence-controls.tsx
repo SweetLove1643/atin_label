@@ -9,7 +9,7 @@ import Button from 'antd/lib/button';
 import message from 'antd/lib/message';
 
 import {
-    activateObject, keepObject, removeObject, removeObjectAsync, searchReviewFrameAsync,
+    activateObject, removeObject, removeObjectAsync, searchReviewFrameAsync, updateAnnotationsAsync,
 } from 'actions/annotation-actions';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import CVATTooltip from 'components/common/cvat-tooltip';
@@ -58,7 +58,7 @@ function LowConfidenceControls(): JSX.Element {
         const { annotation: { annotations }, settings } = store.getState();
         return annotations.states.filter((state: ObjectState) => (
             !state.hidden &&
-            isLowConfidence(state, settings.workspace.lowConfidenceThreshold, annotations.keptStatesID)
+            isLowConfidence(state, settings.workspace.lowConfidenceThreshold)
         ));
     };
 
@@ -120,8 +120,16 @@ function LowConfidenceControls(): JSX.Element {
             return;
         }
 
+        if (active.lock) {
+            message.info('Unlock the object first');
+            return;
+        }
+
         const position = getCandidates().findIndex((state) => state.clientID === active.clientID);
-        dispatch(keepObject(active.clientID as number));
+        // Any change makes the source semi-auto, so the decision is saved with the object,
+        // can be undone and the object is not replaced when auto annotation runs again
+        active.zOrder = active.zOrder; // eslint-disable-line no-self-assign
+        await dispatch(updateAnnotationsAsync([active]));
         await activateFrom(position);
     });
 

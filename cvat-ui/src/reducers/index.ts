@@ -863,7 +863,6 @@ export interface AnnotationState {
         activatedElementID: number | null;
         activatedAttributeID: number | null;
         selectedStatesID: number[];
-        keptStatesID: number[]; // low-confidence objects accepted by the user in this session
         collapsed: Record<number, boolean>;
         collapsedAll: boolean;
         states: any[];

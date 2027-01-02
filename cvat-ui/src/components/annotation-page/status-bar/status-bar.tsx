@@ -52,20 +52,19 @@ function Zoom(): JSX.Element | null {
 function StatusBar(): JSX.Element {
     const dispatch = useDispatch();
     const {
-        frame, startFrame, stopFrame, states, keptStatesID, threshold, navigationType,
+        frame, startFrame, stopFrame, states, threshold, navigationType,
     } = useSelector((state: CombinedState) => ({
         frame: state.annotation.player.frame.number,
         startFrame: state.annotation.job.instance?.startFrame ?? 0,
         stopFrame: state.annotation.job.instance?.stopFrame ?? 0,
         states: state.annotation.annotations.states as ObjectState[],
-        keptStatesID: state.annotation.annotations.keptStatesID,
         threshold: state.settings.workspace.lowConfidenceThreshold,
         navigationType: state.annotation.player.navigationType,
     }), shallowEqual);
 
     const objects = states.filter((state) => !state.isGroundTruth);
     const autoCount = objects.filter((state) => state.source === Source.AUTO).length;
-    const lowCount = objects.filter((state) => isLowConfidence(state, threshold, keptStatesID)).length;
+    const lowCount = objects.filter((state) => isLowConfidence(state, threshold)).length;
 
     return (
         <div className='cvat-annotation-status-bar'>

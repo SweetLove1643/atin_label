@@ -2,22 +2,21 @@
 //
 // SPDX-License-Identifier: MIT
 
-import { ObjectState, ObjectType } from 'cvat-core-wrapper';
+import { ObjectState, ObjectType, Source } from 'cvat-core-wrapper';
 
-// only shapes have a score, objects without a score are never considered as low-confidence ones
-export function isLowConfidence(state: ObjectState, threshold: number, keptStatesID: number[]): boolean {
-    return state.objectType === ObjectType.SHAPE && !state.isGroundTruth &&
-        typeof state.score === 'number' && state.score < threshold &&
-        !keptStatesID.includes(state.clientID as number);
+// Only shapes that nobody has touched: editing or accepting an object changes its source to semi-auto
+export function isLowConfidence(state: ObjectState, threshold: number): boolean {
+    return state.objectType === ObjectType.SHAPE && state.source === Source.AUTO &&
+        typeof state.score === 'number' && state.score < threshold;
 }
 
 // the same condition for the frame search in cvat-core
-export function getLowConfidenceFilter(threshold: number, keptStatesID: number[]): object {
+export function getLowConfidenceFilter(threshold: number): object {
     return {
         and: [
             { '!=': [{ var: 'score' }, null] },
             { '<': [{ var: 'score' }, threshold] },
-            { '!': [{ in: [{ var: 'objectID' }, keptStatesID] }] },
+            { '==': [{ var: 'source' }, Source.AUTO] },
         ],
     };
 }

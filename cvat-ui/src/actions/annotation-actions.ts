@@ -151,7 +151,6 @@ export enum AnnotationActionTypes {
     SET_FORCE_EXIT_ANNOTATION_PAGE_FLAG = 'SET_FORCE_EXIT_ANNOTATION_PAGE_FLAG',
     SWITCH_NAVIGATION_BLOCKED = 'SWITCH_NAVIGATION_BLOCKED',
     SET_NAVIGATION_TYPE = 'SET_NAVIGATION_TYPE',
-    KEEP_OBJECT = 'KEEP_OBJECT',
     DELETE_FRAME = 'DELETE_FRAME',
     DELETE_FRAME_SUCCESS = 'DELETE_FRAME_SUCCESS',
     DELETE_FRAME_FAILED = 'DELETE_FRAME_FAILED',
@@ -1816,13 +1815,6 @@ export function searchAnnotationsAsync(
     };
 }
 
-export function keepObject(clientID: number): AnyAction {
-    return {
-        type: AnnotationActionTypes.KEEP_OBJECT,
-        payload: { clientID },
-    };
-}
-
 // looks for a frame with low-confidence objects or with issues, resolves to true if there is one
 export function searchReviewFrameAsync(
     navigationType: NavigationType.LOW_CONFIDENCE | NavigationType.ISSUES,
@@ -1836,9 +1828,6 @@ export function searchReviewFrameAsync(
                     player: { showDeletedFrames },
                     workspace: { lowConfidenceThreshold },
                 },
-                annotation: {
-                    annotations: { keptStatesID },
-                },
                 review: { issues, issuesResolvedHidden },
             } = getState();
             const { jobInstance } = receiveAnnotationsParameters();
@@ -1847,7 +1836,7 @@ export function searchReviewFrameAsync(
             if (navigationType === NavigationType.LOW_CONFIDENCE) {
                 frame = await jobInstance.annotations.search(frameFrom, frameTo, {
                     allowDeletedFrames: showDeletedFrames,
-                    annotationsFilters: [getLowConfidenceFilter(lowConfidenceThreshold, keptStatesID)],
+                    annotationsFilters: [getLowConfidenceFilter(lowConfidenceThreshold)],
                 });
             } else {
                 const [min, max] = [Math.min(frameFrom, frameTo), Math.max(frameFrom, frameTo)];

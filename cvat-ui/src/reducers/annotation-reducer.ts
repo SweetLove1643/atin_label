@@ -138,7 +138,6 @@ const defaultState: AnnotationState = {
         activatedElementID: null,
         activatedAttributeID: null,
         selectedStatesID: [],
-        keptStatesID: [],
         saving: {
             forceExit: false,
             uploading: false,
@@ -284,7 +283,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 annotations: {
                     ...state.annotations,
                     initialized: false,
-                    keptStatesID: [],
                     saving: {
                         ...state.annotations.saving,
                         failed: false,
@@ -788,17 +786,6 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 canvas: {
                     ...state.canvas,
                     activeObjectHidden: hide,
-                },
-            };
-        }
-        case AnnotationActionTypes.KEEP_OBJECT: {
-            const { clientID } = action.payload;
-
-            return {
-                ...state,
-                annotations: {
-                    ...state.annotations,
-                    keptStatesID: [...state.annotations.keptStatesID, clientID],
                 },
             };
         }
