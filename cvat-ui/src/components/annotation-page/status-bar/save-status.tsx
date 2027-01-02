@@ -10,7 +10,7 @@ import {
     CheckCircleOutlined, CloseCircleOutlined, EditOutlined, LoadingOutlined,
 } from '@ant-design/icons';
 
-import { CombinedState } from 'reducers';
+import { CombinedState, Workspace } from 'reducers';
 import { shallowEqual } from 'utils/redux';
 import { jobHasUnsavedChanges } from 'utils/annotation';
 
@@ -18,11 +18,13 @@ const CHECK_DELAY = 500;
 
 function SaveStatus(): JSX.Element {
     const {
-        job, meta, states, undoLength, redoLength, frame, uploading, failed,
+        job, meta, initialized, states, intervals, undoLength, redoLength, frame, uploading, failed,
     } = useSelector((state: CombinedState) => ({
         job: state.annotation.job.instance,
         meta: state.annotation.job.meta,
+        initialized: state.annotation.annotations.initialized,
         states: state.annotation.annotations.states,
+        intervals: state.annotation.workspace === Workspace.AUDIO ? state.audio.player.intervals : null,
         undoLength: state.annotation.annotations.history.undo.length,
         redoLength: state.annotation.annotations.history.redo.length,
         frame: state.annotation.player.frame.number,
@@ -38,11 +40,11 @@ function SaveStatus(): JSX.Element {
     const scheduleCheck = useCallback(() => {
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => {
-            if (job) {
+            if (job && initialized) {
                 setUnsaved(jobHasUnsavedChanges(job));
             }
         }, CHECK_DELAY);
-    }, [job]);
+    }, [job, initialized]);
 
     useEffect(() => {
         const previous = checked.current;
@@ -52,17 +54,19 @@ function SaveStatus(): JSX.Element {
         if (!onlyFrameChanged) {
             scheduleCheck();
         }
-    }, [states, frame, undoLength, redoLength]);
+    }, [states, intervals, frame, undoLength, redoLength, scheduleCheck]);
 
     useEffect(() => {
         if (!uploading) {
             // show the actual state at once, without "Saved" for changes made while saving
             window.clearTimeout(timer.current);
-            if (job) {
+            if (job && initialized) {
                 setUnsaved(jobHasUnsavedChanges(job));
+            } else {
+                setUnsaved(false);
             }
         }
-    }, [job, meta, uploading]);
+    }, [job, meta, initialized, uploading]);
 
     useEffect(() => () => window.clearTimeout(timer.current), []);
 

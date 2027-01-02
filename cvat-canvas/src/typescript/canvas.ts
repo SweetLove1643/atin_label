@@ -9,10 +9,10 @@ import {
     InteractionData as _InteractionData,
     InteractionResult as _InteractionResult,
     CanvasModel, CanvasModelImpl, RectDrawingMethod,
-    CuboidDrawingMethod, Configuration, Geometry, Mode,
+    CuboidDrawingMethod, Configuration, FrameZoom, Geometry, Mode,
     HighlightSeverity as _HighlightSeverity,
     CanvasHistorySource,
-    PolyEditData, RenderData as _RenderData,
+    PolyEditData, RenderData as _RenderData, SavedZoom as _SavedZoom,
 } from './canvasModel';
 import { Master } from './master';
 import { CanvasController, CanvasControllerImpl } from './canvasController';
@@ -47,6 +47,7 @@ interface Canvas {
     setSelectedObjects(clientIDs: number[]): void;
 
     fitCanvas(): void;
+    setInitialZoom(zoom: SavedZoom | null): void;
     bitmap(enable: boolean): void;
     selectRegion(enable: boolean): void;
     dragCanvas(enable: boolean): void;
@@ -96,6 +97,10 @@ class CanvasImpl implements Canvas {
 
     public fitCanvas(): void {
         this.model.fitCanvas(this.view.html().clientWidth, this.view.html().clientHeight);
+    }
+
+    public setInitialZoom(zoom: SavedZoom | null): void {
+        this.model.setInitialZoom(zoom);
     }
 
     public bitmap(enable: boolean): void {
@@ -219,8 +224,9 @@ export type InteractionData = _InteractionData;
 export type InteractionResult = _InteractionResult;
 export type HighlightSeverity = _HighlightSeverity;
 export type RenderData = _RenderData;
+export type SavedZoom = _SavedZoom;
 
 export {
-    CanvasImpl as Canvas, RectDrawingMethod, CuboidDrawingMethod, Mode as CanvasMode, CanvasHistorySource,
+    CanvasImpl as Canvas, FrameZoom, RectDrawingMethod, CuboidDrawingMethod, Mode as CanvasMode, CanvasHistorySource,
     finalizePastedShapePoints,
 };

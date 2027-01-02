@@ -6,11 +6,13 @@ import {
     Canvas,
     CanvasMode,
     CanvasHistorySource,
+    FrameZoom,
     RectDrawingMethod,
     finalizePastedShapePoints,
     InteractionData as _InteractionData,
     InteractionResult as _InteractionResult,
     RenderData as _RenderData,
+    SavedZoom as _SavedZoom,
 } from 'cvat-canvas/src/typescript/canvas';
 
 export function convertShapesForInteractor(
@@ -36,8 +38,9 @@ export function convertShapesForInteractor(
 export type InteractionData = _InteractionData;
 export type InteractionResult = _InteractionResult;
 export type RenderData = _RenderData;
+export type SavedZoom = _SavedZoom;
 
 export {
-    Canvas, CanvasMode, CanvasHistorySource, RectDrawingMethod,
+    Canvas, CanvasMode, CanvasHistorySource, FrameZoom, RectDrawingMethod,
     finalizePastedShapePoints,
 };

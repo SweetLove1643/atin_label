@@ -333,10 +333,19 @@ export function restoreSettingsAsync(): ThunkAction {
         const settingsString = localStorage.getItem('clientSettings') as string;
         if (!settingsString) return;
 
-        const loadedSettings = JSON.parse(settingsString);
+        let loadedSettings: any;
+        try {
+            loadedSettings = JSON.parse(settingsString);
+        } catch {
+            return;
+        }
+        if (typeof loadedSettings !== 'object' || loadedSettings === null || Array.isArray(loadedSettings)) {
+            return;
+        }
+
         const newSettings = {
-            player: settings.player,
-            workspace: settings.workspace,
+            player: { ...settings.player },
+            workspace: { ...settings.workspace },
             imageFilters: [],
         } as Pick<SettingsState, 'player' | 'workspace' | 'imageFilters'>;
 
@@ -350,7 +359,7 @@ export function restoreSettingsAsync(): ThunkAction {
             });
         });
 
-        if ('imageFilters' in loadedSettings) {
+        if (Array.isArray(loadedSettings.imageFilters)) {
             loadedSettings.imageFilters.forEach((filter: SerializedImageFilter) => {
                 if (filter.alias === ImageFilterAlias.GAMMA_CORRECTION) {
                     newSettings.imageFilters.push({

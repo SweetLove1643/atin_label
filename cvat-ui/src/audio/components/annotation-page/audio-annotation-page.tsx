@@ -8,6 +8,7 @@ import Layout from 'antd/lib/layout';
 import AudioWorkspaceComponent from 'audio/components/annotation-page/audio-workspace/audio-workspace';
 import AudioStatisticsModalComponent from 'audio/components/annotation-page/audio-workspace/top-bar/audio-statistics-modal';
 import AudioTopBarContainer from 'audio/containers/annotation-page/audio-workspace/top-bar/audio-top-bar';
+import StatusBar from 'components/annotation-page/status-bar/status-bar';
 
 export default function AudioAnnotationPage(): JSX.Element {
     return (
@@ -18,6 +19,7 @@ export default function AudioAnnotationPage(): JSX.Element {
             <Layout.Content className='cvat-annotation-layout-content'>
                 <AudioWorkspaceComponent />
             </Layout.Content>
+            <StatusBar />
             <AudioStatisticsModalComponent />
         </Layout>
     );

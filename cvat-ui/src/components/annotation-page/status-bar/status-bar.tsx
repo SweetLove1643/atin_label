@@ -11,7 +11,7 @@ import { setNavigationType } from 'actions/annotation-actions';
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { Canvas } from 'cvat-canvas-wrapper';
 import { ObjectState, Source } from 'cvat-core-wrapper';
-import { CombinedState, NavigationType } from 'reducers';
+import { CombinedState, NavigationType, Workspace } from 'reducers';
 import { isLowConfidence } from 'utils/low-confidence';
 import { shallowEqual } from 'utils/redux';
 import LowConfidenceControls from './low-confidence-controls';
@@ -52,15 +52,27 @@ function Zoom(): JSX.Element | null {
 function StatusBar(): JSX.Element {
     const dispatch = useDispatch();
     const {
-        frame, startFrame, stopFrame, states, threshold, navigationType,
+        workspace, frame, startFrame, stopFrame, states, audioObjectsCount, threshold, navigationType,
     } = useSelector((state: CombinedState) => ({
+        workspace: state.annotation.workspace,
         frame: state.annotation.player.frame.number,
         startFrame: state.annotation.job.instance?.startFrame ?? 0,
         stopFrame: state.annotation.job.instance?.stopFrame ?? 0,
         states: state.annotation.annotations.states as ObjectState[],
+        audioObjectsCount: state.annotation.workspace === Workspace.AUDIO ?
+            state.audio.player.intervals.length : 0,
         threshold: state.settings.workspace.lowConfidenceThreshold,
         navigationType: state.annotation.player.navigationType,
     }), shallowEqual);
+
+    if (workspace === Workspace.AUDIO) {
+        return (
+            <div className='cvat-annotation-status-bar'>
+                <SaveStatus />
+                <span className='cvat-status-bar-objects'>{`Objects: ${audioObjectsCount}`}</span>
+            </div>
+        );
+    }
 
     const objects = states.filter((state) => !state.isGroundTruth);
     const autoCount = objects.filter((state) => state.source === Source.AUTO).length;

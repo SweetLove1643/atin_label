@@ -41,6 +41,14 @@ export interface Geometry {
     angle: number;
 }
 
+export interface SavedZoom {
+    scale: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    height: number;
+}
+
 export interface FocusData {
     clientID: number;
 }
@@ -330,6 +338,7 @@ export interface CanvasModel {
     interact(interactionData: InteractionData): void;
 
     fitCanvas(width: number, height: number): void;
+    setInitialZoom(zoom: SavedZoom | null): void;
     bitmap(enabled: boolean): void;
     selectRegion(enabled: boolean): void;
     dragCanvas(enable: boolean): void;
@@ -416,6 +425,7 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
         top: number;
         left: number;
         fittedScale: number;
+        initialZoom: SavedZoom | null;
         drawData: DrawData;
         editData: MasksEditData | PolyEditData;
         interactionData: InteractionData;
@@ -465,7 +475,7 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
                 selectedShapeOpacity: 0.5,
                 shapeOpacity: 0.2,
                 outlinedBorders: false,
-                resetZoom: true,
+                resetZoom: false,
                 textFontSize: consts.DEFAULT_SHAPE_TEXT_SIZE,
                 controlPointsSize: consts.BASE_POINT_SIZE,
                 textPosition: consts.DEFAULT_SHAPE_TEXT_POSITION,
@@ -501,6 +511,7 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
             top: 0,
             left: 0,
             fittedScale: 0,
+            initialZoom: null,
             selected: null,
             selectedObjects: [],
             mode: Mode.IDLE,
@@ -561,6 +572,10 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
         this.notify(UpdateReasons.FITTED_CANVAS);
         this.notify(UpdateReasons.OBJECTS_UPDATED);
         this.notify(UpdateReasons.ISSUE_REGIONS_UPDATED);
+    }
+
+    public setInitialZoom(zoom: SavedZoom | null): void {
+        this.data.initialZoom = zoom;
     }
 
     public bitmap(enabled: boolean): void {
@@ -650,7 +665,8 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
                     return;
                 }
 
-                const relativeScaling = this.data.scale / this.data.fittedScale;
+                const prevScale = this.data.scale;
+                const prevFittedScale = this.data.fittedScale;
                 const prevImageLeft = this.data.left;
                 const prevImageTop = this.data.top;
                 const prevImageWidth = this.data.imageSize.width;
@@ -664,15 +680,56 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
                 this.data.image = data;
                 this.resetScale();
 
-                // restore correct image position after switching to a new frame
-                // if corresponding option is disabled
-                // prevImageHeight and prevImageWidth are initialized by 0 by default
-                if (prevImageHeight !== 0 && prevImageWidth !== 0 && !this.data.configuration.resetZoom) {
-                    const leftOffset = Math.round((this.data.imageSize.width - prevImageWidth) / 2);
-                    const topOffset = Math.round((this.data.imageSize.height - prevImageHeight) / 2);
-                    this.data.left = prevImageLeft - leftOffset;
-                    this.data.top = prevImageTop - topOffset;
-                    this.data.scale *= relativeScaling;
+                if (prevImageHeight === 0 || prevImageWidth === 0) {
+                    const { initialZoom } = this.data;
+                    this.data.initialZoom = null;
+                    if (
+                        initialZoom &&
+                        initialZoom.width === this.data.imageSize.width &&
+                        initialZoom.height === this.data.imageSize.height &&
+                        this.data.canvasSize.width > 0 &&
+                        this.data.canvasSize.height > 0 &&
+                        Number.isFinite(initialZoom.scale) &&
+                        initialZoom.scale >= FrameZoom.MIN &&
+                        initialZoom.scale <= FrameZoom.MAX &&
+                        Number.isFinite(initialZoom.offsetX) &&
+                        Number.isFinite(initialZoom.offsetY) &&
+                        Math.abs(initialZoom.offsetX) < (
+                            this.data.canvasSize.width + this.data.imageSize.width * initialZoom.scale
+                        ) / 2 &&
+                        Math.abs(initialZoom.offsetY) < (
+                            this.data.canvasSize.height + this.data.imageSize.height * initialZoom.scale
+                        ) / 2
+                    ) {
+                        this.data.scale = initialZoom.scale;
+                        this.data.left = this.data.canvasSize.width / 2 -
+                            this.data.imageSize.width / 2 + initialZoom.offsetX;
+                        this.data.top = this.data.canvasSize.height / 2 -
+                            this.data.imageSize.height / 2 + initialZoom.offsetY;
+                    }
+                } else if (!this.data.configuration.resetZoom) {
+                    // restore zoom and position after switching to a new frame
+                    // if corresponding option is disabled
+                    if (
+                        this.data.imageSize.width === prevImageWidth &&
+                        this.data.imageSize.height === prevImageHeight
+                    ) {
+                        this.data.left = prevImageLeft;
+                        this.data.top = prevImageTop;
+                        this.data.scale = Math.min(Math.max(prevScale, FrameZoom.MIN), FrameZoom.MAX);
+                    } else {
+                        const leftOffset = Math.round((this.data.imageSize.width - prevImageWidth) / 2);
+                        const topOffset = Math.round((this.data.imageSize.height - prevImageHeight) / 2);
+                        this.data.left = prevImageLeft - leftOffset;
+                        this.data.top = prevImageTop - topOffset;
+                        if (prevFittedScale > 0) {
+                            const relativeScaling = prevScale / prevFittedScale;
+                            this.data.scale = Math.min(
+                                Math.max(this.data.scale * relativeScaling, FrameZoom.MIN),
+                                FrameZoom.MAX,
+                            );
+                        }
+                    }
                 }
 
                 this.notify(UpdateReasons.IMAGE_CHANGED);
@@ -756,6 +813,13 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
     }
 
     private resetScale(): boolean {
+        if (
+            !this.data.imageSize.width || !this.data.imageSize.height ||
+            !this.data.canvasSize.width || !this.data.canvasSize.height
+        ) {
+            return false;
+        }
+
         const { angle } = this.data;
 
         let updatedScale = this.data.scale;
@@ -773,6 +837,10 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
         }
 
         updatedScale = Math.min(Math.max(updatedScale, FrameZoom.MIN), FrameZoom.MAX);
+        // scale is changed during zooming or translating
+        // so, remember fitted scale to compute fit-relative scaling
+        this.data.fittedScale = updatedScale;
+
         const updatedTop = this.data.canvasSize.height / 2 - this.data.imageSize.height / 2;
         const updatedLeft = this.data.canvasSize.width / 2 - this.data.imageSize.width / 2;
 
@@ -780,10 +848,6 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
             this.data.scale = updatedScale;
             this.data.top = updatedTop;
             this.data.left = updatedLeft;
-
-            // scale is changed during zooming or translating
-            // so, remember fitted scale to compute fit-relative scaling
-            this.data.fittedScale = this.data.scale;
             return true;
         }
 

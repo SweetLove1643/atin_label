@@ -19,7 +19,7 @@ import {
 } from 'reducers';
 import { EventScope } from 'cvat-logger';
 import {
-    Canvas, RenderData, CanvasHistorySource,
+    Canvas, RenderData, CanvasHistorySource, SavedZoom,
 } from 'cvat-canvas-wrapper';
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
 import {
@@ -71,6 +71,7 @@ import {
     MULTI_SELECT_OBJECT_MODIFIER,
     getSelectedStates,
 } from 'utils/multi-selection';
+import { readLatestZoom, writeLatestZoom, removeLatestZoom } from 'utils/remember-latest-zoom';
 import ImageSetupsContent from './image-setups-content';
 import CanvasTipsComponent from './canvas-hints';
 import FrameTags from './frame-tags';
@@ -362,7 +363,11 @@ type Props = StateToProps & DispatchToProps;
 
 class CanvasWrapperComponent extends React.PureComponent<Props> {
     private debouncedUpdate = debounce(this.updateCanvas.bind(this), 250, { leading: true });
+    private debouncedSaveZoom = debounce(this.saveCurrentZoom.bind(this), 300);
     private canvasTipsRef = React.createRef<CanvasTipsComponent>();
+    private pendingInitialZoom: SavedZoom | null = null;
+    private hasCustomZoom = false;
+    private lastSavedImageSize: { width: number; height: number } | null = null;
 
     public componentDidMount(): void {
         const {
@@ -382,6 +387,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             outlineColor,
             resetZoom,
             focusedObjectPadding,
+            jobInstance,
         } = this.props;
         const { canvasInstance } = this.props as { canvasInstance: Canvas };
 
@@ -412,6 +418,12 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             multiSelectModifier: MULTI_SELECT_MODIFIER,
             multiSelectObjectModifier: MULTI_SELECT_OBJECT_MODIFIER,
         });
+
+        const savedZoom = jobInstance ? readLatestZoom(jobInstance.id) : null;
+        this.pendingInitialZoom = savedZoom;
+        if (savedZoom) {
+            canvasInstance.setInitialZoom(savedZoom);
+        }
 
         this.initialSetup();
         this.updateCanvas();
@@ -547,6 +559,9 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             prevProps.hiddenZLayers !== hiddenZLayers ||
             prevProps.renderData !== renderData
         ) {
+            if (prevProps.frameData !== frameData && resetZoom) {
+                this.clearSavedZoom();
+            }
             this.updateCanvas();
         } else if (prevProps.imageFilters !== imageFilters) {
             // In case of frequent image filters changes, we apply debounced canvas update
@@ -572,6 +587,10 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
     public componentWillUnmount(): void {
         const { canvasInstance } = this.props as { canvasInstance: Canvas };
 
+        this.debouncedSaveZoom.flush();
+        window.removeEventListener('beforeunload', this.flushZoomSave);
+        window.removeEventListener('pagehide', this.flushZoomSave);
+
         canvasInstance.html().removeEventListener('mousedown', this.onCanvasMouseDown);
         canvasInstance.html().removeEventListener('click', this.onCanvasClicked);
         canvasInstance.html().removeEventListener('canvas.editstart', this.onCanvasEditStart);
@@ -592,6 +611,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         );
 
         canvasInstance.html().removeEventListener('canvas.zoom', this.onCanvasZoomChanged);
+        canvasInstance.html().removeEventListener('canvas.move', this.onCanvasImageMoved);
         canvasInstance.html().removeEventListener('canvas.fit', this.onCanvasImageFitted);
         canvasInstance.html().removeEventListener('canvas.dragshape', this.onCanvasShapeDragged as EventListener);
         canvasInstance.html().removeEventListener('canvas.groupmoved', this.onCanvasObjectsGroupMoved as EventListener);
@@ -776,11 +796,23 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
     private onCanvasImageFitted = (): void => {
         const { jobInstance } = this.props;
         jobInstance.logger.log(EventScope.fitImage);
+        this.clearSavedZoom();
     };
 
     private onCanvasZoomChanged = (): void => {
         const { jobInstance } = this.props;
         jobInstance.logger.log(EventScope.zoomImage);
+        this.hasCustomZoom = true;
+        this.debouncedSaveZoom();
+    };
+
+    private onCanvasImageMoved = (): void => {
+        this.hasCustomZoom = true;
+        this.debouncedSaveZoom();
+    };
+
+    private flushZoomSave = (): void => {
+        this.debouncedSaveZoom.flush();
     };
 
     private onCanvasShapeClicked = (e: any): void => {
@@ -919,9 +951,33 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
     };
 
     private onCanvasSetup = (): void => {
-        const { onSetupCanvas } = this.props;
+        const { onSetupCanvas, canvasInstance } = this.props;
         onSetupCanvas();
         this.activateOnCanvas();
+
+        if (canvasInstance instanceof Canvas) {
+            const { image } = canvasInstance.geometry;
+            if (image.width > 0 && image.height > 0) {
+                if (this.pendingInitialZoom) {
+                    const matched =
+                        this.pendingInitialZoom.width === image.width &&
+                        this.pendingInitialZoom.height === image.height;
+                    this.hasCustomZoom = matched;
+                    this.lastSavedImageSize = matched ? {
+                        width: image.width,
+                        height: image.height,
+                    } : null;
+                    this.pendingInitialZoom = null;
+                } else if (
+                    this.hasCustomZoom &&
+                    (!this.lastSavedImageSize ||
+                        this.lastSavedImageSize.width !== image.width ||
+                        this.lastSavedImageSize.height !== image.height)
+                ) {
+                    this.debouncedSaveZoom();
+                }
+            }
+        }
     };
 
     private onCanvasCancel = (): void => {
@@ -1090,6 +1146,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         );
 
         canvasInstance.html().addEventListener('canvas.zoom', this.onCanvasZoomChanged);
+        canvasInstance.html().addEventListener('canvas.move', this.onCanvasImageMoved);
         canvasInstance.html().addEventListener('canvas.fit', this.onCanvasImageFitted);
         canvasInstance.html().addEventListener('canvas.dragshape', this.onCanvasShapeDragged as EventListener);
         canvasInstance.html().addEventListener('canvas.groupmoved', this.onCanvasObjectsGroupMoved as EventListener);
@@ -1102,6 +1159,48 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         canvasInstance.html().addEventListener('canvas.warning', this.onCanvasWarningOccurrence);
         canvasInstance.html().addEventListener('canvas.message', this.onCanvasMessage as EventListener);
         canvasInstance.html().addEventListener('canvas.historychanged', this.onCanvasHistoryChanged as EventListener);
+
+        window.addEventListener('beforeunload', this.flushZoomSave);
+        window.addEventListener('pagehide', this.flushZoomSave);
+    }
+
+    private saveCurrentZoom(): void {
+        const { jobInstance, canvasInstance } = this.props;
+        if (!jobInstance || !(canvasInstance instanceof Canvas)) {
+            return;
+        }
+
+        const { geometry } = canvasInstance;
+        if (
+            !geometry.image.width || !geometry.image.height ||
+            !geometry.canvas.width || !geometry.canvas.height
+        ) {
+            return;
+        }
+
+        const offsetX = geometry.left - (geometry.canvas.width / 2 - geometry.image.width / 2);
+        const offsetY = geometry.top - (geometry.canvas.height / 2 - geometry.image.height / 2);
+        writeLatestZoom(jobInstance.id, {
+            scale: geometry.scale,
+            offsetX,
+            offsetY,
+            width: geometry.image.width,
+            height: geometry.image.height,
+        });
+        this.lastSavedImageSize = {
+            width: geometry.image.width,
+            height: geometry.image.height,
+        };
+    }
+
+    private clearSavedZoom(): void {
+        const { jobInstance } = this.props;
+        this.debouncedSaveZoom.cancel();
+        this.hasCustomZoom = false;
+        this.lastSavedImageSize = null;
+        if (jobInstance) {
+            removeLatestZoom(jobInstance.id);
+        }
     }
 
     public render(): JSX.Element {

@@ -127,6 +127,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
     private snapToAngleResize: number;
     private draggableShape: SVG.Shape | null;
     private resizableShape: SVG.Shape | null;
+    private imageMoved: boolean;
     private skeletonResizerRefreshRequest: number | null;
     private pendingZoom: {
         clientX: number;
@@ -2310,6 +2311,15 @@ export class CanvasViewImpl implements CanvasView, Listener {
         this.pendingSelectionEvent = null;
         if (event.button === 0 || event.button === 1) {
             this.controller.disableDrag();
+            if (this.imageMoved) {
+                this.imageMoved = false;
+                this.canvas.dispatchEvent(
+                    new CustomEvent('canvas.move', {
+                        bubbles: false,
+                        cancelable: true,
+                    }),
+                );
+            }
         }
     };
 
@@ -2357,6 +2367,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
         this.isImageLoading = true;
         this.draggableShape = null;
         this.resizableShape = null;
+        this.imageMoved = false;
 
         // Create HTML elements
         this.text = window.document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -2752,6 +2763,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
                 this.bitmap.style.display = 'none';
             }
         } else if (reason === UpdateReasons.IMAGE_CHANGED) {
+            this.imageMoved = false;
             this.canvas.removeAttribute('data-frame-number');
             const { image } = model;
             if (image) {
@@ -2805,6 +2817,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
             );
         } else if ([UpdateReasons.IMAGE_ZOOMED, UpdateReasons.IMAGE_FITTED].includes(reason)) {
             if (reason === UpdateReasons.IMAGE_FITTED) {
+                this.imageMoved = false;
                 this.canvas.dispatchEvent(
                     new CustomEvent('canvas.fit', {
                         bubbles: false,
@@ -2818,6 +2831,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
         } else if (reason === UpdateReasons.IMAGE_ROTATED) {
             this.transformCanvas();
         } else if (reason === UpdateReasons.IMAGE_MOVED) {
+            this.imageMoved = true;
             this.moveCanvas();
         } else if (reason === UpdateReasons.OBJECTS_UPDATED) {
             if (this.mode !== Mode.SELECT) this.objectSelector.resetSelected();
@@ -3116,6 +3130,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
         } else if (reason === UpdateReasons.DATA_FAILED) {
             this.onError(model.exception, 'data fetching');
         } else if (reason === UpdateReasons.DESTROY) {
+            this.imageMoved = false;
             this.cancelSelectionPreview();
             if (this.pendingZoom) {
                 window.cancelAnimationFrame(this.pendingZoom.request);
