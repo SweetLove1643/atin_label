@@ -115,7 +115,10 @@ class TestRequestFailureMetadata(unittest.TestCase):
 
     def test_retry_does_not_save_terminal_failure_or_send_signal(self):
         job = self.queue.enqueue(
-            failing_request, on_failure=send_request_failed_signal, retry=Retry(max=1)
+            raise_by_kind,
+            args=("connection",),
+            on_failure=send_request_failed_signal,
+            retry=Retry(max=1),
         )
         with (
             mock.patch(

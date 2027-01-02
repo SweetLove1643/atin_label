@@ -125,6 +125,7 @@ def is_retryable_exception(exc: BaseException | None) -> bool:
         DjangoValidationError,
         ET.ParseError,
         DefusedXmlException,
+        ValueError,  # wrong data, for example a label that the task does not have
     )
 
     for current in _iter_exception_chain(exc):

@@ -1,4 +1,5 @@
 import os
+import zipfile
 from collections import namedtuple
 from collections.abc import Callable
 from unittest import TestCase, mock
@@ -430,14 +431,14 @@ class TestImporters(ApiTestBase):
     def test_import_job_annotations_efficiency(self):
         with TmpDirManager.get_tmp_directory() as temp_dir:
             fake_file_name = os.path.join(temp_dir, "fake.zip")
-            open(fake_file_name, "w").close()
+            zipfile.ZipFile(fake_file_name, "w").close()
             import_job_annotations(fake_file_name, self.job_id, "dummy_format 1.0", True)
             assert self.ann_init_count == 2
 
     def test_import_task_annotations_efficiency(self):
         with TmpDirManager.get_tmp_directory() as temp_dir:
             fake_file_name = os.path.join(temp_dir, "fake.zip")
-            open(fake_file_name, "w").close()
+            zipfile.ZipFile(fake_file_name, "w").close()
             import_task_annotations(fake_file_name, self.task_id, "dummy_format 1.0", True)
             assert self.ann_init_count == 2
 
@@ -453,6 +454,6 @@ class TestImporters(ApiTestBase):
             mock.patch.object(AbstractRQMeta, "save", return_value=None),
         ):
             fake_file_name = os.path.join(temp_dir, "fake.zip")
-            open(fake_file_name, "w").close()
+            zipfile.ZipFile(fake_file_name, "w").close()
             import_dataset_as_project(fake_file_name, self.project_id, "dummy_format 1.0", True)
             assert self.ann_init_count == 6

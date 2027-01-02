@@ -8991,7 +8991,9 @@ class ImportBackupArchiveRetryAPITestCase(ExportApiTestBase, ImportApiTestBase):
         queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
         with mock.patch.object(queue.connection, "client_list", return_value=[]):
             worker = rq.worker.SimpleWorker([queue], connection=queue.connection)
-        worked = worker.work(burst=True)
+        # the handlers would stay in this process after the test
+        with mock.patch.object(worker, "_install_signal_handlers"):
+            worked = worker.work(burst=True)
         self.assertTrue(worked, "The worker did not process any import job")
         return queue.fetch_job(rq_id)
 

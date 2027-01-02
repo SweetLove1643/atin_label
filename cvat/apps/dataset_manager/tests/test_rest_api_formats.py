@@ -2021,7 +2021,9 @@ class ExportBehaviorTest(_DbTestBase):
         with patch.object(queue.connection, "client_list", return_value=[]):
             worker = rq.worker.SimpleWorker([queue], connection=queue.connection)
 
-        worked = worker.work(burst=True)
+        # the handlers would stay in this process after the test
+        with patch.object(worker, "_install_signal_handlers"):
+            worked = worker.work(burst=True)
         self.assertTrue(worked, "The worker did not process any job")
         return queue.fetch_job(rq_id)
 
@@ -2711,7 +2713,9 @@ class DatasetImportArchiveRetryTest(_DbTestBase):
         queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
         with patch.object(queue.connection, "client_list", return_value=[]):
             worker = rq.worker.SimpleWorker([queue], connection=queue.connection)
-        worked = worker.work(burst=True)
+        # the handlers would stay in this process after the test
+        with patch.object(worker, "_install_signal_handlers"):
+            worked = worker.work(burst=True)
         self.assertTrue(worked, "The worker did not process any import job")
         return queue.fetch_job(rq_id)
 
@@ -2791,10 +2795,17 @@ class DatasetImportArchiveRetryTest(_DbTestBase):
 
     def test_task_annotations_broken_and_valid_archives(self):
         archives = self._setup_source_archives()
-        target_task = self._create_task(
-            copy.deepcopy(tasks["main"]), self._generate_task_images(2)
+        target_project = self._create_project(copy.deepcopy(projects["main"]))
+        self._cleanup_project(target_project["id"])
+        target_task, other_task = (
+            self._create_task(spec, self._generate_task_images(2))
+            for spec in (
+                {**copy.deepcopy(tasks["task in project #1"]), "project_id": target_project["id"]},
+                copy.deepcopy(tasks["main"]),
+            )
         )
         self._cleanup_task(target_task)
+        self._cleanup_task(other_task)
         endpoint = f"/api/tasks/{target_task['id']}/annotations"
 
         self._enable_async_import_worker()
@@ -2837,6 +2848,20 @@ class DatasetImportArchiveRetryTest(_DbTestBase):
                     )
                     self.assertEqual(job.get_status(refresh=True), RQJobStatus.FINISHED)
                     self.assertEqual(body["status"], RequestStatus.FINISHED)
+
+            with self.subTest(format="CVAT 1.1", case="labels_of_another_task"):
+                clear_rq_jobs()
+                _, job, body = self._post_import_and_run_worker(
+                    endpoint=f"/api/tasks/{other_task['id']}/annotations",
+                    field_name="annotation_file",
+                    upload_file=SimpleUploadedFile(
+                        "valid.zip", archives["task_cvat"], content_type="application/zip"
+                    ),
+                    format_name="CVAT 1.1",
+                )
+                self.assertEqual(job.get_status(refresh=True), RQJobStatus.FAILED)
+                self.assertEqual(job.retries_left, 0)
+                self.assertIn("is not registered for this task", body["message"])
 
             with self.subTest(format="CVAT 1.1", case="valid_xml"):
                 clear_rq_jobs()
