@@ -9,7 +9,7 @@ import React, {
     useEffect, useMemo, useRef, useState, useSyncExternalStore,
 } from 'react';
 import ReactDOM from 'react-dom';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import Button from 'antd/lib/button';
 import Tag from 'antd/lib/tag';
 import { CheckOutlined, CloseOutlined, LoadingOutlined } from '@ant-design/icons';
@@ -132,6 +132,7 @@ function SuggestionsOverlay(props: Readonly<OverlayProps>): JSX.Element | null {
                 shapeType: object.shapeType,
                 points: object.points,
                 rotation: object.rotation,
+                elements: object.elements,
                 box: getBoundingBox(object) ?? [0, 0, 0, 0] as [number, number, number, number],
             }));
             const index = pickSuggestion(
@@ -225,6 +226,21 @@ function ModelSuggestions({ job, code }: Readonly<{ job: Job; code: string }>): 
     const [presets, setPresets] = useState<SuggestionPreset[] | null>(null);
     const [existing, setExisting] = useState<{ key: string; states: ObjectState[] } | null>(null);
     const applying = useRef(false);
+    const reduxStore = useStore<CombinedState>();
+    const undoDepth = useSelector((state: CombinedState) => state.annotation.annotations.history.undo.length);
+    // What was accepted and how long the history was after it: a shorter one means it was undone
+    const accepted = useRef<{ key: string; objects: ReautoObject[]; depth: number }[]>([]);
+
+    useEffect(() => {
+        accepted.current = [];
+    }, [job]);
+
+    useEffect(() => {
+        const undone = accepted.current.filter(({ depth }) => depth > undoDepth);
+        if (!undone.length) return;
+        accepted.current = accepted.current.filter((item) => !undone.includes(item));
+        undone.forEach((item) => store.removeHandled(item.key, item.objects));
+    }, [undoDepth]);
 
     useEffect(() => {
         if (needModels) dispatch(getModelsAsync());
@@ -316,13 +332,18 @@ function ModelSuggestions({ job, code }: Readonly<{ job: Job; code: string }>): 
     );
     const tags = suggestions.filter(({ object }) => object.objectType === ObjectType.TAG);
 
-    const accept = async (accepted: Suggestion[]): Promise<void> => {
-        if (!accepted.length || applying.current) return;
+    const accept = async (chosen: Suggestion[]): Promise<void> => {
+        if (!chosen.length || applying.current) return;
         applying.current = true;
-        const objects = accepted.map(({ object }) => object);
+        const objects = chosen.map(({ object }) => object);
         store.addHandled(key, objects);
-        const added = await dispatch(replaceAnnotationsAsync([], accepted.map(({ state }) => state)));
-        if (!added) store.removeHandled(key, objects);
+        const added = await dispatch(replaceAnnotationsAsync([], chosen.map(({ state }) => state)));
+        if (added) {
+            const depth = reduxStore.getState().annotation.annotations.history.undo.length;
+            accepted.current.push({ key, objects, depth });
+        } else {
+            store.removeHandled(key, objects);
+        }
         applying.current = false;
     };
 

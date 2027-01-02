@@ -109,3 +109,23 @@ test('picking a suggestion under the pointer', () => {
     assert.equal(pickSuggestion([triangle], 2, 2, 0.5, false), 0);
     assert.equal(pickSuggestion([triangle], 9, 9, 0.5, false), null);
 });
+
+test('a mask is picked by its pixels or its border, not by its empty corners', () => {
+    // 20x20, the left half belongs to the mask
+    const runs = Array.from({ length: 20 }, () => [10, 10]).flat();
+    const mask = { shapeType: 'mask', points: [0, ...runs, 100, 100, 119, 119], box: [100, 100, 120, 120] };
+    assert.equal(pickSuggestion([mask], 105, 110, 1, false), 0);
+    assert.equal(pickSuggestion([mask], 115, 110, 1, false), null);
+    assert.equal(pickSuggestion([mask], 119.5, 110, 1, false), 0);
+    assert.equal(pickSuggestion([mask], 105, 110, 1, true), null);
+});
+
+test('of two skeletons the one with a point under the pointer is picked', () => {
+    const skeleton = (box, ...elements) => ({
+        shapeType: 'skeleton', points: [], box, elements: elements.map((points) => ({ points })),
+    });
+    const small = skeleton([0, 0, 50, 50], [0, 0], [50, 50]);
+    const large = skeleton([0, 0, 90, 90], [0, 0], [25, 25], [90, 90]);
+    assert.equal(pickSuggestion([small, large], 26, 25, 3, false), 1);
+    assert.equal(pickSuggestion([small, large], 35, 25, 3, false), 0);
+});

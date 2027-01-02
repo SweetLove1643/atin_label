@@ -228,6 +228,7 @@ export interface HitShape {
     points?: number[] | null;
     rotation?: number | null;
     box: [number, number, number, number]; // xtl, ytl, xbr, ybr, rotation is applied
+    elements?: { points?: number[] | null; outside?: boolean }[] | null;
 }
 
 function segmentDistance(x: number, y: number, x1: number, y1: number, x2: number, y2: number): number {
@@ -254,6 +255,19 @@ function ringHit(x: number, y: number, ring: number[], closed: boolean): { insid
         }
     }
     return { inside, distance };
+}
+
+// The mask is run lengths (background first) followed by left, top, right, bottom
+function isMaskPixel(points: number[], x: number, y: number): boolean {
+    const [left, top, right, bottom] = points.slice(-4);
+    const [column, row] = [Math.floor(x) - left, Math.floor(y) - top];
+    if (column < 0 || row < 0 || column > right - left || row > bottom - top) return false;
+    let rest = row * (right - left + 1) + column;
+    for (let i = 0; i < points.length - 4; i++) {
+        rest -= points[i];
+        if (rest < 0) return i % 2 === 1;
+    }
+    return false;
 }
 
 // Is the point inside of the shape, or on its outline (within the tolerance)?
@@ -286,13 +300,19 @@ function hitShape(shape: HitShape, x: number, y: number, tolerance: number): 'ou
         }
         return null;
     } else {
-        // masks and skeletons are picked by their bounding box
+        // masks and skeletons are drawn with their bounding box, its border picks them too
+        const nearElement = (shape.elements ?? []).some((element) => (
+            !element.outside && element.points &&
+            Math.hypot(x - element.points[0], y - element.points[1]) <= tolerance
+        ));
+        if (nearElement) return 'outline';
         const [xtl, ytl, xbr, ybr] = box;
         ring = [xtl, ytl, xbr, ytl, xbr, ybr, xtl, ybr];
     }
 
     const { inside, distance } = ringHit(x, y, ring, closed);
     if (distance <= tolerance) return 'outline';
+    if (shapeType === 'mask') return isMaskPixel(points, x, y) ? 'inside' : null;
     return inside ? 'inside' : null;
 }
 
