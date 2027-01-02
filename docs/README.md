@@ -1,6 +1,6 @@
 # ATIN Label: kế hoạch xây dựng (bản 3)
 
-- **Cập nhật:** 2026-12-27. **Trạng thái:** đã code xong, bản v1.1.0. Xem [10-tinh-trang-va-viec-con-lai.md](10-tinh-trang-va-viec-con-lai.md).
+- **Cập nhật:** 2027-01-02. **Trạng thái:** đã code xong, bản v1.3.0. Xem [10-tinh-trang-va-viec-con-lai.md](10-tinh-trang-va-viec-con-lai.md).
 - **Tên "ATIN Label"** là tên tạm, đổi được ở một chỗ (2.1).
 
 ## 1. Hướng mới

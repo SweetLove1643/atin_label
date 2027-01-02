@@ -1,5 +1,26 @@
 # Lịch sử phát hành
 
+## v1.3.0 (2027-01-02)
+
+**Mới**
+- Re-autolabel từ ảnh đang mở tới ảnh N, đủ 3 chế độ; có tiến độ, nút dừng và hoàn tác cả lượt.
+- Nhớ mức zoom và vị trí giữa các ảnh, cả khi mở lại job. Nút Fit đưa về vừa khung.
+- Workspace audio có thanh trạng thái.
+- Tag lưu điểm tin cậy của model như box.
+- Cửa sổ About có link tới mã nguồn.
+
+**Sửa**
+- Undo một gợi ý đã nhận thì gợi ý hiện lại.
+- Mask và skeleton được chọn theo đúng hình, không theo khung chữ nhật bao quanh.
+- Phím `y` giữ box kém tin cậy: lựa chọn được lưu, mở lại job vẫn còn. Nguồn của nhãn đổi từ auto sang semi-auto.
+- File zip hỏng báo lỗi ngay, không thử lại nhiều lần.
+- Tự đổi mật khẩu thì các phiên đăng nhập khác bị đăng xuất. Access token cá nhân vẫn dùng được.
+
+**Khác**
+- Bỏ các test Cypress và cấu hình CI của CVAT, không còn dùng.
+- Lần tải trang đầu còn 4,5 MB JavaScript (bản gốc 10,1 MB).
+- Có migration `0112_labeledimage_score`, chỉ thêm một cột. Quay về v1.2.0 sẽ khôi phục database từ bản backup trước khi cập nhật.
+
 ## v1.2.0 (2026-12-30)
 
 Theo review của chủ dự án: [docs/review_by_onwer.md](docs/review_by_onwer.md).
