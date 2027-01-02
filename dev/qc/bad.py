@@ -1,5 +1,6 @@
+import os; SERVER=os.environ.get("ATINLABEL_URL","http://localhost:8088")
 import os,time,json,glob,subprocess,secrets,requests
-B="http://192.168.1.183:8088/api"
+B=SERVER+"/api"
 def login(u,p):
     s=requests.Session(); r=s.post(B+'/auth/login',json={"username":u,"password":p}); r.raise_for_status()
     s.headers['X-CSRFToken']=next((k.value for k in s.cookies if 'csrf' in k.name),''); return s

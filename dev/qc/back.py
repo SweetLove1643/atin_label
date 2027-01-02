@@ -1,3 +1,4 @@
+import os; SERVER=os.environ.get("ATINLABEL_URL","http://localhost:8088")
 import requests,time,json,os
 from urllib.parse import quote
 def env(p): return dict(l.strip().split("=",1) for l in open(p) if "=" in l)
@@ -30,7 +31,7 @@ class C:
             out.append((t['name'],n(a),[f['name'] for f in m['frames']],sorted((x['type'].replace('consensus_',''),x['start_frame'],x['stop_frame'],x['stage'],x['state']) for x in js)))
         return out
 A={}
-old=C('http://127.0.0.1:8089','olduser','old-local-only'); new=C('http://192.168.1.183:8088',e['CVAT_USERNAME'],e['CVAT_PASSWORD'])
+old=C('http://127.0.0.1:8089','olduser','old-local-only'); new=C(SERVER,e['CVAT_USERNAME'],e['CVAT_PASSWORD'])
 o=old.norm(1); n=new.norm(2); print('old->new identical',o==n)
 if o!=n:
     for x,y in zip(o,n):

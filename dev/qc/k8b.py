@@ -1,5 +1,6 @@
+import os; SERVER=os.environ.get("ATINLABEL_URL","http://localhost:8088")
 import requests,threading,secrets,os
-P='D:/Project/ATIN/cvat/dev/agy/state/'; env=lambda f:dict(l.strip().split("=",1) for l in open(P+f) if "=" in l); B='http://192.168.1.183:8088/api'
+P='D:/Project/ATIN/cvat/dev/agy/state/'; env=lambda f:dict(l.strip().split("=",1) for l in open(P+f) if "=" in l); B=SERVER+"/api"
 f=P+'server-qc-user2.sh'
 if not os.path.exists(f):
     pw='Qc-'+secrets.token_urlsafe(14); r=requests.post(B+'/auth/register',json={"username":"atinlabel_qc_user2","password1":pw,"password2":pw,"email":"qc2@example.invalid","first_name":"QC","last_name":"Two"}); print('register',r.status_code,r.text[:150]); r.raise_for_status(); open(f,'w').write(f'CVAT_USERNAME=atinlabel_qc_user2\nCVAT_PASSWORD={pw}\n')

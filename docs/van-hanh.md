@@ -75,7 +75,7 @@ Di chuyển vào thư mục mã nguồn ATIN Label và chạy chế độ kiểm
 
 ```bash
 cd /mnt/atin/atinlabel
-ATINLABEL_HOST=192.168.1.183 \
+ATINLABEL_HOST=<server-ip> \
 ATINLABEL_PORT=8088 \
 ATINLABEL_DATA_DIR=/mnt/atin/atinlabel/data \
 ./deploy.sh --check
@@ -87,7 +87,7 @@ Nếu không truyền `ATINLABEL_HOST`, script tự dò IP IPv4 chính của má
 
 ```bash
 cd /mnt/atin/atinlabel
-ATINLABEL_HOST=192.168.1.183 \
+ATINLABEL_HOST=<server-ip> \
 ATINLABEL_PORT=8088 \
 ATINLABEL_DATA_DIR=/mnt/atin/atinlabel/data \
 ./deploy.sh
@@ -116,13 +116,13 @@ docker compose -p atinlabel exec cvat_server python3 ~/manage.py createsuperuser
 docker compose -p atinlabel ps
 
 # 2. Kiểm tra API health của backend qua Traefik
-curl -fsS -H "Host: 192.168.1.183" http://127.0.0.1:8088/api/server/health/?format=json
+curl -fsS -H "Host: <server-ip>" http://127.0.0.1:8088/api/server/health/?format=json
 
 # 3. Kiểm tra AI engine nội bộ (ai_engine không mở cổng ra host)
 docker compose -p atinlabel exec -T ai_engine \
   python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=5).read().decode())"
 
-# 4. Mở trình duyệt tới http://192.168.1.183:8088 và đăng nhập song song với CVAT cũ (:8080)
+# 4. Mở trình duyệt tới http://<server-ip>:8088 và đăng nhập song song với CVAT cũ (:8080)
 ```
 
 ---
