@@ -11,6 +11,7 @@ import Icon, {
     QuestionCircleOutlined,
 } from '@ant-design/icons';
 import Popover from 'antd/lib/popover';
+import InputNumber from 'antd/lib/input-number';
 import Select from 'antd/lib/select';
 import Button from 'antd/lib/button';
 import Modal from 'antd/lib/modal';
@@ -56,6 +57,7 @@ import ConfidenceThreshold from 'components/annotation-page/standard-workspace/c
 import ReautoPreview, {
     mergeReautoStates, ReautoModeSelect, type ReautoOptions, type ReautoPreviewData,
 } from './reauto-preview';
+import ReautoRangeRun, { type ReautoRange } from './reauto-range-run';
 import createStatesFromDetections, { type DetectorResults } from './detection-states';
 import { setReautoPreviewOpen } from './reauto-preview-flag';
 import TextPromptRunner from './text-prompt-runner';
@@ -233,6 +235,8 @@ interface State {
     reautoPreview: ReautoPreviewData | null;
     reautoOptions: ReautoOptions;
     reautoAccepting: boolean;
+    reautoStopFrame: number | null; // null means only the current image, with a preview
+    reautoRange: ReautoRange | null;
 }
 
 function trackedRectangleMapper(shape: MinimalShape): MinimalShape {
@@ -348,6 +352,8 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             reautoPreview: null,
             reautoOptions: { mode: 'replace_auto', threshold: 0, labelIDs: [] },
             reautoAccepting: false,
+            reautoStopFrame: null,
+            reautoRange: null,
         };
 
         this.interaction = {
@@ -1607,16 +1613,48 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
 
     private renderDetectorBlock(): JSX.Element {
         const {
-            jobInstance, detectors, labels, frameData, canvasInstance,
+            jobInstance, detectors, labels, frameData, canvasInstance, frame,
         } = this.props;
         const {
-            reautoOptions, fetching, reautoAccepting, detectorRegionOfInterest,
+            reautoOptions, fetching, reautoAccepting, detectorRegionOfInterest, reautoStopFrame,
         } = this.state;
         const textPromptModels = detectors.filter((model) => model.supportsTextPrompts);
 
         return (
             <>
-                <Text className='cvat-text-color'>Existing labels of this image</Text>
+                <Text className='cvat-text-color'>Images</Text>
+                <Row className='cvat-reauto-range' align='middle' gutter={8}>
+                    <Col flex='auto'>
+                        <Select
+                            className='cvat-reauto-range-select'
+                            style={{ width: '100%' }}
+                            value={reautoStopFrame === null ? 'current' : 'range'}
+                            onChange={(value) => this.setState({
+                                reautoStopFrame: value === 'range' ? jobInstance.stopFrame : null,
+                            })}
+                            options={[
+                                { value: 'current', label: 'This image, with a preview' },
+                                { value: 'range', label: `From this image (${frame}) to image` },
+                            ]}
+                        />
+                    </Col>
+                    {reautoStopFrame !== null && (
+                        <Col>
+                            <InputNumber
+                                className='cvat-reauto-range-stop-input'
+                                aria-label='Last image'
+                                min={frame}
+                                max={jobInstance.stopFrame}
+                                precision={0}
+                                value={Math.max(reautoStopFrame, frame)}
+                                onChange={(value) => this.setState({
+                                    reautoStopFrame: value ?? jobInstance.stopFrame,
+                                })}
+                            />
+                        </Col>
+                    )}
+                </Row>
+                <Text className='cvat-text-color'>Existing labels</Text>
                 <ReautoModeSelect
                     value={reautoOptions.mode}
                     onChange={(mode) => this.setReautoOptions({ mode })}
@@ -1641,6 +1679,21 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                             mapping: body.mapping,
                             conv_mask_to_poly: body.conv_mask_to_poly,
                         });
+                        if (reautoStopFrame !== null) {
+                            this.setState({
+                                reautoPreview: null,
+                                reautoRange: {
+                                    model,
+                                    body: {
+                                        ...lodash.omit(body, 'cleanup', 'type'),
+                                        existing_labels: reautoOptions.mode,
+                                    },
+                                    startFrame: frame,
+                                    stopFrame: Math.max(reautoStopFrame, frame),
+                                },
+                            });
+                            return;
+                        }
                         // The function call endpoint doesn't support the cleanup parameter.
                         this.runDetector(model, lodash.omit(body, 'cleanup'));
                     }}
@@ -1702,12 +1755,12 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
     public render(): JSX.Element | null {
         const {
             isActivated,
-            canvasInstance, labels, frameData,
+            canvasInstance, labels, frameData, jobInstance,
         } = this.props;
         const {
             fetching, approxPolyAccuracy, interactorResponseReceived, thresholdValue,
             showConfidenceControl, mode, convertMasksToPolygons,
-            reautoPreview, reautoOptions, reautoAccepting,
+            reautoPreview, reautoOptions, reautoAccepting, reautoRange,
         } = this.state;
 
         const dynamicPopoverProps = isActivated ?
@@ -1781,6 +1834,13 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                 </CustomPopover>
                 {interactionContent}
                 {detectionContent}
+                {reautoRange && (
+                    <ReautoRangeRun
+                        job={jobInstance}
+                        range={reautoRange}
+                        onFinish={() => this.setState({ reautoRange: null })}
+                    />
+                )}
                 {reautoPreview && (
                     <ReautoPreview
                         canvasInstance={canvasInstance}
