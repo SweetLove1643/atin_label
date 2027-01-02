@@ -10,6 +10,7 @@ import multiprocessing
 import os
 import os.path as osp
 import random
+import shutil
 import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Callable
@@ -34,6 +35,7 @@ from datumaro.components.comparator import EqualityComparator
 from datumaro.components.dataset import Dataset
 from django.conf import settings
 from django.contrib.auth.models import Group
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from PIL import Image
 from rest_framework import status
@@ -48,7 +50,7 @@ from cvat.apps.dataset_manager.tests.utils import (
     ensure_extractors_efficiency,
     ensure_streaming_importers,
 )
-from cvat.apps.dataset_manager.util import get_export_cache_lock
+from cvat.apps.dataset_manager.util import LockNotAvailableError, get_export_cache_lock
 from cvat.apps.dataset_manager.views import export
 from cvat.apps.engine.models import Task
 from cvat.apps.engine.tests.utils import (
@@ -60,6 +62,7 @@ from cvat.apps.engine.tests.utils import (
     set_rq_async_mode,
 )
 from cvat.apps.iam.models import User
+from cvat.apps.redis_handler.serializers import RequestStatus
 
 projects_path = osp.join(osp.dirname(__file__), "assets", "projects.json")
 with open(projects_path) as file:
@@ -2647,3 +2650,286 @@ class ImportErrorMessageTest(_DbTestBase):
                 dm.task.import_task_annotations(
                     archive_path, task["id"], "YOLO 1.1", conv_mask_to_poly=False
                 )
+
+
+class DatasetImportArchiveRetryTest(_DbTestBase):
+    def _cleanup_project(self, project_id: int) -> None:
+        self.addCleanup(
+            shutil.rmtree,
+            osp.join(settings.PROJECTS_ROOT, str(project_id)),
+            ignore_errors=True,
+        )
+
+    def _cleanup_task(self, task: dict) -> None:
+        self.addCleanup(
+            shutil.rmtree,
+            osp.join(settings.TASKS_ROOT, str(task["id"])),
+            ignore_errors=True,
+        )
+        self.addCleanup(
+            shutil.rmtree,
+            osp.join(settings.MEDIA_DATA_ROOT, str(task["data"])),
+            ignore_errors=True,
+        )
+
+    def _setup_source_archives(self) -> dict[str, bytes]:
+        archives: dict[str, bytes] = {}
+        for export_format, key in (
+            ("YOLO 1.1", "yolo"),
+            ("CVAT for images 1.1", "cvat"),
+        ):
+            project = self._create_project(copy.deepcopy(projects["main"]))
+            self._cleanup_project(project["id"])
+            task_spec = copy.deepcopy(tasks["task in project #1"])
+            task_spec["project_id"] = project["id"]
+            task = self._create_task(task_spec, self._generate_task_images(2))
+            self._cleanup_task(task)
+            self._create_annotations(task, export_format, "default")
+
+            proj_resp = self._export_project_dataset(
+                self.admin, project["id"], query_params={"format": export_format}
+            )
+            archives[f"project_{key}"] = b"".join(proj_resp.streaming_content)
+
+            task_resp = self._export_task_annotations(
+                self.admin, task["id"], query_params={"format": export_format}
+            )
+            archives[f"task_{key}"] = b"".join(task_resp.streaming_content)
+
+        with zipfile.ZipFile(BytesIO(archives["task_cvat"]), "r") as zf:
+            xml_name = next(n for n in zf.namelist() if n.endswith(".xml"))
+            archives["task_cvat_xml"] = zf.read(xml_name)
+
+        return archives
+
+    def _enable_async_import_worker(self):
+        set_rq_async_mode(is_async=True)
+        self.addCleanup(set_rq_async_mode, is_async=False)
+        self.addCleanup(clear_rq_jobs)
+
+    def _run_import_job_via_worker(self, rq_id: str):
+        queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
+        with patch.object(queue.connection, "client_list", return_value=[]):
+            worker = rq.worker.SimpleWorker([queue], connection=queue.connection)
+        worked = worker.work(burst=True)
+        self.assertTrue(worked, "The worker did not process any import job")
+        return queue.fetch_job(rq_id)
+
+    def _post_import_and_run_worker(
+        self,
+        *,
+        endpoint: str,
+        field_name: str,
+        upload_file: SimpleUploadedFile,
+        format_name: str,
+    ):
+        resp = self._post_request(
+            endpoint,
+            self.admin,
+            data={field_name: upload_file},
+            format="multipart",
+            query_params={"format": format_name},
+        )
+        self.assertEqual(resp.status_code, status.HTTP_202_ACCEPTED)
+        rq_id = resp.json()["rq_id"]
+        job = self._run_import_job_via_worker(rq_id)
+        status_resp = self._get_request(f"/api/requests/{rq_id}", self.admin)
+        self.assertEqual(status_resp.status_code, status.HTTP_200_OK)
+        return rq_id, job, status_resp.json()
+
+    def test_project_dataset_broken_and_valid_archives(self):
+        archives = self._setup_source_archives()
+        target_yolo = self._create_project(copy.deepcopy(projects["main"]))
+        self._cleanup_project(target_yolo["id"])
+        target_cvat = self._create_project(copy.deepcopy(projects["main"]))
+        self._cleanup_project(target_cvat["id"])
+
+        self._enable_async_import_worker()
+        queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
+
+        with override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]):
+            for format_name, valid_bytes, target in (
+                ("YOLO 1.1", archives["project_yolo"], target_yolo),
+                ("CVAT 1.1", archives["project_cvat"], target_cvat),
+            ):
+                endpoint = f"/api/projects/{target['id']}/dataset"
+                for case_name, content in (
+                    ("truncated", valid_bytes[: len(valid_bytes) // 2]),
+                    ("text_as_zip", b"not a zip archive at all"),
+                ):
+                    with self.subTest(format=format_name, case=case_name):
+                        clear_rq_jobs()
+                        rq_id, job, body = self._post_import_and_run_worker(
+                            endpoint=endpoint,
+                            field_name="dataset_file",
+                            upload_file=SimpleUploadedFile(
+                                f"{case_name}.zip", content, content_type="application/zip"
+                            ),
+                            format_name=format_name,
+                        )
+                        self.assertEqual(job.get_status(refresh=True), RQJobStatus.FAILED)
+                        self.assertEqual(job.retries_left, 0)
+                        self.assertNotIn(rq_id, queue.scheduled_job_registry.get_job_ids())
+                        self.assertEqual(body["status"], RequestStatus.FAILED)
+                        self.assertIn("Invalid ZIP archive", body["message"])
+                        self.assertNotIn("/tmp/", body["message"])
+
+                with self.subTest(format=format_name, case="valid"):
+                    clear_rq_jobs()
+                    _, job, body = self._post_import_and_run_worker(
+                        endpoint=endpoint,
+                        field_name="dataset_file",
+                        upload_file=SimpleUploadedFile(
+                            "valid.zip", valid_bytes, content_type="application/zip"
+                        ),
+                        format_name=format_name,
+                    )
+                    self.assertEqual(job.get_status(refresh=True), RQJobStatus.FINISHED)
+                    self.assertEqual(body["status"], RequestStatus.FINISHED)
+                    for imported_task in self._get_tasks(target["id"]):
+                        self._cleanup_task(imported_task)
+
+    def test_task_annotations_broken_and_valid_archives(self):
+        archives = self._setup_source_archives()
+        target_task = self._create_task(
+            copy.deepcopy(tasks["main"]), self._generate_task_images(2)
+        )
+        self._cleanup_task(target_task)
+        endpoint = f"/api/tasks/{target_task['id']}/annotations"
+
+        self._enable_async_import_worker()
+        queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
+
+        with override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]):
+            for format_name, valid_bytes in (
+                ("YOLO 1.1", archives["task_yolo"]),
+                ("CVAT 1.1", archives["task_cvat"]),
+            ):
+                for case_name, content in (
+                    ("truncated", valid_bytes[: len(valid_bytes) // 2]),
+                    ("text_as_zip", b"not a zip archive at all"),
+                ):
+                    with self.subTest(format=format_name, case=case_name):
+                        clear_rq_jobs()
+                        rq_id, job, body = self._post_import_and_run_worker(
+                            endpoint=endpoint,
+                            field_name="annotation_file",
+                            upload_file=SimpleUploadedFile(
+                                f"{case_name}.zip", content, content_type="application/zip"
+                            ),
+                            format_name=format_name,
+                        )
+                        self.assertEqual(job.get_status(refresh=True), RQJobStatus.FAILED)
+                        self.assertEqual(job.retries_left, 0)
+                        self.assertNotIn(rq_id, queue.scheduled_job_registry.get_job_ids())
+                        self.assertEqual(body["status"], RequestStatus.FAILED)
+                        self.assertIn("Invalid ZIP archive", body["message"])
+
+                with self.subTest(format=format_name, case="valid_zip"):
+                    clear_rq_jobs()
+                    _, job, body = self._post_import_and_run_worker(
+                        endpoint=endpoint,
+                        field_name="annotation_file",
+                        upload_file=SimpleUploadedFile(
+                            "valid.zip", valid_bytes, content_type="application/zip"
+                        ),
+                        format_name=format_name,
+                    )
+                    self.assertEqual(job.get_status(refresh=True), RQJobStatus.FINISHED)
+                    self.assertEqual(body["status"], RequestStatus.FINISHED)
+
+            with self.subTest(format="CVAT 1.1", case="valid_xml"):
+                clear_rq_jobs()
+                _, job, body = self._post_import_and_run_worker(
+                    endpoint=endpoint,
+                    field_name="annotation_file",
+                    upload_file=SimpleUploadedFile(
+                        "annotations.xml", archives["task_cvat_xml"], content_type="text/xml"
+                    ),
+                    format_name="CVAT 1.1",
+                )
+                self.assertEqual(job.get_status(refresh=True), RQJobStatus.FINISHED)
+                self.assertEqual(body["status"], RequestStatus.FINISHED)
+
+    def test_dataset_and_annotation_imports_keep_retries_on_temporary_errors(self):
+        archives = self._setup_source_archives()
+        target_project = self._create_project(copy.deepcopy(projects["main"]))
+        self._cleanup_project(target_project["id"])
+        target_task = self._create_task(
+            copy.deepcopy(tasks["main"]), self._generate_task_images(2)
+        )
+        self._cleanup_task(target_task)
+
+        self._enable_async_import_worker()
+        queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
+
+        with (
+            override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]),
+            patch(
+                "cvat.apps.dataset_manager.project.ProjectAnnotation.import_dataset",
+                side_effect=LockNotAvailableError("Temporary lock"),
+            ),
+        ):
+            rq_id, job, body = self._post_import_and_run_worker(
+                endpoint=f"/api/projects/{target_project['id']}/dataset",
+                field_name="dataset_file",
+                upload_file=SimpleUploadedFile(
+                    "valid.zip", archives["project_yolo"], content_type="application/zip"
+                ),
+                format_name="YOLO 1.1",
+            )
+            self.assertEqual(job.get_status(refresh=True), RQJobStatus.SCHEDULED)
+            self.assertEqual(job.retries_left, 2)
+            self.assertIn(rq_id, queue.scheduled_job_registry.get_job_ids())
+            self.assertEqual(body["status"], RequestStatus.QUEUED)
+
+        clear_rq_jobs()
+        with (
+            override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]),
+            patch(
+                "cvat.apps.dataset_manager.task.TaskAnnotation.import_annotations",
+                side_effect=ConnectionError("Temporary connection error"),
+            ),
+        ):
+            rq_id, job, body = self._post_import_and_run_worker(
+                endpoint=f"/api/tasks/{target_task['id']}/annotations",
+                field_name="annotation_file",
+                upload_file=SimpleUploadedFile(
+                    "valid.zip", archives["task_yolo"], content_type="application/zip"
+                ),
+                format_name="YOLO 1.1",
+            )
+            self.assertEqual(job.get_status(refresh=True), RQJobStatus.SCHEDULED)
+            self.assertEqual(job.retries_left, 2)
+            self.assertIn(rq_id, queue.scheduled_job_registry.get_job_ids())
+            self.assertEqual(body["status"], RequestStatus.QUEUED)
+
+        clear_rq_jobs()
+        from cvat.apps.dataset_manager.project import ProjectAnnotation
+
+        real_import_dataset = ProjectAnnotation.import_dataset
+        calls = []
+
+        def flaky_import_dataset(self_pa, *args, **kwargs):
+            calls.append(args)
+            if len(calls) == 1:
+                raise LockNotAvailableError("Temporary lock")
+            return real_import_dataset(self_pa, *args, **kwargs)
+
+        with (
+            override_settings(IMPORT_JOB_RETRY_INTERVALS=[0]),
+            patch.object(ProjectAnnotation, "import_dataset", autospec=True, side_effect=flaky_import_dataset),
+        ):
+            _, job, body = self._post_import_and_run_worker(
+                endpoint=f"/api/projects/{target_project['id']}/dataset",
+                field_name="dataset_file",
+                upload_file=SimpleUploadedFile(
+                    "valid.zip", archives["project_yolo"], content_type="application/zip"
+                ),
+                format_name="YOLO 1.1",
+            )
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(job.get_status(refresh=True), RQJobStatus.FINISHED)
+            self.assertEqual(body["status"], RequestStatus.FINISHED)
+            for imported_task in self._get_tasks(target_project["id"]):
+                self._cleanup_task(imported_task)

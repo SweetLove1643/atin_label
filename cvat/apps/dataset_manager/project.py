@@ -4,12 +4,14 @@
 # SPDX-License-Identifier: MIT
 
 import io
+import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping
 from contextlib import nullcontext
 from typing import Any
 
 import rq
 from datumaro.components.errors import DatasetError, DatasetImportError, DatasetNotFoundError
+from defusedxml import DefusedXmlException
 from django.conf import settings
 from django.db import transaction
 
@@ -24,7 +26,16 @@ from cvat.apps.engine.utils import av_scan_paths
 from cvat.utils import django_database as db_utils
 
 from .annotation import AnnotationIR
-from .bindings import CvatDatasetNotFoundError, CvatImportError, ProjectData, load_dataset_data
+from .bindings import (
+    ARCHIVE_READ_ERRORS,
+    CvatDatasetNotFoundError,
+    CvatImportError,
+    ProjectData,
+    format_zip_error,
+    get_importer_extensions,
+    load_dataset_data,
+    validate_import_zip_archive,
+)
 
 dlogger = DatasetLogManager()
 
@@ -229,6 +240,12 @@ def import_dataset_as_project(src_file, project_id, format_name, conv_mask_to_po
     importer = make_importer(format_name)
     with open(src_file, "rb") as f:
         try:
+            if "ZIP" in get_importer_extensions(importer):
+                validate_import_zip_archive(f, require_zip=True, filename=src_file)
             project.import_dataset(f, importer, conv_mask_to_poly=conv_mask_to_poly)
+        except ARCHIVE_READ_ERRORS as ex:
+            raise CvatImportError(f"Invalid ZIP archive: {format_zip_error(ex)}") from ex
+        except (ET.ParseError, DefusedXmlException) as ex:
+            raise CvatImportError(format_import_exception(ex)) from ex
         except (DatasetError, DatasetImportError, DatasetNotFoundError) as ex:
-            raise CvatImportError(format_import_exception(ex))
+            raise CvatImportError(format_import_exception(ex)) from ex

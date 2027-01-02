@@ -12,8 +12,8 @@ import config from './config';
 const REQUESTS_COUNT = 5;
 const PROGRESS_EPS = 25;
 const REQUEST_STATUS_DELAYS = {
-    [RQStatus.STARTED]: [3000, 7000, 13000],
-    [RQStatus.QUEUED]: [7000, 13000, 19000, 29000,
+    [RQStatus.STARTED]: [1000, 3000, 7000, 13000],
+    [RQStatus.QUEUED]: [1000, 3000, 7000, 13000, 19000, 29000,
         41000, 53000, 67000, 79000,
         101000, 113000, 139000, 163000],
 };
@@ -99,13 +99,15 @@ class RequestsManager {
                         const { onUpdate } = this.listening[requestID];
                         if ([RQStatus.QUEUED, RQStatus.STARTED].includes(status)) {
                             onUpdate.forEach((update) => update(request));
-                            this.listening[requestID].requestDelayIdx = this.updateRequestDelayIdx(
+                            const nextDelayIdx = this.updateRequestDelayIdx(
                                 requestID,
                                 request,
                             );
                             this.listening[requestID].request = request;
+                            const delay = this.delayFor(requestID);
+                            this.listening[requestID].requestDelayIdx = nextDelayIdx;
                             this.listening[requestID].timeout = window
-                                .setTimeout(timeoutCallback, this.delayFor(requestID));
+                                .setTimeout(timeoutCallback, delay);
                         } else {
                             delete this.listening[requestID];
                             if (status === RQStatus.FINISHED) {
@@ -198,11 +200,11 @@ class RequestsManager {
         );
 
         switch (request.status) {
-            case RQStatus.STARTED: {
-                return addRndComponent(getRequestStatusDelays()[RQStatus.STARTED][requestDelayIdx]);
-            }
+            case RQStatus.STARTED:
             case RQStatus.QUEUED: {
-                return addRndComponent(getRequestStatusDelays()[RQStatus.QUEUED][requestDelayIdx]);
+                const delays = getRequestStatusDelays()[request.status];
+                const idx = Math.min(requestDelayIdx ?? 0, delays.length - 1);
+                return addRndComponent(delays[idx]);
             }
             default:
                 return 0;

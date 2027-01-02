@@ -5,6 +5,7 @@
 
 import io
 import itertools
+import xml.etree.ElementTree as ET
 from collections import OrderedDict, defaultdict
 from collections.abc import Callable, Generator, Sequence
 from contextlib import nullcontext
@@ -12,6 +13,7 @@ from copy import deepcopy
 from enum import Enum
 
 from datumaro.components.errors import DatasetError, DatasetImportError, DatasetNotFoundError
+from defusedxml import DefusedXmlException
 from django.conf import settings
 from django.db import transaction
 from django.db.models.query import Prefetch, QuerySet
@@ -19,10 +21,14 @@ from rest_framework.exceptions import ValidationError
 
 from cvat.apps.dataset_manager.annotation import AnnotationIR, AnnotationManager
 from cvat.apps.dataset_manager.bindings import (
+    ARCHIVE_READ_ERRORS,
     CvatDatasetNotFoundError,
     CvatImportError,
     JobData,
     TaskData,
+    format_zip_error,
+    get_importer_extensions,
+    validate_import_zip_archive,
 )
 from cvat.apps.dataset_manager.util import (
     TmpDirManager,
@@ -1390,6 +1396,35 @@ def export_task(
         task.export(f, exporter, host=server_url, save_images=save_images, temp_dir=temp_dir)
 
 
+def _import_annotations(
+    src_file,
+    target: TaskAnnotation | JobAnnotation,
+    format_name: str,
+    conv_mask_to_poly: bool,
+    import_mode: AnnotationImportMode,
+) -> None:
+    from cvat.apps.dataset_manager.formats.registry import make_importer
+
+    importer = make_importer(format_name)
+    exts = get_importer_extensions(importer)
+    with open(src_file, "rb") as f:
+        try:
+            if "ZIP" in exts:
+                validate_import_zip_archive(f, require_zip=(exts == {"ZIP"}), filename=src_file)
+            target.import_annotations(
+                f,
+                importer,
+                conv_mask_to_poly=conv_mask_to_poly,
+                import_mode=import_mode,
+            )
+        except ARCHIVE_READ_ERRORS as ex:
+            raise CvatImportError(f"Invalid ZIP archive: {format_zip_error(ex)}") from ex
+        except (ET.ParseError, DefusedXmlException) as ex:
+            raise CvatImportError(format_import_exception(ex)) from ex
+        except (DatasetError, DatasetImportError, DatasetNotFoundError) as ex:
+            raise CvatImportError(format_import_exception(ex)) from ex
+
+
 @transaction.atomic
 def import_task_annotations(
     src_file,
@@ -1399,22 +1434,9 @@ def import_task_annotations(
     *,
     import_mode: AnnotationImportMode = AnnotationImportMode.REPLACE,
 ):
-    from cvat.apps.dataset_manager.formats.registry import make_importer
-
     av_scan_paths(src_file)
     task = TaskAnnotation(task_id, write_only=True)
-
-    importer = make_importer(format_name)
-    with open(src_file, "rb") as f:
-        try:
-            task.import_annotations(
-                f,
-                importer,
-                conv_mask_to_poly=conv_mask_to_poly,
-                import_mode=import_mode,
-            )
-        except (DatasetError, DatasetImportError, DatasetNotFoundError) as ex:
-            raise CvatImportError(format_import_exception(ex))
+    _import_annotations(src_file, task, format_name, conv_mask_to_poly, import_mode)
 
 
 @transaction.atomic
@@ -1426,19 +1448,6 @@ def import_job_annotations(
     *,
     import_mode: AnnotationImportMode = AnnotationImportMode.REPLACE,
 ):
-    from cvat.apps.dataset_manager.formats.registry import make_importer
-
     av_scan_paths(src_file)
     job = JobAnnotation(job_id, prefetch_images=True)
-
-    importer = make_importer(format_name)
-    with open(src_file, "rb") as f:
-        try:
-            job.import_annotations(
-                f,
-                importer,
-                conv_mask_to_poly=conv_mask_to_poly,
-                import_mode=import_mode,
-            )
-        except (DatasetError, DatasetImportError, DatasetNotFoundError) as ex:
-            raise CvatImportError(format_import_exception(ex))
+    _import_annotations(src_file, job, format_name, conv_mask_to_poly, import_mode)
