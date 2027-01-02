@@ -17,7 +17,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from datetime import timedelta
 from enum import Enum
@@ -7376,6 +7376,7 @@ class TaskAnnotationAPITestCase(ExportApiTestBase, ImportApiTestBase, JobAnnotat
                         "label_id": task["labels"][1]["id"],
                         "group": 0,
                         "source": "manual",
+                        "score": 1.0,
                         "attributes": [],
                     }
                 ]
@@ -7385,6 +7386,7 @@ class TaskAnnotationAPITestCase(ExportApiTestBase, ImportApiTestBase, JobAnnotat
                         "label_id": task["labels"][0]["id"],
                         "group": 0,
                         "source": "manual",
+                        "score": 1.0,
                         "attributes": [
                             {
                                 "spec_id": task["labels"][0]["attributes"][0]["id"],
@@ -7532,6 +7534,7 @@ class TaskAnnotationAPITestCase(ExportApiTestBase, ImportApiTestBase, JobAnnotat
                         "label_id": task["labels"][0]["id"],
                         "group": 0,
                         "source": "manual",
+                        "score": 1.0,
                         "attributes": [
                             {
                                 "spec_id": task["labels"][0]["attributes"][0]["id"],
@@ -7628,6 +7631,7 @@ class TaskAnnotationAPITestCase(ExportApiTestBase, ImportApiTestBase, JobAnnotat
                         "label_id": task["labels"][0]["id"],
                         "group": 0,
                         "source": "manual",
+                        "score": 1.0,
                         "attributes": [
                             {
                                 "spec_id": task["labels"][0]["attributes"][0]["id"],
@@ -8969,6 +8973,15 @@ class ImportBackupArchiveRetryAPITestCase(ExportApiTestBase, ImportApiTestBase):
             raw[data_offset] ^= 0xFF
         return bytes(raw)
 
+    @staticmethod
+    def _patch_import_function(target: str, replacement: Callable):
+        # RQ stores a job function by its name, so the replacement must be a function with that name
+        def import_resource(*args, **kwargs):
+            return replacement(*args, **kwargs)
+
+        import_resource.__module__, import_resource.__qualname__ = target.rsplit(".", maxsplit=1)
+        return mock.patch(target, new=import_resource)
+
     def _enable_async_import_worker(self):
         set_rq_async_mode(is_async=True)
         self.addCleanup(set_rq_async_mode, is_async=False)
@@ -9257,7 +9270,7 @@ class ImportBackupArchiveRetryAPITestCase(ExportApiTestBase, ImportApiTestBase):
             with (
                 self.subTest(case=kind),
                 override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]),
-                mock.patch(patch_target, side_effect=exc),
+                self._patch_import_function(patch_target, mock.Mock(side_effect=exc)),
             ):
                 clear_rq_jobs()
                 resp = self._post_request(
@@ -9297,7 +9310,9 @@ class ImportBackupArchiveRetryAPITestCase(ExportApiTestBase, ImportApiTestBase):
 
         with (
             override_settings(IMPORT_JOB_RETRY_INTERVALS=[0]),
-            mock.patch("cvat.apps.engine.background.import_task", side_effect=flaky_import_task),
+            self._patch_import_function(
+                "cvat.apps.engine.background.import_task", flaky_import_task
+            ),
         ):
             resp = self._post_request(
                 "/api/tasks/backup",
