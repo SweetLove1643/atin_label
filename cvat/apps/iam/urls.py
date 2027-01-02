@@ -6,7 +6,6 @@
 from allauth.account import app_settings as allauth_settings
 from dj_rest_auth.views import (
     LogoutView,
-    PasswordChangeView,
     PasswordResetConfirmView,
     PasswordResetView,
 )
@@ -16,7 +15,13 @@ from django.urls.conf import include
 from django.utils.module_loading import import_string
 from django.views.generic import RedirectView
 
-from cvat.apps.iam.views import ConfirmEmailViewEx, LoginViewEx, RegisterViewEx, RulesView
+from cvat.apps.iam.views import (
+    ConfirmEmailViewEx,
+    LoginViewEx,
+    PasswordChangeViewEx,
+    RegisterViewEx,
+    RulesView,
+)
 
 BASIC_LOGIN_PATH_NAME = "rest_login"
 BASIC_REGISTER_PATH_NAME = "rest_register"
@@ -62,7 +67,7 @@ if settings.IAM_TYPE == "BASIC":
         ),
         path(
             "password/change",
-            PasswordChangeView.as_view(**password_change_view_kwargs),
+            PasswordChangeViewEx.as_view(**password_change_view_kwargs),
             name="rest_password_change",
         ),
     ]
