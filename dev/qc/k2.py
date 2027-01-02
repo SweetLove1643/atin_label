@@ -1,6 +1,7 @@
+import os; SERVER=os.environ.get("ATINLABEL_URL","http://localhost:8088")
 import sys,threading,random,collections,time
 sys.argv=['x']; src=open('back.py').read().split("A={}")[0]; exec(src)
-new=C('http://192.168.1.183:8088',e['CVAT_USERNAME'],e['CVAT_PASSWORD'])
+new=C(SERVER,e['CVAT_USERNAME'],e['CVAT_PASSWORD'])
 ts={t['name']:t['id'] for t in new.j('GET','/tasks?project_id=2').json()['results']}; print(ts)
 def cnt(t): 
     a=new.j('GET',f'/tasks/{t}/annotations').json(); return dict(collections.Counter(x['type'] for x in a['shapes'])),len(a['tags']),len(a['tracks'])
@@ -20,7 +21,7 @@ js=[x for x in new.j('GET',f'/jobs?task_id={new_id}&page_size=50').json()['resul
 new.s.delete(f"{new.b}/tasks/{new_id}/annotations"); lab=[l for l in new.j('GET',f'/labels?task_id={new_id}').json()['results'] if l['name']=='person'][0]['id']
 errs=[];lat=[]
 def work(k,x):
-    c=C('http://192.168.1.183:8088',e['CVAT_USERNAME'],e['CVAT_PASSWORD'])
+    c=C(SERVER,e['CVAT_USERNAME'],e['CVAT_PASSWORD'])
     for i in range(25):
         t=time.time()
         try: c.j('PATCH',f"/jobs/{x['id']}/annotations?action=create",json={'version':0,'tags':[],'tracks':[],'shapes':[{'type':'rectangle','frame':x['start_frame'],'label_id':lab,'points':[k,i,k+10,i+10],'occluded':False,'group':0,'source':'manual','attributes':[]}]}); c.j('GET',f"/jobs/{x['id']}/data?type=chunk&index=0&quality=compressed")

@@ -680,6 +680,44 @@ class UserManagementAPITestCase(ApiTestBase):
         self.assertEqual(unlock_resp.status_code, status.HTTP_200_OK)
         self._assert_credentials_rejected(session_client, token_key, raw_access_token)
 
+    def test_changing_own_password_ends_other_logins(self):
+        user = User.objects.create_user(
+            username="own_password_user", email="own@example.com", password=self.STRONG_PASSWORD
+        )
+        current, other = (
+            self._login_session_client(user.username, self.STRONG_PASSWORD) for _ in range(2)
+        )
+        token = Token.objects.get(user=user).key
+        _, raw_access_token = AccessToken.objects.create_key(name="script", owner=user)
+        new_password = "Vq7#mZt-94kLw"
+
+        response = current.post(
+            "/api/auth/password/change",
+            data={
+                "old_password": self.STRONG_PASSWORD,
+                "new_password1": new_password,
+                "new_password2": new_password,
+            },
+            format="json",
+            HTTP_X_CSRFTOKEN=current.cookies[settings.CSRF_COOKIE_NAME].value,
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+
+        def get_status(client, **headers):
+            return client.get("/api/users/self", **headers).status_code
+
+        self.assertEqual(get_status(current), status.HTTP_200_OK)
+        self.assertEqual(get_status(other), status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(
+            get_status(APIClient(), HTTP_AUTHORIZATION=f"Token {token}"),
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        # Access tokens are made by the user for scripts and are revoked on their own page
+        self.assertEqual(
+            get_status(APIClient(), HTTP_AUTHORIZATION=f"Bearer {raw_access_token}"),
+            status.HTTP_200_OK,
+        )
+
     def test_set_password_succeeds_and_revokes_target_sessions_and_tokens(self):
         target = User.objects.create_user(
             username="pwd_target",

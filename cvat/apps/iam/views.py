@@ -13,13 +13,14 @@ from allauth.account.views import ConfirmEmailView
 from dj_rest_auth.app_settings import api_settings as dj_rest_auth_settings
 from dj_rest_auth.registration.views import RegisterView
 from dj_rest_auth.utils import jwt_encode
-from dj_rest_auth.views import LoginView
+from dj_rest_auth.views import LoginView, PasswordChangeView
 from django.conf import settings
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
 from django.views.decorators.http import etag as django_etag
 from drf_spectacular.contrib.rest_auth import get_token_serializer_class
 from drf_spectacular.utils import extend_schema
 from rest_framework import views
+from rest_framework.authtoken.models import Token
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 
@@ -28,6 +29,19 @@ from cvat.apps.engine.log import ServerLogManager
 from .utils import get_opa_bundle
 
 slogger = ServerLogManager(__name__)
+
+
+class PasswordChangeViewEx(PasswordChangeView):
+    """
+    Changes the password of the current user and ends the other logins of this user.
+    """
+
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        # Django ends the other sessions, because their password hash is not valid anymore.
+        # The token given by every login has to be removed here.
+        Token.objects.filter(user=request.user).delete()
+        return response
 
 
 class LoginViewEx(LoginView):

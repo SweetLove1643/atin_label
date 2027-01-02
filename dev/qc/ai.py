@@ -1,5 +1,6 @@
+import os; SERVER=os.environ.get("ATINLABEL_URL","http://localhost:8088")
 import requests,time,io
-P='D:/Project/ATIN/cvat/dev/agy/state/'; env=lambda f:dict(l.strip().split("=",1) for l in open(P+f) if "=" in l); B='http://192.168.1.183:8088/api'
+P='D:/Project/ATIN/cvat/dev/agy/state/'; env=lambda f:dict(l.strip().split("=",1) for l in open(P+f) if "=" in l); B=SERVER+"/api"
 def ses(f):
     e=env(f); s=requests.Session(); s.post(B+'/auth/login',json={"username":e['CVAT_USERNAME'],"password":e['CVAT_PASSWORD']}).raise_for_status(); s.headers['X-CSRFToken']=next(k.value for k in s.cookies if 'csrf' in k.name); return s
 s=ses('server-qc.sh'); u=ses('server-qc-user.sh')

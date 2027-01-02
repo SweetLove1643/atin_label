@@ -1,5 +1,6 @@
+import os; SERVER=os.environ.get("ATINLABEL_URL","http://localhost:8088")
 import requests,time,json,io,zipfile
-env=lambda p="D:/Project/ATIN/cvat/dev/agy/state/server-qc.sh": dict(l.strip().split("=",1) for l in open(p) if "=" in l); B="http://192.168.1.183:8088"
+env=lambda p="D:/Project/ATIN/cvat/dev/agy/state/server-qc.sh": dict(l.strip().split("=",1) for l in open(p) if "=" in l); B=SERVER
 B+='/api'; e=env(); s=requests.Session(); s.post(B+'/auth/login',json={"username":e['CVAT_USERNAME'],"password":e['CVAT_PASSWORD']}).raise_for_status(); s.headers['X-CSRFToken']=next(k.value for k in s.cookies if 'csrf' in k.name)
 T=1; ann=lambda t=T: s.get(f'{B}/tasks/{t}/annotations').json()['shapes']; key=lambda a: sorted((x['frame'],tuple(x['points']),x['source'],round(x['score'],4)) for x in a)
 before=key(ann()); print('before',len(before))

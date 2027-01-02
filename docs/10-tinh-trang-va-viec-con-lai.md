@@ -1,6 +1,6 @@
 # 10. Tình trạng và việc còn lại
 
-**Cập nhật: 2026-12-29, bản v1.1.0.** Cả 8 phase đã code xong và đã đưa lên server http://192.168.1.183:8088. Lịch sử phát hành: [RELEASES.md](../RELEASES.md).
+**Cập nhật: 2026-12-29, bản v1.1.0.** Cả 8 phase đã code xong và đã đưa lên server http://<server-ip>:8088. Lịch sử phát hành: [RELEASES.md](../RELEASES.md).
 
 ## Nghiệm thu cuối (mục 8.3)
 

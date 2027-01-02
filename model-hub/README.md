@@ -46,7 +46,7 @@ Hãy gửi cho Owner/Admin:
 
 **Bước 1:** SSH vào server:
 ```bash
-ssh atin@192.168.1.183
+ssh atin@<server-ip>
 ```
 
 **Bước 2:** Chạy script theo đường dẫn tuyệt đối (từ bất kỳ thư mục nào):
@@ -155,7 +155,7 @@ python3 /home/atin/cvat/model-hub/scripts/remove_model.py --model <ten_model> --
 
 ## Phần 4 — Cách Auto Labeling trên Web CVAT
 
-Truy cập Web CVAT (`http://192.168.1.183:8080`) và nhấn `F5` sau khi vừa thêm model mới.
+Truy cập Web CVAT (`http://<server-ip>:8080`) và nhấn `F5` sau khi vừa thêm model mới.
 
 ### Cách 1: Tự động gán nhãn cả Task / Job (chạy hàng loạt rồi review 1 lần)
 

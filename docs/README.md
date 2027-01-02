@@ -10,7 +10,7 @@
 | | CVAT hiện tại | ATIN Label |
 | :-- | :-- | :-- |
 | Vai trò | Giữ nguyên | App mới của team |
-| Địa chỉ | `192.168.1.183:8080` | `192.168.1.183:8088` |
+| Địa chỉ | `<server-ip>:8080` | `<server-ip>:8088` |
 | Thư mục trên server | `/mnt/atin/cvat` | `/mnt/atin/atinlabel` |
 | Database, file, tài khoản | Của CVAT | **Riêng hoàn toàn** |
 | Autolabel | Nuclio + model-hub cũ | Engine AI riêng, không có Nuclio |

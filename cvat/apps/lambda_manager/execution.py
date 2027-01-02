@@ -157,6 +157,7 @@ def run_detector(
     converter: Any,
     update_progress: Callable[..., Any],
     delete_existing: Callable[[], None],
+    on_frame: Callable[[int], None] = lambda frame: None,
     concurrency: int | None = None,
 ) -> int:
     """Execute batch detector auto-annotation with pipelined HTTP inference and retries."""
@@ -240,11 +241,12 @@ def run_detector(
         ):
             return 0
 
-        def record_success(prepared: Any, raw_response: Any) -> bool:
+        def record_success(frame: int, prepared: Any, raw_response: Any) -> bool:
             nonlocal invocation_count, consecutive_failures, processed_frames
             annotations = function.postprocess(prepared, raw_response)
             invocation_count += 1
             consecutive_failures = 0
+            on_frame(frame)
             collector.add(annotations)
             processed_frames += 1
 
@@ -341,7 +343,7 @@ def run_detector(
                         break
                     continue
 
-                keep_going = record_success(prepared, raw_response)
+                keep_going = record_success(frame, prepared, raw_response)
                 del prepared, raw_response
                 if not keep_going:
                     break
@@ -375,7 +377,7 @@ def run_detector(
                         submit_next()
                         continue
 
-                    keep_going = record_success(prepared, raw_response)
+                    keep_going = record_success(frame, prepared, raw_response)
                     del prepared, raw_response, future
                     if not keep_going:
                         _cancel_pending(in_flight)

@@ -2,7 +2,7 @@
 
 > **Dành cho Annotator (người gán nhãn trên CVAT):** xem hướng dẫn sử dụng chi tiết tại [README.md](README.md).
 
-Model Hub tập trung cho CVAT self-host (`192.168.1.183`), hỗ trợ Ultralytics YOLO (Detection & Segmentation), ONNX Runtime (`.onnx`), và PyTorch (`.pth` / TorchScript / torchvision / custom plugin).
+Model Hub tập trung cho CVAT self-host (`<server-ip>`), hỗ trợ Ultralytics YOLO (Detection & Segmentation), ONNX Runtime (`.onnx`), và PyTorch (`.pth` / TorchScript / torchvision / custom plugin).
 
 > **Cảnh báo bảo mật — Chỉ upload file tin cậy (Only trusted files may be uploaded):**
 > Các file `.pt` / `.pth` có thể thực thi code khi được load (do PyTorch/pickle deserialization). **Chỉ được phép tải lên các file weight đáng tin cậy (trusted files only).** Model Hub inspect file trong một subprocess ngắn hạn có giới hạn timeout (`MODEL_HUB_INSPECT_TIMEOUT_SECONDS`) và giới hạn RAM (`MODEL_HUB_INSPECT_MEMORY_MB`) để file hỏng hoặc quá nặng không làm sập server, không thay thế việc kiểm soát nguồn gốc file.
@@ -12,7 +12,7 @@ Model Hub tập trung cho CVAT self-host (`192.168.1.183`), hỗ trợ Ultralyti
 ## 1. Kiến trúc tổng quan
 
 ```text
-CVAT Web UI (http://192.168.1.183:8080)
+CVAT Web UI (http://<server-ip>:8080)
   ├── Actions -> Automatic annotation (chạy toàn bộ Task/Job)
   └── AI Tools -> Detectors -> Annotate (chạy từng frame đang mở)
          │
@@ -40,7 +40,7 @@ Mọi thông số (port, GPU, mạng Docker, preload, API key...) chỉ cần ch
 | `MODEL_HUB_DEVICE` | `0` | GPU index (`0`) hoặc `cpu` |
 | `MODEL_HUB_PRELOAD_MODELS` | *(trống)* | Danh sách model load sẵn khi container khởi động (cách nhau dấu `,`) |
 | `MODEL_HUB_API_KEY` | *(trống)* | Secret `X-API-Key` bảo vệ `/v1/*` (bắt buộc trừ khi `MODEL_HUB_ALLOW_NO_KEY=1`) |
-| `CVAT_URL` | `http://192.168.1.183:8080` | URL CVAT dùng cho CLI `annotate_cvat.py` |
+| `CVAT_URL` | `http://<server-ip>:8080` | URL CVAT dùng cho CLI `annotate_cvat.py` |
 | `CVAT_NETWORK` | `cvat_cvat` | Tên mạng Docker đang chạy CVAT |
 | `MODEL_HUB_MAX_UPLOAD_MB` | `1024` | Giới hạn dung lượng upload tối đa (MB) cho `POST /v1/uploads` |
 | `MODEL_HUB_STAGING_TTL_SECONDS` | `86400` | Thời gian giữ file tạm trong `models/.staging/` trước khi tự dọn (giây, mặc định 24h) |
@@ -53,7 +53,7 @@ Mọi thông số (port, GPU, mạng Docker, preload, API key...) chỉ cần ch
 
 ---
 
-## 3. Khởi chạy lần đầu trên server Linux (`192.168.1.183`)
+## 3. Khởi chạy lần đầu trên server Linux (`<server-ip>`)
 
 ### Cách 1 (Khuyên dùng): Chạy bằng Docker Compose
 
@@ -178,7 +178,7 @@ Script sẽ tự động thực hiện an toàn theo đúng thứ tự:
 2. Gọi `POST /v1/models/reload` để xả cache VRAM/RAM trên AI Engine.
 
 ```bash
-# Chế độ hỏi đáp từng bước (từ bất kỳ thư mục nào sau khi `ssh atin@192.168.1.183`):
+# Chế độ hỏi đáp từng bước (từ bất kỳ thư mục nào sau khi `ssh atin@<server-ip>`):
 python3 /home/atin/cvat/model-hub/scripts/remove_model.py -i
 
 # Gỡ khỏi danh sách registry (GIỮ NGUYÊN file weight trong models/):

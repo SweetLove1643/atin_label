@@ -9,7 +9,7 @@ from functools import partial
 from unittest import mock
 
 from django.conf import settings
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -17,6 +17,7 @@ from cvat.apps.engine.models import Task
 from cvat.apps.engine.rq import define_dependent_job
 from cvat.apps.engine.tests.utils import get_paginated_collection, set_rq_async_mode
 from cvat.apps.lambda_manager.execution import get_annotated_frames
+from cvat.apps.lambda_manager.reauto import get_bounding_box
 from cvat.apps.lambda_manager.tests.test_lambda import (
     LAMBDA_REQUESTS_PATH,
     id_function_detector,
@@ -266,6 +267,159 @@ class OnlyUnannotatedFramesTests(_BatchTestBase):
                     data={"task": task["id"], "only_unannotated": True, **extra},
                 )
                 self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class ExistingLabelsTests(_BatchTestBase):
+    """Running again on a job that has labels. The model finds one car at [2, 2, 10, 10]."""
+
+    def setUp(self):
+        super().setUp()
+        self.task, self.jobs = self._create_car_task()
+        self.job_id = self.jobs[0]["id"]
+        label_id = self._get_request(
+            "/api/labels", self.admin, query_params={"task_id": self.task["id"]}
+        ).data["results"][0]["id"]
+
+        def shape(frame, source, points):
+            return {
+                "type": "rectangle",
+                "frame": frame,
+                "label_id": label_id,
+                "group": 0,
+                "source": source,
+                "points": points,
+                "occluded": False,
+                "z_order": 0,
+                "attributes": [],
+            }
+
+        response = self._put_request(
+            f"/api/jobs/{self.job_id}/annotations",
+            self.admin,
+            data={
+                "tags": [],
+                "tracks": [],
+                "shapes": [
+                    shape(0, "auto", [20, 20, 30, 30]),
+                    shape(0, "manual", [40, 40, 50, 50]),
+                    shape(1, "auto", [20, 20, 30, 30]),
+                    shape(1, "semi-auto", [2, 2, 10, 11]),
+                    shape(2, "auto", [20, 20, 30, 30]),
+                ],
+            },
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+
+    def _shapes(self):
+        data = self._get_request(f"/api/jobs/{self.job_id}/annotations", self.admin).data
+        return sorted((s["frame"], s["source"], int(s["points"][0])) for s in data["shapes"])
+
+    def test_replace_auto_keeps_labels_of_people(self):
+        self._run(self.task["id"], job=self.job_id, existing_labels="replace_auto")
+        self.assertEqual(
+            self._shapes(),
+            # frame 1: the corrected object has the same place as the found one, no second copy
+            [(0, "auto", 2), (0, "manual", 40), (1, "semi-auto", 2), (2, "auto", 2)],
+        )
+
+    def test_add_missing_in_a_range(self):
+        run = self._run(
+            self.task["id"],
+            job=self.job_id,
+            existing_labels="add_missing",
+            start_frame=0,
+            stop_frame=1,
+        )
+        self.assertEqual(run["total_frames"], 2)
+        self.assertEqual(sorted(self.invoked_frames), [0, 1])
+        self.assertEqual(
+            self._shapes(),
+            [
+                (0, "auto", 2),
+                (0, "auto", 20),
+                (0, "manual", 40),
+                (1, "auto", 20),
+                (1, "semi-auto", 2),
+                (2, "auto", 20),
+            ],
+        )
+
+    def test_replace_all_keeps_failed_and_other_frames(self):
+        self.failing_frames = {1}
+        self._run(
+            self.task["id"], job=self.job_id, existing_labels="replace_all", start_frame=1
+        )
+        before_retry = [
+            (0, "auto", 20),
+            (0, "manual", 40),
+            (1, "auto", 20),
+            (1, "semi-auto", 2),
+            (2, "auto", 2),
+        ]
+        self.assertEqual(self._shapes(), before_retry)
+
+        run = self._get_request(LAMBDA_REQUESTS_PATH, self.owner).data[0]
+        self.failing_frames = set()
+        response = self._retry(run["id"], self.owner)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        self.assertEqual(
+            self._shapes(), [(0, "auto", 20), (0, "manual", 40), (1, "auto", 2), (2, "auto", 2)]
+        )
+
+    def test_frames_without_detections_lose_only_replaced_labels(self):
+        with mock.patch("cvat.apps.lambda_manager.gateways.AIEngineGateway.invoke", return_value=[]):
+            self._run(self.task["id"], job=self.job_id, existing_labels="replace_auto")
+        self.assertEqual(self._shapes(), [(0, "manual", 40), (1, "semi-auto", 2)])
+
+    def test_region_of_interest(self):
+        self._run(
+            self.task["id"], job=self.job_id, existing_labels="replace_all", roi=[0, 0, 35, 35]
+        )
+        self.assertIn((0, "manual", 40), self._shapes())
+        self.assertNotIn((0, "auto", 20), self._shapes())
+
+    def test_invalid_combinations_are_refused(self):
+        job = {"job": self.job_id}
+        for extra in (
+            {"existing_labels": "replace_auto"},
+            {"start_frame": 1},
+            {**job, "existing_labels": "unknown"},
+            {**job, "existing_labels": "replace_all", "cleanup": True},
+            {**job, "existing_labels": "replace_all", "only_unannotated": True},
+            {**job, "start_frame": 1, "cleanup": True},
+            {**job, "start_frame": 2, "stop_frame": 1},
+            {**job, "start_frame": 3},
+        ):
+            with self.subTest(extra=extra):
+                response = self._post_request(
+                    LAMBDA_REQUESTS_PATH,
+                    self.owner,
+                    data={"task": self.task["id"], "function": id_function_detector, **extra},
+                )
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class ReautoGeometryTests(SimpleTestCase):
+    def test_bounding_boxes(self):
+        for shape, expected in (
+            ({"type": "rectangle", "points": [0, 0, 10, 4], "rotation": 90}, (3, -3, 7, 7)),
+            ({"type": "ellipse", "points": [10, 10, 14, 7]}, (6, 7, 14, 13)),
+            ({"type": "mask", "points": [0, 4, 1, 2, 2, 3]}, (1, 2, 3, 4)),
+            (
+                {
+                    "type": "skeleton",
+                    "elements": [
+                        {"points": [1, 2], "outside": False},
+                        {"points": [5, 9], "outside": False},
+                        {"points": [99, 99], "outside": True},
+                    ],
+                },
+                (1, 2, 5, 9),
+            ),
+        ):
+            with self.subTest(type=shape["type"]):
+                for value, wanted in zip(get_bounding_box(shape), expected, strict=True):
+                    self.assertAlmostEqual(value, wanted)
 
 
 class CancelRunTests(_BatchTestBase):

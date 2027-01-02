@@ -1,5 +1,6 @@
+import os; SERVER=os.environ.get("ATINLABEL_URL","http://localhost:8088")
 import os,sys,time,json,hashlib,glob,requests
-U="http://192.168.1.183:8088/api"; s=requests.Session()
+U=SERVER+"/api"; s=requests.Session()
 def c(m,p,ok=True,**k):
     t=time.time(); r=s.request(m,U+p,timeout=300,**k)
     print(f"{m:6} {p[:60]:60} {r.status_code} {time.time()-t:.2f}s",'' if r.ok else r.text[:300],flush=True)
