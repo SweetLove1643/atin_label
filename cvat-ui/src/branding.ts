@@ -10,6 +10,7 @@ export interface BrandingConfig {
     copyrightHolders: readonly string[];
     logoAlt: string;
     license: string;
+    sourceURL: string;
 }
 
 const branding: BrandingConfig = {
@@ -23,6 +24,7 @@ const branding: BrandingConfig = {
     ],
     logoAlt: 'ATIN Label Logo',
     license: 'AGPL-3.0',
+    sourceURL: 'https://github.com/SweetLove1643/atin_label',
 };
 
 export default branding;

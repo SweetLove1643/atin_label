@@ -71,6 +71,17 @@ function AboutModal({ open, onClose, pluginTargetProps }: Readonly<AboutModalPro
                     <Text type='secondary'>{branding.license}</Text>
                 </p>
                 <p>
+                    <Text strong>Source code: </Text>
+                    <a
+                        className='cvat-about-source-code-link'
+                        href={branding.sourceURL}
+                        target='_blank'
+                        rel='noopener noreferrer'
+                    >
+                        {branding.sourceURL}
+                    </a>
+                </p>
+                <p>
                     <Text strong>{branding.basedOn}</Text>
                     <br />
                     {branding.copyrightHolders.map((holder) => (
