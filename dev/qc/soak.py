@@ -1,5 +1,6 @@
 # Uses the editor like a person for MIN minutes (default 30) and watches memory and speed. The labels are put back.
 from ses import *
+def clean(d): return {k:clean(v) for k,v in d.items() if k not in ('id','intervals')} if isinstance(d,dict) else [clean(v) for v in d] if isinstance(d,list) else d
 import time,random
 J=int(os.environ.get('JOB','3')); T=int(os.environ.get('TASK','2')); MIN=float(os.environ.get('MIN','30')); s=Ses(); g=s.g; r=s.c.request
 H={'X-CSRFToken':next(z['value'] for z in s.c.cookies() if 'csrf' in z['name']),'Origin':B,'Referer':B+'/'}; U=f'{B}/api/jobs/{J}/annotations'; orig=r.get(U).json()
@@ -19,4 +20,4 @@ try:
         if random.random()<.3: g.keyboard.press('Control+s'); g.wait_for_timeout(800)
         m=int((time.time()-t0)/60)
         if m>=last: h,nodes=heap(); sp.sort(); print(f'{m:2d} min | {n} frames | heap {h} MB | nodes {nodes} | change median {sp[len(sp)//2]:.0f} p95 {sp[int(len(sp)*.95)]:.0f} ms |',bar().replace(chr(10),' ')[:60],flush=True); sp=[]; last=m+3
-finally: print('restore',r.put(U,data={k:orig[k] for k in ('version','tags','shapes','tracks')},headers=H).status,len(r.get(U).json()['shapes'])==len(orig['shapes'])); s.end()
+finally: print('restore',r.put(U,data=clean(orig),headers=H).status,len(r.get(U).json()['shapes'])==len(orig['shapes'])); s.end()

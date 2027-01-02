@@ -1,5 +1,6 @@
 # Auto-labeling from this image to image N, the "keep" key and the undo of suggestions, on a QC job.
 from ses import *
+def clean(d): return {k:clean(v) for k,v in d.items() if k not in ('id','intervals')} if isinstance(d,dict) else [clean(v) for v in d] if isinstance(d,list) else d
 import time
 J=int(os.environ.get('JOB','2')); T=int(os.environ.get('TASK','1')); MODEL=os.environ.get('MODEL','QC person'); s=Ses(); g=s.g; r=s.c.request
 H={'X-CSRFToken':next(z['value'] for z in s.c.cookies() if 'csrf' in z['name']),'Origin':B,'Referer':B+'/'}; U=f'{B}/api/jobs/{J}/annotations'
@@ -32,4 +33,4 @@ try:
     g.keyboard.press('w'); g.wait_for_timeout(400); g.keyboard.press('y'); g.wait_for_timeout(700); print('after y',bar()); g.keyboard.press('Control+s'); g.wait_for_timeout(2000)
     print('saved',sorted(z['source'] for z in get()['shapes'])); g.reload(); g.wait_for_selector('#cvat_canvas_background',timeout=30000); g.wait_for_timeout(1500); frame(F); print('reopened',bar())
 finally:
-    print('restore',r.put(U,data={k:orig[k] for k in ('version','tags','shapes','tracks')},headers=H).status,len(get()['shapes'])==len(orig['shapes'])); s.end()
+    print('restore',r.put(U,data=clean(orig),headers=H).status,len(get()['shapes'])==len(orig['shapes'])); s.end()

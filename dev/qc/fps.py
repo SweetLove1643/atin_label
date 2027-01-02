@@ -1,5 +1,6 @@
 # Frame rate while zooming and panning an image with many boxes, on a QC job (the labels are put back at the end).
 from ses import *
+def clean(d): return {k:clean(v) for k,v in d.items() if k not in ('id','intervals')} if isinstance(d,dict) else [clean(v) for v in d] if isinstance(d,list) else d
 J=int(os.environ.get('JOB','3')); T=int(os.environ.get('TASK','2')); s=Ses(); g=s.g; r=s.c.request
 H={'X-CSRFToken':next(z['value'] for z in s.c.cookies() if 'csrf' in z['name']),'Origin':B,'Referer':B+'/'}; U=f'{B}/api/jobs/{J}/annotations'
 orig=r.get(U).json(); F=r.get(f'{B}/api/jobs/{J}').json()['start_frame']; label=r.get(f'{B}/api/labels?job_id={J}').json()['results'][0]['id']
@@ -18,4 +19,4 @@ try:
             if name=='pan': g.mouse.up(button='middle')
             f,p,x=g.evaluate('window.__r'); out.append(f'{name}: {f:.0f} fps, p95 {p:.0f} ms, max {x:.0f} ms')
         print(n,'boxes |',' | '.join(out))
-finally: print('restore',r.put(U,data={k:orig[k] for k in ('version','tags','shapes','tracks')},headers=H).status,len(r.get(U).json()['shapes'])==len(orig['shapes'])); s.end()
+finally: print('restore',r.put(U,data=clean(orig),headers=H).status,len(r.get(U).json()['shapes'])==len(orig['shapes'])); s.end()
