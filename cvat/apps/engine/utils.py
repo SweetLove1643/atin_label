@@ -170,7 +170,11 @@ def parse_exception_message(msg: str) -> str:
         if "ErrorDetail" in msg:
             # msg like: 'rest_framework.exceptions.ValidationError:
             # [ErrorDetail(string="...", code=\'invalid\')]\n'
-            parsed_msg = msg.split("string=")[1].split(", code=")[0].strip('"')
+            raw_detail = msg.split("string=")[1].split(", code=")[0]
+            if len(raw_detail) >= 2 and raw_detail[0] == raw_detail[-1] and raw_detail[0] in ("'", '"'):
+                parsed_msg = raw_detail[1:-1]
+            else:
+                parsed_msg = raw_detail.strip('"')
         elif msg.startswith("rest_framework.exceptions."):
             parsed_msg = msg.split(":")[1].strip()
     except Exception:  # nosec

@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 
+import base64
 import copy
 import io
 import json
@@ -32,6 +33,7 @@ from unittest import mock
 import av
 import django_rq
 import numpy as np
+import rq.worker
 from azure.core.exceptions import HttpResponseError, ServiceRequestError
 from botocore.exceptions import ClientError, EndpointConnectionError
 from django.conf import settings
@@ -46,10 +48,11 @@ from pycocotools import coco as coco_loader
 from rest_framework import status
 from rest_framework.test import APIClient
 from rq.job import Job as RQJob
+from rq.job import JobStatus as RQJobStatus
 from rq.queue import Queue as RQQueue
 
 from cvat.apps.dataset_manager.tests.utils import TestDir
-from cvat.apps.dataset_manager.util import current_function_name
+from cvat.apps.dataset_manager.util import LockNotAvailableError, current_function_name
 from cvat.apps.engine.cache import MediaCache
 from cvat.apps.engine.cloud_provider import (
     AzureBlobCloudStorageClient,
@@ -82,9 +85,11 @@ from cvat.apps.engine.tests.utils import (
     ExportApiTestBase,
     ForceLogin,
     ImportApiTestBase,
+    clear_rq_jobs,
     generate_image_file,
     generate_video_file,
     get_paginated_collection,
+    set_rq_async_mode,
 )
 from cvat.apps.engine.utils import extract_with_patool
 from cvat.apps.iam.models import User
@@ -8880,3 +8885,437 @@ class TestCloudStorageAzureStatus(SimpleTestCase):
 
         self.storage._head = fake_head
         self.assertEqual(self.storage.get_status(), Status.NOT_FOUND)
+
+
+class ImportBackupArchiveRetryAPITestCase(ExportApiTestBase, ImportApiTestBase):
+    @classmethod
+    def setUpTestData(cls):
+        create_db_users(cls)
+
+    def _create_task_with_image(self, *, project_id: int | None = None) -> dict:
+        payload = {"name": "backup source task"}
+        if project_id is not None:
+            payload["project_id"] = project_id
+        else:
+            payload["labels"] = [{"name": "car"}]
+
+        response = self._post_request("/api/tasks", self.owner, data=payload)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        task = response.data
+        self.addCleanup(
+            shutil.rmtree, os.path.join(settings.TASKS_ROOT, str(task["id"])), ignore_errors=True
+        )
+
+        data_resp = self._post_request(
+            f"/api/tasks/{task['id']}/data",
+            self.owner,
+            format="multipart",
+            data={"client_files[0]": generate_image_file("img0.jpg"), "image_quality": 75},
+        )
+        self.assertEqual(data_resp.status_code, status.HTTP_202_ACCEPTED)
+        self._check_request_status(self.owner, data_resp.json()["rq_id"])
+
+        refreshed = self._get_request(f"/api/tasks/{task['id']}", self.owner).data
+        self.addCleanup(
+            shutil.rmtree,
+            os.path.join(settings.MEDIA_DATA_ROOT, str(refreshed["data"])),
+            ignore_errors=True,
+        )
+        return refreshed
+
+    def _create_project_with_task(self) -> dict:
+        response = self._post_request(
+            "/api/projects",
+            self.owner,
+            data={"name": "backup source project", "labels": [{"name": "car"}]},
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        project = response.data
+        self.addCleanup(
+            shutil.rmtree,
+            os.path.join(settings.PROJECTS_ROOT, str(project["id"])),
+            ignore_errors=True,
+        )
+        self._create_task_with_image(project_id=project["id"])
+        return project
+
+    def _export_valid_backup_bytes(self, kind: str) -> bytes:
+        if kind == "task":
+            task = self._create_task_with_image()
+            response = self._export_task_backup(self.owner, task["id"])
+        else:
+            project = self._create_project_with_task()
+            response = self._export_project_backup(self.owner, project["id"])
+        return b"".join(response.streaming_content)
+
+    @staticmethod
+    def _make_corrupted_member_zip(valid_zip_bytes: bytes) -> bytes:
+        compressed_buf = io.BytesIO()
+        with (
+            zipfile.ZipFile(io.BytesIO(valid_zip_bytes), "r") as src_zf,
+            zipfile.ZipFile(compressed_buf, "w", compression=zipfile.ZIP_DEFLATED) as dst_zf,
+        ):
+            for info in src_zf.infolist():
+                dst_zf.writestr(info.filename, src_zf.read(info.filename))
+
+        raw = bytearray(compressed_buf.getvalue())
+        with zipfile.ZipFile(io.BytesIO(raw), "r") as check_zf:
+            first_info = check_zf.infolist()[0]
+            data_offset = (
+                first_info.header_offset + 30 + len(first_info.filename.encode("utf-8")) + 1
+            )
+            if first_info.extra:
+                data_offset += len(first_info.extra)
+            raw[data_offset] ^= 0xFF
+        return bytes(raw)
+
+    def _enable_async_import_worker(self):
+        set_rq_async_mode(is_async=True)
+        self.addCleanup(set_rq_async_mode, is_async=False)
+        self.addCleanup(clear_rq_jobs)
+
+    def _run_import_job_via_worker(self, rq_id: str) -> RQJob:
+        queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
+        with mock.patch.object(queue.connection, "client_list", return_value=[]):
+            worker = rq.worker.SimpleWorker([queue], connection=queue.connection)
+        worked = worker.work(burst=True)
+        self.assertTrue(worked, "The worker did not process any import job")
+        return queue.fetch_job(rq_id)
+
+    def _cleanup_imported_resource(self, kind: str, result_id: int) -> None:
+        if kind == "task":
+            db_task = Task.objects.get(pk=result_id)
+            self.addCleanup(
+                shutil.rmtree, os.path.join(settings.TASKS_ROOT, str(result_id)), ignore_errors=True
+            )
+            if db_task.data_id:
+                self.addCleanup(
+                    shutil.rmtree,
+                    os.path.join(settings.MEDIA_DATA_ROOT, str(db_task.data_id)),
+                    ignore_errors=True,
+                )
+        else:
+            self.addCleanup(
+                shutil.rmtree,
+                os.path.join(settings.PROJECTS_ROOT, str(result_id)),
+                ignore_errors=True,
+            )
+            for db_task in Task.objects.filter(project_id=result_id):
+                self.addCleanup(
+                    shutil.rmtree,
+                    os.path.join(settings.TASKS_ROOT, str(db_task.id)),
+                    ignore_errors=True,
+                )
+                if db_task.data_id:
+                    self.addCleanup(
+                        shutil.rmtree,
+                        os.path.join(settings.MEDIA_DATA_ROOT, str(db_task.data_id)),
+                        ignore_errors=True,
+                    )
+
+    def _assert_fails_immediately_without_retry(
+        self,
+        *,
+        endpoint: str,
+        field_name: str,
+        upload_file: SimpleUploadedFile,
+        client: APIClient | None = None,
+        headers: dict | None = None,
+    ) -> dict:
+        if client is None:
+            response = self._post_request(
+                endpoint,
+                self.owner,
+                data={field_name: upload_file},
+                format="multipart",
+            )
+        else:
+            response = client.post(
+                endpoint,
+                data={field_name: upload_file},
+                format="multipart",
+                **(headers or {}),
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+        rq_id = response.json()["rq_id"]
+
+        job = self._run_import_job_via_worker(rq_id)
+        queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
+
+        self.assertEqual(job.get_status(refresh=True), RQJobStatus.FAILED)
+        self.assertEqual(job.retries_left, 0)
+        self.assertNotIn(rq_id, queue.scheduled_job_registry.get_job_ids())
+        self.assertFalse(os.path.exists(job.args[0]))
+
+        status_resp = self._get_request(f"/api/requests/{rq_id}", self.owner)
+        self.assertEqual(status_resp.status_code, status.HTTP_200_OK)
+        body = status_resp.json()
+        self.assertEqual(body["status"], RequestStatus.FAILED)
+        self.assertIn("Invalid backup archive", body["message"])
+        return body
+
+    def test_broken_task_backup_archives_fail_immediately_without_retry(self):
+        valid_bytes = self._export_valid_backup_bytes("task")
+        truncated_bytes = valid_bytes[: len(valid_bytes) // 2]
+        corrupted_member_bytes = self._make_corrupted_member_zip(valid_bytes)
+
+        self._enable_async_import_worker()
+        with override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]):
+            for label, payload in (
+                (
+                    "truncated",
+                    SimpleUploadedFile(
+                        "truncated.zip", truncated_bytes, content_type="application/zip"
+                    ),
+                ),
+                (
+                    "corrupted_member",
+                    SimpleUploadedFile(
+                        "corrupted.zip", corrupted_member_bytes, content_type="application/zip"
+                    ),
+                ),
+            ):
+                with self.subTest(case=label):
+                    self._assert_fails_immediately_without_retry(
+                        endpoint="/api/tasks/backup",
+                        field_name="task_file",
+                        upload_file=payload,
+                    )
+
+    def test_text_file_named_zip_task_backup_fails_immediately_with_csrf(self):
+        client = APIClient(enforce_csrf_checks=True)
+        login_resp = client.post(
+            "/api/auth/login",
+            data={"username": self.owner.username, "password": "user1"},
+            format="json",
+        )
+        self.assertEqual(login_resp.status_code, status.HTTP_200_OK)
+        csrf_token = client.cookies[settings.CSRF_COOKIE_NAME].value
+        self.assertTrue(csrf_token)
+
+        self._enable_async_import_worker()
+        with override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]):
+            self._assert_fails_immediately_without_retry(
+                endpoint="/api/tasks/backup",
+                field_name="task_file",
+                upload_file=SimpleUploadedFile(
+                    "not_a_zip.zip", b"plain text content", content_type="application/zip"
+                ),
+                client=client,
+                headers={"HTTP_X_CSRFTOKEN": csrf_token},
+            )
+
+    def test_tus_truncated_task_backup_fails_immediately_without_retry(self):
+        valid_bytes = self._export_valid_backup_bytes("task")
+        truncated_bytes = valid_bytes[: len(valid_bytes) // 2]
+
+        self._enable_async_import_worker()
+        with override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]), ForceLogin(
+            self.owner, self.client
+        ):
+            start_resp = self.client.post(
+                "/api/tasks/backup",
+                HTTP_UPLOAD_START="true",
+            )
+            self.assertEqual(start_resp.status_code, status.HTTP_202_ACCEPTED)
+
+            encoded_name = base64.b64encode(b"truncated_tus.zip").decode()
+            create_resp = self.client.post(
+                "/api/tasks/backup/",
+                HTTP_TUS_RESUMABLE="1.0.0",
+                HTTP_UPLOAD_LENGTH=str(len(truncated_bytes)),
+                HTTP_UPLOAD_METADATA=f"filename {encoded_name}",
+            )
+            self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+            upload_url = create_resp["Location"]
+            file_id = create_resp["Upload-Filename"]
+
+            patch_resp = self.client.generic(
+                "PATCH",
+                upload_url,
+                truncated_bytes,
+                content_type="application/offset+octet-stream",
+                HTTP_TUS_RESUMABLE="1.0.0",
+                HTTP_UPLOAD_OFFSET="0",
+            )
+            self.assertEqual(patch_resp.status_code, status.HTTP_204_NO_CONTENT)
+
+            finish_resp = self.client.post(
+                "/api/tasks/backup",
+                query_params={"filename": file_id},
+                HTTP_UPLOAD_FINISH="true",
+            )
+            self.assertEqual(finish_resp.status_code, status.HTTP_202_ACCEPTED)
+            rq_id = finish_resp.json()["rq_id"]
+
+            job = self._run_import_job_via_worker(rq_id)
+            queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
+            self.assertEqual(job.get_status(refresh=True), RQJobStatus.FAILED)
+            self.assertEqual(job.retries_left, 0)
+            self.assertNotIn(rq_id, queue.scheduled_job_registry.get_job_ids())
+
+            status_resp = self.client.get(f"/api/requests/{rq_id}")
+            self.assertEqual(status_resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(status_resp.json()["status"], RequestStatus.FAILED)
+            self.assertIn("Invalid backup archive", status_resp.json()["message"])
+
+    def test_broken_and_non_zip_project_backup_fail_immediately_without_retry(self):
+        valid_bytes = self._export_valid_backup_bytes("project")
+        truncated_bytes = valid_bytes[: len(valid_bytes) // 2]
+
+        self._enable_async_import_worker()
+        with override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]):
+            for label, payload in (
+                (
+                    "truncated",
+                    SimpleUploadedFile(
+                        "truncated.zip", truncated_bytes, content_type="application/zip"
+                    ),
+                ),
+                (
+                    "text_as_zip",
+                    SimpleUploadedFile(
+                        "not_a_zip.zip", b"plain text content", content_type="application/zip"
+                    ),
+                ),
+            ):
+                with self.subTest(case=label):
+                    self._assert_fails_immediately_without_retry(
+                        endpoint="/api/projects/backup",
+                        field_name="project_file",
+                        upload_file=payload,
+                    )
+
+    def test_valid_task_and_project_backup_succeed_via_worker(self):
+        valid_task_bytes = self._export_valid_backup_bytes("task")
+        valid_project_bytes = self._export_valid_backup_bytes("project")
+
+        self._enable_async_import_worker()
+        with override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]):
+            for kind, endpoint, field_name, payload in (
+                ("task", "/api/tasks/backup", "task_file", valid_task_bytes),
+                ("project", "/api/projects/backup", "project_file", valid_project_bytes),
+            ):
+                with self.subTest(kind=kind):
+                    resp = self._post_request(
+                        endpoint,
+                        self.owner,
+                        data={
+                            field_name: SimpleUploadedFile(
+                                f"{kind}_backup.zip", payload, content_type="application/zip"
+                            )
+                        },
+                        format="multipart",
+                    )
+                    self.assertEqual(resp.status_code, status.HTTP_202_ACCEPTED)
+                    rq_id = resp.json()["rq_id"]
+
+                    job = self._run_import_job_via_worker(rq_id)
+                    self.assertEqual(job.get_status(refresh=True), RQJobStatus.FINISHED)
+
+                    status_resp = self._get_request(f"/api/requests/{rq_id}", self.owner)
+                    self.assertEqual(status_resp.status_code, status.HTTP_200_OK)
+                    body = status_resp.json()
+                    self.assertEqual(body["status"], RequestStatus.FINISHED)
+                    self.assertIsNotNone(body["result_id"])
+                    self._cleanup_imported_resource(kind, body["result_id"])
+
+    def test_backup_import_keeps_retries_on_temporary_errors(self):
+        valid_task_bytes = self._export_valid_backup_bytes("task")
+        valid_project_bytes = self._export_valid_backup_bytes("project")
+
+        self._enable_async_import_worker()
+        queue = django_rq.get_queue(settings.CVAT_QUEUES.IMPORT_DATA.value)
+
+        for kind, endpoint, field_name, payload, patch_target, exc in (
+            (
+                "task_lock",
+                "/api/tasks/backup",
+                "task_file",
+                valid_task_bytes,
+                "cvat.apps.engine.background.import_task",
+                LockNotAvailableError("Lock unavailable"),
+            ),
+            (
+                "task_conn",
+                "/api/tasks/backup",
+                "task_file",
+                valid_task_bytes,
+                "cvat.apps.engine.background.import_task",
+                ConnectionError("Temporary connection reset"),
+            ),
+            (
+                "project_conn",
+                "/api/projects/backup",
+                "project_file",
+                valid_project_bytes,
+                "cvat.apps.engine.background.import_project",
+                ConnectionError("Temporary connection reset"),
+            ),
+        ):
+            with (
+                self.subTest(case=kind),
+                override_settings(IMPORT_JOB_RETRY_INTERVALS=[10, 20, 30]),
+                mock.patch(patch_target, side_effect=exc),
+            ):
+                clear_rq_jobs()
+                resp = self._post_request(
+                    endpoint,
+                    self.owner,
+                    data={
+                        field_name: SimpleUploadedFile(
+                            "backup.zip", payload, content_type="application/zip"
+                        )
+                    },
+                    format="multipart",
+                )
+                self.assertEqual(resp.status_code, status.HTTP_202_ACCEPTED)
+                rq_id = resp.json()["rq_id"]
+
+                job = self._run_import_job_via_worker(rq_id)
+                self.assertEqual(job.get_status(refresh=True), RQJobStatus.SCHEDULED)
+                self.assertEqual(job.retries_left, 2)
+                self.assertIn(rq_id, queue.scheduled_job_registry.get_job_ids())
+
+                status_resp = self._get_request(f"/api/requests/{rq_id}", self.owner)
+                self.assertEqual(status_resp.status_code, status.HTTP_200_OK)
+                self.assertEqual(status_resp.json()["status"], RequestStatus.QUEUED)
+
+    def test_backup_import_retries_and_succeeds_after_transient_error(self):
+        from cvat.apps.engine.backup import import_task as real_import_task
+
+        valid_task_bytes = self._export_valid_backup_bytes("task")
+        self._enable_async_import_worker()
+        calls = []
+
+        def flaky_import_task(*args, **kwargs):
+            calls.append(args)
+            if len(calls) == 1:
+                raise LockNotAvailableError("Temporary lock")
+            return real_import_task(*args, **kwargs)
+
+        with (
+            override_settings(IMPORT_JOB_RETRY_INTERVALS=[0]),
+            mock.patch("cvat.apps.engine.background.import_task", side_effect=flaky_import_task),
+        ):
+            resp = self._post_request(
+                "/api/tasks/backup",
+                self.owner,
+                data={
+                    "task_file": SimpleUploadedFile(
+                        "backup.zip", valid_task_bytes, content_type="application/zip"
+                    )
+                },
+                format="multipart",
+            )
+            self.assertEqual(resp.status_code, status.HTTP_202_ACCEPTED)
+            rq_id = resp.json()["rq_id"]
+
+            job = self._run_import_job_via_worker(rq_id)
+
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(job.get_status(refresh=True), RQJobStatus.FINISHED)
+        status_resp = self._get_request(f"/api/requests/{rq_id}", self.owner)
+        self.assertEqual(status_resp.json()["status"], RequestStatus.FINISHED)
+        self._cleanup_imported_resource("task", status_resp.json()["result_id"])

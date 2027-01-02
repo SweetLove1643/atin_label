@@ -554,7 +554,10 @@ class BaseResourceImporter(AbstractRequestManager):
         )
 
         key = self.import_args.filename
-        with NamedTemporaryFile(prefix="cvat_", dir=self.tmp_dir, delete=False) as tf:
+        suffix = ".zip" if key.lower().endswith(".zip") else ""
+        with NamedTemporaryFile(
+            prefix="cvat_", suffix=suffix, dir=self.tmp_dir, delete=False
+        ) as tf:
             self.import_args.filename = Path(tf.name).relative_to(self.tmp_dir).name
 
         return db_storage, key
@@ -564,8 +567,12 @@ class BaseResourceImporter(AbstractRequestManager):
 
     def _handle_non_tus_file_upload(self):
         payload_file = self._get_payload_file()
+        payload_name = getattr(payload_file, "name", "") or ""
+        suffix = ".zip" if payload_name.lower().endswith(".zip") else ""
 
-        with NamedTemporaryFile(prefix="cvat_", dir=self.tmp_dir, delete=False) as tf:
+        with NamedTemporaryFile(
+            prefix="cvat_", suffix=suffix, dir=self.tmp_dir, delete=False
+        ) as tf:
             for chunk in payload_file.chunks():
                 tf.write(chunk)
 

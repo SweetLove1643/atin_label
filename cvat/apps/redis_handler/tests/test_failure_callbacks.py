@@ -2,14 +2,20 @@
 #
 # SPDX-License-Identifier: MIT
 
+import shutil
 import unittest
+import zipfile
 from unittest import mock
 
 from django.conf import settings
+from django.db import OperationalError as DjangoOperationalError
 from fakeredis import FakeRedis
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 from rq import Queue, Retry, SimpleWorker
 from rq.job import Job
+
+from cvat.apps.dataset_manager.bindings import CvatImportError
+from cvat.apps.dataset_manager.util import LockNotAvailableError
 
 from cvat.apps.engine.cache import (
     Callback,
@@ -59,6 +65,29 @@ def failing_request():
         raise RuntimeError("Internal cause")
     except RuntimeError as cause:
         raise ValueError("Request failed") from cause
+
+
+def raise_by_kind(kind: str):
+    if kind == "bad_zip":
+        raise zipfile.BadZipFile("File is not a zip file")
+    if kind == "read_error":
+        raise shutil.ReadError("Archive is not a zip file")
+    if kind == "cvat_import":
+        raise CvatImportError("Invalid ZIP archive")
+    if kind == "validation":
+        raise ValidationError("Invalid backup archive")
+    if kind == "lock":
+        raise LockNotAvailableError("Lock busy")
+    if kind == "connection":
+        raise ConnectionError("Connection lost")
+    if kind == "db_operational":
+        raise DjangoOperationalError("Database temporarily unavailable")
+    if kind == "wrapped_connection":
+        try:
+            raise ConnectionError("Network reset")
+        except ConnectionError as cause:
+            raise ValidationError("Download failed") from cause
+    raise AssertionError(f"Unknown kind: {kind}")
 
 
 class TestRequestFailureMetadata(unittest.TestCase):
@@ -119,3 +148,59 @@ class TestRequestFailureMetadata(unittest.TestCase):
                     BaseRQMeta.for_job(reader_job).formatted_exception,
                     "ValueError: Request failed\n",
                 )
+
+    def test_non_retryable_exceptions_fail_immediately_without_retry(self):
+        for kind in ("bad_zip", "read_error", "cvat_import", "validation"):
+            with self.subTest(kind=kind):
+                job = self.queue.enqueue(
+                    raise_by_kind,
+                    args=(kind,),
+                    on_failure=send_request_failed_signal,
+                    retry=Retry(max=3, interval=[10, 20, 30]),
+                )
+                with (
+                    mock.patch(
+                        "cvat.apps.redis_handler.utils.signals.request_failed.send_robust"
+                    ) as signal,
+                    mock.patch.object(self.worker, "handle_exception"),
+                ):
+                    self.assertFalse(self.worker.perform_job(job, self.queue))
+
+                reader_job = Job.fetch(job.id, connection=self.connection)
+                self.assertTrue(reader_job.is_failed)
+                self.assertEqual(reader_job.retries_left, 0)
+                self.assertNotIn(job.id, self.queue.scheduled_job_registry.get_job_ids())
+                self.assertIsNotNone(BaseRQMeta.for_job(reader_job).formatted_exception)
+                signal.assert_called_once()
+
+                if kind == "validation":
+                    serializer = RequestSerializer()
+                    serializer._base_rq_job_meta = BaseRQMeta.for_job(reader_job)
+                    self.assertEqual(
+                        serializer.get_message(reader_job),
+                        "Invalid backup archive",
+                    )
+
+    def test_temporary_errors_keep_retries(self):
+        for kind in ("lock", "connection", "db_operational", "wrapped_connection"):
+            with self.subTest(kind=kind):
+                job = self.queue.enqueue(
+                    raise_by_kind,
+                    args=(kind,),
+                    on_failure=send_request_failed_signal,
+                    retry=Retry(max=3, interval=[10, 20, 30]),
+                )
+                with (
+                    mock.patch(
+                        "cvat.apps.redis_handler.utils.signals.request_failed.send_robust"
+                    ) as signal,
+                    mock.patch.object(self.worker, "handle_exception"),
+                ):
+                    self.assertFalse(self.worker.perform_job(job, self.queue))
+
+                reader_job = Job.fetch(job.id, connection=self.connection)
+                self.assertEqual(reader_job.get_status(refresh=False), "scheduled")
+                self.assertEqual(reader_job.retries_left, 2)
+                self.assertIn(job.id, self.queue.scheduled_job_registry.get_job_ids())
+                self.assertIsNone(BaseRQMeta.for_job(reader_job).formatted_exception)
+                signal.assert_not_called()

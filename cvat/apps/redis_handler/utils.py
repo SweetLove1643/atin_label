@@ -59,8 +59,85 @@ def get_class_from_full_path(full_path: str) -> type | None:
     return get_class_from_module(module_path, class_name)
 
 
-def rq_job_will_be_retried(rq_job: RQJob) -> bool:
-    return bool(rq_job.retries_left and rq_job.retries_left > 0)
+def _iter_exception_chain(exc: BaseException | None):
+    seen: set[int] = set()
+    current = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        yield current
+        current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
+
+
+def is_retryable_exception(exc: BaseException | None) -> bool:
+    if exc is None:
+        return True
+
+    import shutil
+    import zipfile
+    from xml.etree import ElementTree as ET
+
+    from azure.core.exceptions import ServiceRequestError
+    from botocore.exceptions import ConnectTimeoutError, EndpointConnectionError, ReadTimeoutError
+    from datumaro.components.errors import DatasetError, DatasetImportError, DatasetNotFoundError
+    from defusedxml import DefusedXmlException
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from django.db import InterfaceError, OperationalError
+    from google.api_core.exceptions import RetryError
+    from pottery.exceptions import PotteryError
+    from psycopg2 import OperationalError as Psycopg2OperationalError
+    from psycopg2.errors import LockNotAvailable
+    from redis.exceptions import ConnectionError as RedisConnectionError
+    from redis.exceptions import LockError as RedisLockError
+    from redis.exceptions import TimeoutError as RedisTimeoutError
+    from rest_framework.exceptions import ParseError, ValidationError
+
+    from cvat.apps.dataset_manager.bindings import CvatImportError
+    from cvat.apps.dataset_manager.util import LockNotAvailableError
+
+    transient_exceptions = (
+        ConnectionError,
+        TimeoutError,
+        LockNotAvailableError,
+        InterfaceError,
+        OperationalError,
+        LockNotAvailable,
+        Psycopg2OperationalError,
+        PotteryError,
+        RedisConnectionError,
+        RedisTimeoutError,
+        RedisLockError,
+        ConnectTimeoutError,
+        EndpointConnectionError,
+        ReadTimeoutError,
+        ServiceRequestError,
+        RetryError,
+    )
+    non_retryable_exceptions = (
+        zipfile.BadZipFile,
+        zipfile.LargeZipFile,
+        shutil.ReadError,
+        CvatImportError,
+        DatasetError,
+        DatasetImportError,
+        DatasetNotFoundError,
+        ValidationError,
+        ParseError,
+        DjangoValidationError,
+        ET.ParseError,
+        DefusedXmlException,
+    )
+
+    for current in _iter_exception_chain(exc):
+        if isinstance(current, transient_exceptions):
+            return True
+
+    return not isinstance(exc, non_retryable_exceptions)
+
+
+def rq_job_will_be_retried(rq_job: RQJob, exc_value: BaseException | None = None) -> bool:
+    return bool(rq_job.retries_left and rq_job.retries_left > 0) and is_retryable_exception(
+        exc_value
+    )
 
 
 def build_job_retry(intervals: list[int]) -> Retry | None:
@@ -106,9 +183,14 @@ def send_request_failed_signal(
 
     meta = BaseRQMeta.for_job(rq_job)
 
-    if rq_job_will_be_retried(rq_job=rq_job):
+    if rq_job_will_be_retried(rq_job=rq_job, exc_value=exc_value):
         meta.reset_on_retry()
         return
+
+    if rq_job.retries_left and rq_job.retries_left > 0:
+        rq_job.retries_left = 0
+        if rq_job.connection is not None:
+            rq_job.connection.hset(rq_job.key, "retries_left", 0)
 
     save_job_failure_metadata(rq_job, exc_type, exc_value)
 

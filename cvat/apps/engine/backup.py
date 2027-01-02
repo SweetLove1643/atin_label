@@ -10,10 +10,13 @@ import os
 import re
 import shutil
 import stat
+import struct
+import zipfile
+import zlib
 from abc import ABCMeta, abstractmethod
 from collections import deque
 from collections.abc import Collection, Iterable
-from contextlib import closing
+from contextlib import closing, contextmanager
 from copy import deepcopy
 from datetime import timedelta
 from enum import Enum
@@ -34,6 +37,7 @@ from rest_framework.parsers import JSONParser
 from rest_framework.renderers import JSONRenderer
 
 import cvat.apps.dataset_manager as dm
+from cvat.apps.dataset_manager.bindings import format_zip_error
 from cvat.apps.dataset_manager.util import (
     ExportCacheManager,
     TmpDirManager,
@@ -860,6 +864,30 @@ class TaskExporter(_ExporterBase, _TaskBackupBase):
             raise ValueError("Unsupported type of file argument")
 
 
+_BACKUP_ARCHIVE_ERRORS = (
+    zipfile.BadZipFile,
+    zipfile.LargeZipFile,
+    zlib.error,
+    EOFError,
+    struct.error,
+)
+
+
+@contextmanager
+def _handle_backup_archive_errors():
+    try:
+        yield
+    except _BACKUP_ARCHIVE_ERRORS as ex:
+        raise ValidationError(f"Invalid backup archive: {format_zip_error(ex)}") from ex
+
+
+def _read_required_member(zip_object: ZipFile, filename: str) -> bytes:
+    try:
+        return zip_object.read(filename)
+    except KeyError as ex:
+        raise ValidationError(f"Invalid backup archive: missing required file '{filename}'") from ex
+
+
 class _ImporterBase:
     @staticmethod
     def _read_version(manifest):
@@ -941,16 +969,22 @@ class TaskImporter(_ImporterBase, _TaskBackupBase):
         def read(zip_object):
             manifest_filename = os.path.join(self._subdir or "", self.MANIFEST_FILENAME)
             annotations_filename = os.path.join(self._subdir or "", self.ANNOTATIONS_FILENAME)
-            manifest = JSONParser().parse(io.BytesIO(zip_object.read(manifest_filename)))
-            annotations = JSONParser().parse(io.BytesIO(zip_object.read(annotations_filename)))
+            manifest = JSONParser().parse(
+                io.BytesIO(_read_required_member(zip_object, manifest_filename))
+            )
+            annotations = JSONParser().parse(
+                io.BytesIO(_read_required_member(zip_object, annotations_filename))
+            )
             annotation_guide, assets = self._read_annotation_guide(zip_object)
             return manifest, annotations, annotation_guide, assets
 
         if isinstance(self._file, str):
-            with ZipFile(self._file, "r") as input_file:
-                return read(input_file)
+            with _handle_backup_archive_errors():
+                with ZipFile(self._file, "r") as input_file:
+                    return read(input_file)
         elif isinstance(self._file, ZipFile):
-            return read(self._file)
+            with _handle_backup_archive_errors():
+                return read(self._file)
 
         raise ValueError("Unsupported type of file argument")
 
@@ -1032,7 +1066,9 @@ class TaskImporter(_ImporterBase, _TaskBackupBase):
         excluded_filenames: Collection[str] | None = None,
     ) -> list[str]:
         if isinstance(input_archive, str):
-            with ZipFile(input_archive, "r") as zf:
+            with _handle_backup_archive_errors():
+                zf = ZipFile(input_archive, "r")
+            with zf:
                 return self._copy_input_files(
                     input_archive=zf,
                     excluded_filenames=excluded_filenames,
@@ -1059,8 +1095,9 @@ class TaskImporter(_ImporterBase, _TaskBackupBase):
                 )
 
                 self._prepare_dirs(target_file)
-                with open(target_file, "wb") as out, input_archive.open(file_path) as source:
-                    shutil.copyfileobj(source, out)
+                with _handle_backup_archive_errors():
+                    with open(target_file, "wb") as out, input_archive.open(file_path) as source:
+                        shutil.copyfileobj(source, out)
 
                 uploaded_files.append(os.path.relpath(file_name, input_data_dirname))
 
@@ -1447,9 +1484,12 @@ class ProjectImporter(_ImporterBase, _ProjectBackupBase):
         )
 
     def _read_meta(self):
-        with ZipFile(self._filename, "r") as input_file:
-            manifest = JSONParser().parse(io.BytesIO(input_file.read(self.MANIFEST_FILENAME)))
-            annotation_guide, assets = self._read_annotation_guide(input_file)
+        with _handle_backup_archive_errors():
+            with ZipFile(self._filename, "r") as input_file:
+                manifest = JSONParser().parse(
+                    io.BytesIO(_read_required_member(input_file, self.MANIFEST_FILENAME))
+                )
+                annotation_guide, assets = self._read_annotation_guide(input_file)
 
         return manifest, annotation_guide, assets
 
@@ -1478,7 +1518,9 @@ class ProjectImporter(_ImporterBase, _ProjectBackupBase):
                     tasks[int(m.group(1))] = m.group(0)
             return [v for _, v in sorted(tasks.items())]
 
-        with ZipFile(self._filename, "r") as zf:
+        with _handle_backup_archive_errors():
+            zf = ZipFile(self._filename, "r")
+        with zf:
             task_dirs = get_tasks(zf)
             for task_dir in task_dirs:
                 TaskImporter(

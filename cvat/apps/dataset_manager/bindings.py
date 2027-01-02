@@ -7,7 +7,11 @@ from __future__ import annotations
 
 import os.path as osp
 import re
+import shutil
+import struct
 import sys
+import zipfile
+import zlib
 from collections import defaultdict
 from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping, Sequence
 from datetime import timedelta
@@ -2131,6 +2135,61 @@ def GetCVATDataExtractor(
 
 class CvatImportError(Exception):
     pass
+
+
+_ZIP_SIGNATURES = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+ARCHIVE_READ_ERRORS = (
+    zipfile.BadZipFile,
+    zipfile.LargeZipFile,
+    shutil.ReadError,
+    zlib.error,
+    EOFError,
+    struct.error,
+)
+
+
+def format_zip_error(ex: Exception) -> str:
+    detail = str(ex).strip()
+    if (isinstance(ex, zipfile.BadZipFile) and detail == "File is not a zip file") or isinstance(
+        ex, shutil.ReadError
+    ):
+        return "File is not a valid ZIP archive or is truncated"
+    if isinstance(ex, (zlib.error, EOFError, struct.error)):
+        return (
+            f"ZIP archive is corrupted or truncated ({detail})"
+            if detail
+            else "ZIP archive is corrupted or truncated"
+        )
+    return detail or "File is not a valid ZIP archive"
+
+
+def get_importer_extensions(importer: Any) -> set[str]:
+    return {ext.strip().upper() for ext in importer.EXT.split(",") if ext.strip()}
+
+
+def validate_import_zip_archive(
+    file_obj, *, require_zip: bool, filename: str | None = None
+) -> None:
+    pos = file_obj.tell()
+    try:
+        file_obj.seek(0)
+        header = file_obj.read(4)
+        file_obj.seek(0)
+        expects_zip = (
+            require_zip
+            or bool(filename and filename.lower().endswith(".zip"))
+            or header in _ZIP_SIGNATURES
+        )
+        if not expects_zip:
+            return
+
+        try:
+            with zipfile.ZipFile(file_obj, "r"):
+                pass
+        except ARCHIVE_READ_ERRORS as ex:
+            raise CvatImportError(f"Invalid ZIP archive: {format_zip_error(ex)}") from ex
+    finally:
+        file_obj.seek(pos)
 
 
 class CvatExportError(Exception):
