@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 task="$1"
 tree="dev/agy/worktrees/$task"
-[ -d "$tree" ] || git worktree add -q -b "agy/$task" "$tree" develop
+[ -d "$tree" ] || git worktree add -q -b "agy/$task" "$tree" main
 cd "$tree"
 code=0
 python dev/agy/run.py "$@" || code=$?

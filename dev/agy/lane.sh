@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 lane="$1"; shift
 tree="dev/agy/worktrees/$lane"
-[ -d "$tree" ] || git worktree add -q -b "agy/$lane" "$tree" develop
+[ -d "$tree" ] || git worktree add -q -b "agy/$lane" "$tree" main
 cd "$tree"
 for task in "$@"; do
     code=0
