@@ -89,6 +89,7 @@ from cvat.apps.lambda_manager.permissions import (
     create_update_annotations_permission,
     resolve_snapshot_target,
 )
+from cvat.apps.lambda_manager.reauto import ReautoCollector
 from cvat.apps.lambda_manager.request_queue import (
     build_request_id,
     check_and_clear_conflicts,
@@ -1006,6 +1007,7 @@ class LambdaQueue:
         roi: list | None = None,
         frames: list[int] | None = None,
         only_unannotated: bool = False,
+        existing_labels: str | None = None,
         retry_of: LambdaJob | None = None,
     ) -> LambdaJob:
         queue = self._get_queue()
@@ -1067,6 +1069,7 @@ class LambdaQueue:
                         "roi": roi,
                         "frames": frames,
                         "only_unannotated": only_unannotated,
+                        "existing_labels": existing_labels,
                     },
                     depends_on=define_dependent_job(queue, user_id, rq_id=rq_id),
                     result_ttl=self.RESULT_TTL.total_seconds(),
@@ -1368,8 +1371,14 @@ class LambdaJob:
         delete_existing: Callable[[], None] | None = None,
         frames: list[int] | None = None,
         only_unannotated: bool = False,
+        existing_labels: str | None = None,
     ) -> int:
-        collector = DetectionResultCollector(db_task, db_job)
+        if existing_labels:
+            collector = ReautoCollector(db_job, existing_labels, roi)
+            on_frame = collector.start_frame
+        else:
+            collector = DetectionResultCollector(db_task, db_job)
+            on_frame = lambda frame: None
         converter = DetectionResultConverter(db_task)
         frame_set = cls._select_frames(
             db_task, db_job, frames=frames, only_unannotated=only_unannotated
@@ -1389,6 +1398,7 @@ class LambdaJob:
             converter=converter,
             update_progress=cls._update_progress,
             delete_existing=delete_existing or (lambda: None),
+            on_frame=on_frame,
         )
 
     @staticmethod
@@ -1620,6 +1630,7 @@ class LambdaJob:
                 delete_existing=delete_existing,
                 frames=kwargs.get("frames"),
                 only_unannotated=kwargs.get("only_unannotated", False),
+                existing_labels=kwargs.get("existing_labels"),
             )
         else:
             snapshot_path = create_snapshot(
@@ -1931,6 +1942,9 @@ class RequestViewSet(viewsets.ViewSet):
             max_distance = request_data.get("max_distance")
             roi = request_data.get("roi")
             only_unannotated = request_data.get("only_unannotated", False)
+            existing_labels = request_data.get("existing_labels")
+            start_frame = request_data.get("start_frame")
+            stop_frame = request_data.get("stop_frame")
         except KeyError as err:
             raise ValidationError(
                 "`{}` lambda function was run ".format(request_data.get("function", "undefined"))
@@ -1941,6 +1955,24 @@ class RequestViewSet(viewsets.ViewSet):
         if only_unannotated and cleanup:
             raise ValidationError(
                 "Existing annotations cannot be removed in a run on frames without annotations",
+                code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if existing_labels and (cleanup or only_unannotated):
+            raise ValidationError(
+                "existing_labels cannot be used together with cleanup or only_unannotated",
+                code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        has_frame_range = start_frame is not None or stop_frame is not None
+        if has_frame_range and cleanup:
+            raise ValidationError(
+                "Cleanup removes the annotations of all frames, it cannot be used with a frame range",
+                code=status.HTTP_400_BAD_REQUEST,
+            )
+        if (existing_labels or has_frame_range) and job is None:
+            raise ValidationError(
+                "existing_labels, start_frame and stop_frame need a job",
                 code=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1968,11 +2000,26 @@ class RequestViewSet(viewsets.ViewSet):
             )
         if roi is not None and lambda_func.kind == FunctionKind.DETECTOR:
             ROIHelper.validate_task_roi(task, roi)
-        if only_unannotated and lambda_func.kind != FunctionKind.DETECTOR:
+        if (
+            only_unannotated or existing_labels or has_frame_range
+        ) and lambda_func.kind != FunctionKind.DETECTOR:
             raise ValidationError(
                 f"Frames cannot be selected for {lambda_func.kind} functions",
                 code=status.HTTP_400_BAD_REQUEST,
             )
+
+        frames = None
+        if has_frame_range:
+            frames = [
+                frame
+                for frame in LambdaJob._get_frame_set(db_task, db_job)
+                if (start_frame is None or frame >= start_frame)
+                and (stop_frame is None or frame <= stop_frame)
+            ]
+            if not frames:
+                raise ValidationError(
+                    "The job has no frames in this range", code=status.HTTP_400_BAD_REQUEST
+                )
 
         rq_job = queue.enqueue(
             lambda_func,
@@ -1985,7 +2032,9 @@ class RequestViewSet(viewsets.ViewSet):
             request,
             job=job,
             roi=roi,
+            frames=frames,
             only_unannotated=only_unannotated,
+            existing_labels=existing_labels,
         )
 
         handle_function_call(function, job or task, category="batch")
@@ -2042,6 +2091,7 @@ class RequestViewSet(viewsets.ViewSet):
             job=params.get("job"),
             roi=params.get("roi"),
             frames=list(failed_frames),
+            existing_labels=params.get("existing_labels"),
             retry_of=previous_run,
         )
 

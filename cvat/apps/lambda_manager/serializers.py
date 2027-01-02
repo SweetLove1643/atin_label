@@ -13,6 +13,7 @@ from rest_framework import serializers
 from cvat.apps.engine.models import Project
 from cvat.apps.engine.serializers import BasicUserSerializer
 from cvat.apps.lambda_manager import models
+from cvat.apps.lambda_manager.reauto import ExistingLabelsMode
 from cvat.apps.lambda_manager.validation import validate_safe_model_name
 
 
@@ -69,6 +70,18 @@ class FunctionCallRequestSerializer(serializers.Serializer):
         required=False,
         default=False,
         help_text="Process only the frames that have no annotations when the run starts",
+    )
+    existing_labels = serializers.ChoiceField(
+        choices=ExistingLabelsMode.choices,
+        required=False,
+        help_text="What to do with the labels of every processed frame of a job. "
+        "Without it new annotations are just added",
+    )
+    start_frame = serializers.IntegerField(
+        required=False, min_value=0, help_text="The first frame of a job to process"
+    )
+    stop_frame = serializers.IntegerField(
+        required=False, min_value=0, help_text="The last frame of a job to process"
     )
 
 
