@@ -11,7 +11,6 @@ import js from '@eslint/js';
 import { FlatCompat } from '@eslint/eslintrc';
 import stylisticPlugin from '@stylistic/eslint-plugin';
 import tseslintPlugin from '@typescript-eslint/eslint-plugin';
-import cypressPlugin from 'eslint-plugin-cypress';
 import globals from 'globals';
 import importPlugin from 'eslint-plugin-import';
 import jsxA11yPlugin from 'eslint-plugin-jsx-a11y';
@@ -84,7 +83,6 @@ const browserAndNodeGlobals = {
 const sharedCompatPlugins = {
     '@stylistic': stylisticPlugin,
     '@typescript-eslint': tseslintPlugin,
-    cypress: cypressPlugin,
     import: importPlugin,
     'jsx-a11y': jsxA11yPlugin,
     'no-unsanitized': noUnsanitizedPlugin,
@@ -169,77 +167,14 @@ const sourceFiles = [
     'cvat-ui/**/*.{ts,tsx}',
 ];
 
-// Cypress remains JavaScript, including the root Cypress config files.
-const cypressTestFiles = [
-    'tests/cypress/**/*.js',
-    'tests/*cypress*.config.js',
-];
-const cypressPluginFiles = [
-    'tests/cypress/plugins/**/*.js',
-];
-
-const cypressGlobals = {
-    Cypress: 'readonly',
-    cy: 'readonly',
-    expect: 'readonly',
-    assert: 'readonly',
-    before: 'readonly',
-    after: 'readonly',
-    beforeEach: 'readonly',
-    afterEach: 'readonly',
-    context: 'readonly',
-    describe: 'readonly',
-    it: 'readonly',
-};
-
-const testsGlobalConfig = {
-    camelcase: ['error', { properties: 'never', ignoreDestructuring: false, ignoreImports: false }],
-    'no-continue': 0,
-    'no-console': 0,
-    'no-restricted-syntax': [
-        'error',
-        {
-            selector: 'VariableDeclarator > Identifier[name=/[a-z]ID/]',
-            message: 'Use "Id" instead of "ID" in test variable names.',
-        },
-        {
-            selector: ':matches(FunctionDeclaration, FunctionExpression, ArrowFunctionExpression) > Identifier[name=/[a-z]ID/]',
-            message: 'Use "Id" instead of "ID" in test function and parameter names.',
-        },
-        {
-            selector: ':matches(ImportSpecifier, ImportDefaultSpecifier, ImportNamespaceSpecifier)[local.name=/[a-z]ID/]',
-            message: 'Use "Id" instead of "ID" in imported local names.',
-        },
-    ],
-    'func-names': 0, // TODO: remove this, all procedures should be named
-    quotes: ['error', 'single', { avoidEscape: true }],
-    'no-underscore-dangle': ['error', { allowAfterThis: true }],
-    'import/order': ['error', { groups: ['builtin', 'external', 'internal'] }],
-    'function-paren-newline': 0,
-};
-
-const testsNodeAndCypressGlobals = {
-    ...browserAndNodeGlobals,
-    ...cypressGlobals,
-};
-
 const rootConfig = withoutUnsupportedExtends(require('./.eslintrc.cjs'));
 const dataConfig = require('./cvat-data/.eslintrc.cjs');
 const coreConfig = require('./cvat-core/.eslintrc.cjs');
 const canvasConfig = require('./cvat-canvas/.eslintrc.cjs');
 const canvas3dConfig = require('./cvat-canvas3d/.eslintrc.cjs');
 const uiConfig = withoutUnsupportedExtends(require('./cvat-ui/.eslintrc.cjs'));
-const testsConfig = withoutUnsupportedExtends(require('./tests/.eslintrc.js'));
-const cypressBaseConfig = {
-    ...testsConfig,
-    rules: {
-        ...(testsConfig.rules || {}),
-        ...testsGlobalConfig,
-    },
-};
-
 // Flat config is ordered. The entries below start with global ignores and broad
-// shared rules, then layer package, TypeScript, Cypress, and mutation-specific
+// shared rules, then layer package, TypeScript, and mutation-specific
 // overrides on top.
 export default [
     {
@@ -274,7 +209,6 @@ export default [
         // legacy shareable configs are filtered out before FlatCompat runs.
         files: [
             ...sourceFiles,
-            ...cypressTestFiles,
         ],
         settings: {
             react: {
@@ -352,66 +286,11 @@ export default [
             '@typescript-eslint/no-empty-object-type': ['error', { allowObjectTypes: 'always' }],
         },
     },
-    // Tests keep a dedicated legacy config, then receive Cypress globals and
-    // plugin rules from the following flat entry.
-    ...scopedConfig(cypressBaseConfig, cypressTestFiles),
     {
-        files: cypressTestFiles,
-        plugins: {
-            import: importPlugin,
-            cypress: cypressPlugin,
-            security: securityPlugin,
-            'no-unsanitized': noUnsanitizedPlugin,
-            'chai-friendly': chaiFriendlyPlugin,
-        },
-        languageOptions: {
-            globals: testsNodeAndCypressGlobals,
-            sourceType: 'module',
-            ecmaVersion: 'latest',
-        },
-        rules: {
-            ...cypressPlugin.configs.recommended.rules,
-            ...securityPlugin.configs['recommended-legacy'].rules,
-            ...noUnsanitizedPlugin.configs['recommended-legacy'].rules,
-            'import/no-unresolved': 'off',
-            'import/extensions': 'off',
-            'no-prototype-builtins': 'off',
-            'no-underscore-dangle': 'off',
-            'cypress/no-unnecessary-waiting': 'off',
-            'no-unused-expressions': 0,
-            'chai-friendly/no-unused-expressions': 'error',
-            'security/detect-object-injection': 'off',
-        },
-    },
-    {
-        // Cypress plugin files execute in Node but are located under the
-        // Cypress tree, so they override only the environment-specific pieces.
-        files: cypressPluginFiles,
-        plugins: {
-            import: importPlugin,
-            security: securityPlugin,
-            'no-unsanitized': noUnsanitizedPlugin,
-        },
-        languageOptions: {
-            globals: browserAndNodeGlobals,
-            sourceType: 'module',
-            ecmaVersion: 'latest',
-        },
-        rules: {
-            ...securityPlugin.configs['recommended-legacy'].rules,
-            ...noUnsanitizedPlugin.configs['recommended-legacy'].rules,
-            'import/no-unresolved': 'off',
-            'import/extensions': 'off',
-            'no-prototype-builtins': 'off',
-            'no-underscore-dangle': 'off',
-        },
-    },
-    {
-        // Keep the stricter parameter-mutation rule centralized so package and
-        // Cypress layers inherit the same allow-list.
+        // Keep the stricter parameter-mutation rule centralized so package
+        // layers inherit the same allow-list.
         files: [
             ...sourceFiles,
-            ...cypressTestFiles,
         ],
         rules: {
             'no-param-reassign': ['error', {
