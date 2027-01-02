@@ -1,16 +1,11 @@
 openapi: 3.0.3
 info:
-  title: CVAT REST API
+  title: ATIN Label REST API
   version: 2.83.1
-  description: REST API for Computer Vision Annotation Tool (CVAT)
-  termsOfService: https://www.google.com/policies/terms/
-  contact:
-    name: CVAT.ai team
-    url: https://github.com/cvat-ai/cvat
-    email: support@cvat.ai
+  description: REST API of ATIN Label
   license:
-    name: MIT License
-    url: https://en.wikipedia.org/wiki/MIT_License
+    name: GNU AGPL v3.0
+    url: https://www.gnu.org/licenses/agpl-3.0.html
 paths:
   /api/assets:
     post:
@@ -345,11 +340,8 @@ paths:
   /api/auth/password/change:
     post:
       operationId: auth_create_password_change
-      description: |-
-        Calls Django Auth SetPasswordForm save method.
-
-        Accepts the following POST parameters: new_password1, new_password2
-        Returns the success/fail message.
+      description: Changes the password of the current user and ends the other logins
+        of this user.
       tags:
       - auth
       requestBody:
@@ -366,11 +358,7 @@ paths:
       - basicAuth: []
       responses:
         '200':
-          content:
-            application/vnd.cvat+json:
-              schema:
-                $ref: '#/components/schemas/RestAuthDetail'
-          description: ''
+          description: No response body
   /api/auth/password/reset:
     post:
       operationId: auth_create_password_reset
@@ -1372,292 +1360,6 @@ paths:
       responses:
         '204':
           description: The annotation guide has been deleted
-  /api/invitations:
-    get:
-      operationId: invitations_list
-      summary: List invitations
-      parameters:
-      - name: X-Organization
-        in: header
-        description: |
-          Organization unique slug.
-          If omitted, results from all organizations available to the user are returned
-          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
-          A non-empty value selects that organization.
-        schema:
-          type: string
-        allowEmptyValue: true
-      - name: accepted
-        in: query
-        description: A simple equality filter for the accepted field
-        schema:
-          type: boolean
-      - name: filter
-        required: false
-        in: query
-        description: |2-
-
-          JSON Logic filter. This filter can be used to perform complex filtering by grouping rules.
-
-          For example, using such a filter you can get all resources created by you:
-
-              - {"and":[{"==":[{"var":"owner"},"<user>"]}]}
-
-          Details about the syntax used can be found at the link: https://jsonlogic.com/
-
-           Available filter_fields: ['accepted', 'id', 'owner', 'user_id'].
-        schema:
-          type: string
-      - name: org
-        in: query
-        description: |
-          Organization unique slug.
-          If omitted, results from all organizations available to the user are returned
-          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
-          A non-empty value selects that organization.
-        schema:
-          type: string
-        allowEmptyValue: true
-      - name: org_id
-        in: query
-        description: |
-          Organization unique id.
-          If omitted, results from all organizations available to the user are returned
-          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
-          A positive integer selects that organization.
-        schema:
-          type: integer
-        allowEmptyValue: true
-      - name: owner
-        in: query
-        description: A simple equality filter for the owner field
-        schema:
-          type: string
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - name: search
-        required: false
-        in: query
-        description: 'A search term. Available search_fields: [''owner'']'
-        schema:
-          type: string
-      - name: sort
-        required: false
-        in: query
-        description: 'Which field to use when ordering the results. Available ordering_fields:
-          [''accepted'', ''created_date'', ''owner'', ''user_id'']'
-        schema:
-          type: string
-      - name: user_id
-        in: query
-        description: A simple equality filter for the user_id field
-        schema:
-          type: integer
-      tags:
-      - invitations
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '200':
-          content:
-            application/vnd.cvat+json:
-              schema:
-                $ref: '#/components/schemas/PaginatedInvitationReadList'
-          description: ''
-    post:
-      operationId: invitations_create
-      summary: Create an invitation
-      parameters:
-      - in: header
-        name: X-Organization
-        schema:
-          type: string
-        description: |
-          Organization unique slug.
-          If omitted, results from all organizations available to the user are returned
-          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
-          A non-empty value selects that organization.
-      - in: query
-        name: org
-        schema:
-          type: string
-        description: |
-          Organization unique slug.
-          If omitted, results from all organizations available to the user are returned
-          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
-          A non-empty value selects that organization.
-      - in: query
-        name: org_id
-        schema:
-          type: integer
-        description: |
-          Organization unique id.
-          If omitted, results from all organizations available to the user are returned
-          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
-          A positive integer selects that organization.
-      tags:
-      - invitations
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InvitationWriteRequest'
-        required: true
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '201':
-          content:
-            application/vnd.cvat+json:
-              schema:
-                $ref: '#/components/schemas/InvitationRead'
-          description: ''
-  /api/invitations/{key}:
-    get:
-      operationId: invitations_retrieve
-      summary: Get invitation details
-      parameters:
-      - in: path
-        name: key
-        schema:
-          type: string
-        description: A unique value identifying this invitation.
-        required: true
-      tags:
-      - invitations
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '200':
-          content:
-            application/vnd.cvat+json:
-              schema:
-                $ref: '#/components/schemas/InvitationRead'
-          description: ''
-    delete:
-      operationId: invitations_destroy
-      summary: Delete an invitation
-      parameters:
-      - in: path
-        name: key
-        schema:
-          type: string
-        description: A unique value identifying this invitation.
-        required: true
-      tags:
-      - invitations
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '204':
-          description: The invitation has been deleted
-  /api/invitations/{key}/accept:
-    post:
-      operationId: invitations_accept
-      summary: Accept an invitation
-      parameters:
-      - in: path
-        name: key
-        schema:
-          type: string
-        description: A unique value identifying this invitation.
-        required: true
-      tags:
-      - invitations
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '200':
-          content:
-            application/vnd.cvat+json:
-              schema:
-                $ref: '#/components/schemas/AcceptInvitationRead'
-          description: The invitation is accepted
-        '400':
-          description: The invitation is expired or already accepted
-  /api/invitations/{key}/decline:
-    post:
-      operationId: invitations_decline
-      summary: Decline an invitation
-      parameters:
-      - in: path
-        name: key
-        schema:
-          type: string
-        description: A unique value identifying this invitation.
-        required: true
-      tags:
-      - invitations
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '204':
-          description: The invitation has been declined
-  /api/invitations/{key}/resend:
-    post:
-      operationId: invitations_resend
-      summary: Resend an invitation
-      parameters:
-      - in: path
-        name: key
-        schema:
-          type: string
-        description: A unique value identifying this invitation.
-        required: true
-      tags:
-      - invitations
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '204':
-          description: Invitation has been sent
-        '400':
-          description: The invitation is already accepted
   /api/issues:
     get:
       operationId: issues_list
@@ -3172,6 +2874,658 @@ paths:
       responses:
         '200':
           description: Returns function invocation results
+  /api/lambda/hub/models:
+    get:
+      operationId: lambda_hub_list_models
+      summary: List all registered models in Model Hub
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+    post:
+      operationId: lambda_hub_register_model
+      summary: Register a staged model in Model Hub
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '201':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/models/{model_name}:
+    get:
+      operationId: lambda_hub_retrieve_model
+      summary: Retrieve detailed Model Hub model metadata
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+    patch:
+      operationId: lambda_hub_update_model
+      summary: Update Model Hub model metadata and defaults
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+    delete:
+      operationId: lambda_hub_delete_model
+      summary: Unregister a model in Model Hub and optionally trash weights
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/models/{model_name}/load:
+    post:
+      operationId: lambda_hub_load_model
+      summary: Load a model into VRAM on Model Hub
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/models/{model_name}/predict:
+    post:
+      operationId: lambda_hub_predict
+      summary: Run base64 image test prediction on Model Hub
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/models/{model_name}/predict-file:
+    post:
+      operationId: lambda_hub_predict_file
+      summary: Stream image file test prediction to Model Hub
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/models/{model_name}/rollback:
+    post:
+      operationId: lambda_hub_rollback_model
+      summary: Roll back a Model Hub model to a previous version
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/models/{model_name}/unload:
+    post:
+      operationId: lambda_hub_unload_model
+      summary: Unload a model from VRAM on Model Hub
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/models/{model_name}/versions:
+    get:
+      operationId: lambda_hub_list_versions
+      summary: List retained versions for a model in Model Hub
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/models/{model_name}/weights:
+    post:
+      operationId: lambda_hub_replace_weights
+      summary: Replace weights of an existing model in Model Hub
+      parameters:
+      - in: path
+        name: model_name
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/models/reload:
+    post:
+      operationId: lambda_hub_reload_models
+      summary: Reload Model Hub registry and model cache
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/system:
+    get:
+      operationId: lambda_hub_system_info
+      summary: Return Model Hub GPU, VRAM, loaded model, and disk info
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/uploads:
+    post:
+      operationId: lambda_hub_upload_weights
+      summary: Stream model weights upload to Model Hub staging
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '201':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/uploads/{upload_id}:
+    delete:
+      operationId: lambda_hub_delete_upload
+      summary: Delete a staged weight upload in Model Hub
+      parameters:
+      - in: path
+        name: upload_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/hub/uploads/{upload_id}/inspect:
+    post:
+      operationId: lambda_hub_inspect_upload
+      summary: Inspect staged model weights in Model Hub
+      parameters:
+      - in: path
+        name: upload_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                type: object
+          description: ''
+  /api/lambda/presets:
+    get:
+      operationId: lambda_list_presets
+      summary: Method returns a paginated list of autolabel presets
+      parameters:
+      - in: header
+        name: X-Organization
+        schema:
+          type: string
+        description: |
+          Organization unique slug.
+          If omitted, results from all organizations available to the user are returned
+          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
+          A non-empty value selects that organization.
+      - name: filter
+        required: false
+        in: query
+        description: |2-
+
+          JSON Logic filter. This filter can be used to perform complex filtering by grouping rules.
+
+          For example, using such a filter you can get all resources created by you:
+
+              - {"and":[{"==":[{"var":"owner"},"<user>"]}]}
+
+          Details about the syntax used can be found at the link: https://jsonlogic.com/
+
+           Available filter_fields: ['created_date', 'function_id', 'id', 'is_default', 'name', 'project_id', 'updated_date'].
+        schema:
+          type: string
+      - name: function_id
+        in: query
+        description: A simple equality filter for the function_id field
+        schema:
+          type: string
+      - name: is_default
+        in: query
+        description: A simple equality filter for the is_default field
+        schema:
+          type: boolean
+      - name: name
+        in: query
+        description: A simple equality filter for the name field
+        schema:
+          type: string
+      - in: query
+        name: org
+        schema:
+          type: string
+        description: |
+          Organization unique slug.
+          If omitted, results from all organizations available to the user are returned
+          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
+          A non-empty value selects that organization.
+      - in: query
+        name: org_id
+        schema:
+          type: integer
+        description: |
+          Organization unique id.
+          If omitted, results from all organizations available to the user are returned
+          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
+          A positive integer selects that organization.
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: project_id
+        in: query
+        description: A simple equality filter for the project_id field
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: 'A search term. Available search_fields: [''function_id'', ''name'']'
+        schema:
+          type: string
+      - name: sort
+        required: false
+        in: query
+        description: 'Which field to use when ordering the results. Available ordering_fields:
+          [''created_date'', ''function_id'', ''id'', ''is_default'', ''name'', ''project_id'',
+          ''updated_date'']'
+        schema:
+          type: string
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAutolabelPresetReadList'
+          description: ''
+    post:
+      operationId: lambda_create_preset
+      summary: Method creates a project autolabel preset
+      parameters:
+      - in: header
+        name: X-Organization
+        schema:
+          type: string
+        description: |
+          Organization unique slug.
+          If omitted, results from all organizations available to the user are returned
+          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
+          A non-empty value selects that organization.
+      - in: query
+        name: org
+        schema:
+          type: string
+        description: |
+          Organization unique slug.
+          If omitted, results from all organizations available to the user are returned
+          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
+          A non-empty value selects that organization.
+      - in: query
+        name: org_id
+        schema:
+          type: integer
+        description: |
+          Organization unique id.
+          If omitted, results from all organizations available to the user are returned
+          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
+          A positive integer selects that organization.
+      tags:
+      - lambda
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutolabelPresetWriteRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '201':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                $ref: '#/components/schemas/AutolabelPresetRead'
+          description: ''
+  /api/lambda/presets/{id}:
+    get:
+      operationId: lambda_retrieve_preset
+      summary: Method returns details of an autolabel preset
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this autolabel preset.
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                $ref: '#/components/schemas/AutolabelPresetRead'
+          description: ''
+    patch:
+      operationId: lambda_partial_update_preset
+      summary: Method updates a project autolabel preset
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this autolabel preset.
+        required: true
+      tags:
+      - lambda
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAutolabelPresetWriteRequest'
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                $ref: '#/components/schemas/AutolabelPresetRead'
+          description: ''
+    delete:
+      operationId: lambda_delete_preset
+      summary: Method deletes a project autolabel preset
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this autolabel preset.
+        required: true
+      tags:
+      - lambda
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '204':
+          description: The preset has been deleted
   /api/lambda/requests:
     get:
       operationId: lambda_list_requests
@@ -3296,282 +3650,19 @@ paths:
       responses:
         '204':
           description: No response body
-  /api/memberships:
-    get:
-      operationId: memberships_list
-      summary: List memberships
-      parameters:
-      - name: X-Organization
-        in: header
-        description: |
-          Organization unique slug.
-          If omitted, results from all organizations available to the user are returned
-          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
-          A non-empty value selects that organization.
-        schema:
-          type: string
-        allowEmptyValue: true
-      - name: filter
-        required: false
-        in: query
-        description: |2-
-
-          JSON Logic filter. This filter can be used to perform complex filtering by grouping rules.
-
-          For example, using such a filter you can get all resources created by you:
-
-              - {"and":[{"==":[{"var":"owner"},"<user>"]}]}
-
-          Details about the syntax used can be found at the link: https://jsonlogic.com/
-
-           Available filter_fields: ['id', 'role', 'user'].
-        schema:
-          type: string
-      - name: org
-        in: query
-        description: |
-          Organization unique slug.
-          If omitted, results from all organizations available to the user are returned
-          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
-          A non-empty value selects that organization.
-        schema:
-          type: string
-        allowEmptyValue: true
-      - name: org_id
-        in: query
-        description: |
-          Organization unique id.
-          If omitted, results from all organizations available to the user are returned
-          (unfiltered). An empty value ("") selects the personal sandbox workspace only.
-          A positive integer selects that organization.
-        schema:
-          type: integer
-        allowEmptyValue: true
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - name: role
-        in: query
-        description: A simple equality filter for the role field
-        schema:
-          type: string
-          enum:
-          - worker
-          - supervisor
-          - maintainer
-          - owner
-      - name: search
-        required: false
-        in: query
-        description: 'A search term. Available search_fields: [''user'']'
-        schema:
-          type: string
-      - name: sort
-        required: false
-        in: query
-        description: 'Which field to use when ordering the results. Available ordering_fields:
-          [''id'', ''role'', ''user'']'
-        schema:
-          type: string
-      - name: user
-        in: query
-        description: A simple equality filter for the user field
-        schema:
-          type: string
-      tags:
-      - memberships
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '200':
-          content:
-            application/vnd.cvat+json:
-              schema:
-                $ref: '#/components/schemas/PaginatedMembershipReadList'
-          description: ''
-  /api/memberships/{id}:
-    get:
-      operationId: memberships_retrieve
-      summary: Get membership details
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this membership.
-        required: true
-      tags:
-      - memberships
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '200':
-          content:
-            application/vnd.cvat+json:
-              schema:
-                $ref: '#/components/schemas/MembershipRead'
-          description: ''
-    patch:
-      operationId: memberships_partial_update
-      summary: Update a membership
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this membership.
-        required: true
-      tags:
-      - memberships
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedMembershipWriteRequest'
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '200':
-          content:
-            application/vnd.cvat+json:
-              schema:
-                $ref: '#/components/schemas/MembershipRead'
-          description: ''
-    delete:
-      operationId: memberships_destroy
-      summary: Delete a membership
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this membership.
-        required: true
-      tags:
-      - memberships
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '204':
-          description: The membership has been deleted
-  /api/organizations:
-    get:
-      operationId: organizations_list
-      summary: List organizations
-      parameters:
-      - name: filter
-        required: false
-        in: query
-        description: |2-
-
-          JSON Logic filter. This filter can be used to perform complex filtering by grouping rules.
-
-          For example, using such a filter you can get all resources created by you:
-
-              - {"and":[{"==":[{"var":"owner"},"<user>"]}]}
-
-          Details about the syntax used can be found at the link: https://jsonlogic.com/
-
-           Available filter_fields: ['id', 'name', 'owner', 'slug'].
-        schema:
-          type: string
-      - name: name
-        in: query
-        description: A simple equality filter for the name field
-        schema:
-          type: string
-      - name: owner
-        in: query
-        description: A simple equality filter for the owner field
-        schema:
-          type: string
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - name: search
-        required: false
-        in: query
-        description: 'A search term. Available search_fields: [''name'', ''owner'',
-          ''slug'']'
-        schema:
-          type: string
-      - name: slug
-        in: query
-        description: A simple equality filter for the slug field
-        schema:
-          type: string
-      - name: sort
-        required: false
-        in: query
-        description: 'Which field to use when ordering the results. Available ordering_fields:
-          [''id'', ''name'', ''owner'', ''slug'']'
-        schema:
-          type: string
-      tags:
-      - organizations
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '200':
-          content:
-            application/vnd.cvat+json:
-              schema:
-                $ref: '#/components/schemas/PaginatedOrganizationReadList'
-          description: ''
+  /api/lambda/requests/{id}/retry:
     post:
-      operationId: organizations_create
-      summary: Create an organization
-      tags:
-      - organizations
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/OrganizationWriteRequest'
+      operationId: lambda_retry_requests
+      summary: Method runs the function again on the failed frames of a finished request
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        description: Request id
         required: true
+      tags:
+      - lambda
       security:
       - tokenAuth: []
       - accessTokenAuth: []
@@ -3580,25 +3671,31 @@ paths:
         csrfHeaderAuth: []
       - basicAuth: []
       responses:
-        '201':
+        '200':
           content:
             application/vnd.cvat+json:
               schema:
-                $ref: '#/components/schemas/OrganizationRead'
+                $ref: '#/components/schemas/FunctionCall'
           description: ''
-  /api/organizations/{id}:
+        '409':
+          description: The request is active or has been replaced
+  /api/lambda/snapshots:
     get:
-      operationId: organizations_retrieve
-      summary: Get organization details
+      operationId: lambda_list_snapshots
+      summary: List auto-annotation snapshots for a task or job
       parameters:
-      - in: path
-        name: id
+      - in: query
+        name: job
         schema:
           type: integer
-        description: A unique integer value identifying this organization.
-        required: true
+        description: Job ID to list snapshots for
+      - in: query
+        name: task
+        schema:
+          type: integer
+        description: Task ID to list snapshots for
       tags:
-      - organizations
+      - lambda
       security:
       - tokenAuth: []
       - accessTokenAuth: []
@@ -3611,25 +3708,28 @@ paths:
           content:
             application/vnd.cvat+json:
               schema:
-                $ref: '#/components/schemas/OrganizationRead'
+                type: array
+                items:
+                  $ref: '#/components/schemas/SnapshotSummary'
           description: ''
-    patch:
-      operationId: organizations_partial_update
-      summary: Update an organization
+  /api/lambda/snapshots/{snapshot_id}/restore:
+    post:
+      operationId: lambda_restore_snapshot
+      summary: Restore annotations from an auto-annotation snapshot
       parameters:
       - in: path
-        name: id
+        name: snapshot_id
         schema:
-          type: integer
-        description: A unique integer value identifying this organization.
+          type: string
+        description: Snapshot identifier
         required: true
       tags:
-      - organizations
+      - lambda
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedOrganizationWriteRequest'
+              $ref: '#/components/schemas/SnapshotRestoreRequestRequest'
       security:
       - tokenAuth: []
       - accessTokenAuth: []
@@ -3642,30 +3742,10 @@ paths:
           content:
             application/vnd.cvat+json:
               schema:
-                $ref: '#/components/schemas/OrganizationRead'
+                $ref: '#/components/schemas/SnapshotRestoreResponse'
           description: ''
-    delete:
-      operationId: organizations_destroy
-      summary: Delete an organization
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this organization.
-        required: true
-      tags:
-      - organizations
-      security:
-      - tokenAuth: []
-      - accessTokenAuth: []
-      - sessionAuth: []
-        csrfAuth: []
-        csrfHeaderAuth: []
-      - basicAuth: []
-      responses:
-        '204':
-          description: The organization has been deleted
+        '409':
+          description: An auto-annotation request is currently active
   /api/projects:
     get:
       operationId: projects_list
@@ -5937,6 +6017,11 @@ paths:
         schema:
           type: string
         allowEmptyValue: true
+      - name: email
+        in: query
+        description: A simple equality filter for the email field
+        schema:
+          type: string
       - name: filter
         required: false
         in: query
@@ -5950,7 +6035,7 @@ paths:
 
           Details about the syntax used can be found at the link: https://jsonlogic.com/
 
-           Available filter_fields: ['first_name', 'id', 'is_active', 'last_name', 'username'].
+           Available filter_fields: ['date_joined', 'email', 'first_name', 'id', 'is_active', 'last_login', 'last_name', 'username'].
         schema:
           type: string
       - name: first_name
@@ -6003,15 +6088,16 @@ paths:
       - name: search
         required: false
         in: query
-        description: 'A search term. Available search_fields: [''first_name'', ''last_name'',
-          ''username'']'
+        description: 'A search term. Available search_fields: [''email'', ''first_name'',
+          ''last_name'', ''username'']'
         schema:
           type: string
       - name: sort
         required: false
         in: query
         description: 'Which field to use when ordering the results. Available ordering_fields:
-          [''first_name'', ''id'', ''is_active'', ''last_name'', ''username'']'
+          [''date_joined'', ''email'', ''first_name'', ''id'', ''is_active'', ''last_login'',
+          ''last_name'', ''username'']'
         schema:
           type: string
       - name: username
@@ -6034,6 +6120,31 @@ paths:
             application/vnd.cvat+json:
               schema:
                 $ref: '#/components/schemas/PaginatedMetaUserList'
+          description: ''
+    post:
+      operationId: users_create
+      summary: Create a user
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '201':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                $ref: '#/components/schemas/User'
           description: ''
   /api/users/{id}:
     get:
@@ -6142,6 +6253,35 @@ paths:
       responses:
         '204':
           description: The user has been deleted
+  /api/users/{id}/password:
+    post:
+      operationId: users_create_password
+      summary: Set a user's password
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this user.
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPasswordRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '204':
+          description: The password has been updated
   /api/users/self:
     get:
       operationId: users_retrieve_self
@@ -6188,13 +6328,6 @@ components:
       - name
       - subtitle
       - version
-    AcceptInvitationRead:
-      type: object
-      properties:
-        organization_slug:
-          type: string
-      required:
-      - organization_slug
     AccessTokenRead:
       type: object
       properties:
@@ -6411,16 +6544,89 @@ components:
       required:
       - spec_id
       - value
-    BasicOrganization:
+    AutolabelPresetRead:
       type: object
       properties:
         id:
           type: integer
           readOnly: true
-        slug:
+        project_id:
+          type: integer
+          readOnly: true
+        name:
           type: string
           readOnly: true
-          pattern: ^[-a-zA-Z0-9_]+$
+        function_id:
+          type: string
+          readOnly: true
+        threshold:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        mapping:
+          readOnly: true
+        conv_mask_to_poly:
+          type: boolean
+          readOnly: true
+        cleanup:
+          type: boolean
+          readOnly: true
+        is_default:
+          type: boolean
+          readOnly: true
+        created_by:
+          allOf:
+          - $ref: '#/components/schemas/BasicUser'
+          readOnly: true
+          nullable: true
+        updated_by:
+          allOf:
+          - $ref: '#/components/schemas/BasicUser'
+          readOnly: true
+          nullable: true
+        created_date:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_date:
+          type: string
+          format: date-time
+          readOnly: true
+    AutolabelPresetWriteRequest:
+      type: object
+      properties:
+        project_id:
+          type: integer
+        name:
+          type: string
+          minLength: 1
+          default: Default
+          maxLength: 256
+        function_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        threshold:
+          type: number
+          format: double
+          nullable: true
+        mapping:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/LabelMappingEntryRequest'
+        conv_mask_to_poly:
+          type: boolean
+          default: false
+        cleanup:
+          type: boolean
+          default: false
+        is_default:
+          type: boolean
+          default: false
+      required:
+      - function_id
+      - project_id
     BasicUser:
       type: object
       properties:
@@ -6796,8 +7002,9 @@ components:
       properties:
         chunk_size:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
           description: Maximum number of frames per chunk
         image_quality:
@@ -6808,13 +7015,15 @@ components:
             and video-based tasks
         start_frame:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: First frame index
         stop_frame:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: Last frame index
         frame_filter:
           type: string
@@ -7131,6 +7340,16 @@ components:
       required:
       - scope
       - timestamp
+    ExistingLabelsEnum:
+      enum:
+      - replace_auto
+      - add_missing
+      - replace_all
+      type: string
+      description: |-
+        * `replace_auto` - Replace Auto
+        * `add_missing` - Add Missing
+        * `replace_all` - Replace All
     FileInfo:
       type: object
       properties:
@@ -7197,6 +7416,31 @@ components:
           type: integer
           nullable: true
           default: 0
+        processed_frames:
+          type: integer
+          minimum: 0
+          default: 0
+          description: Number of processed frames
+        total_frames:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Total number of frames to process
+        failed_frames:
+          type: array
+          items:
+            type: integer
+        failed_frames_count:
+          type: integer
+          minimum: 0
+          default: 0
+          description: Number of failed frames
+        speed:
+          type: number
+          format: double
+          minimum: 0.0
+          nullable: true
+          description: Processing speed in frames per second
         enqueued:
           type: string
           format: date-time
@@ -7282,6 +7526,28 @@ components:
           description: Region of interest as [xtl, ytl, xbr, ybr]
           maxItems: 4
           minItems: 4
+        only_unannotated:
+          type: boolean
+          default: false
+          description: Process only the frames that have no annotations when the run
+            starts
+        existing_labels:
+          allOf:
+          - $ref: '#/components/schemas/ExistingLabelsEnum'
+          description: |-
+            What to do with the labels of every processed frame of a job. Without it new annotations are just added
+
+            * `replace_auto` - Replace Auto
+            * `add_missing` - Add Missing
+            * `replace_all` - Replace All
+        start_frame:
+          type: integer
+          minimum: 0
+          description: The first frame of a job to process
+        stop_frame:
+          type: integer
+          minimum: 0
+          description: The last frame of a job to process
       required:
       - function
       - task
@@ -7358,53 +7624,6 @@ components:
         * `number` - NUMBER
         * `text` - TEXT
         * `select` - SELECT
-    InvitationRead:
-      type: object
-      properties:
-        key:
-          type: string
-          readOnly: true
-        created_date:
-          type: string
-          format: date-time
-          readOnly: true
-        owner:
-          allOf:
-          - $ref: '#/components/schemas/BasicUser'
-          nullable: true
-        role:
-          $ref: '#/components/schemas/RoleEnum'
-        user:
-          $ref: '#/components/schemas/BasicUser'
-        organization:
-          type: integer
-        expired:
-          type: boolean
-          readOnly: true
-          nullable: true
-        accepted:
-          type: boolean
-          readOnly: true
-        organization_info:
-          $ref: '#/components/schemas/BasicOrganization'
-      required:
-      - organization
-      - organization_info
-      - owner
-      - role
-      - user
-    InvitationWriteRequest:
-      type: object
-      properties:
-        role:
-          $ref: '#/components/schemas/RoleEnum'
-        email:
-          type: string
-          format: email
-          minLength: 1
-      required:
-      - email
-      - role
     IssueRead:
       type: object
       properties:
@@ -7453,8 +7672,9 @@ components:
       properties:
         frame:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
         position:
           type: array
           items:
@@ -7533,6 +7753,10 @@ components:
           readOnly: true
           nullable: true
           maxLength: 2000
+        effective_model_code:
+          type: string
+          readOnly: true
+          nullable: true
         status:
           allOf:
           - $ref: '#/components/schemas/JobStatus'
@@ -7550,18 +7774,21 @@ components:
           readOnly: true
         start_frame:
           type: integer
-          maximum: 2147483647
-          minimum: -2147483648
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
           readOnly: true
         stop_frame:
           type: integer
-          maximum: 2147483647
-          minimum: -2147483648
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
           readOnly: true
         data_chunk_size:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
           readOnly: true
         data_compressed_chunk_type:
@@ -8218,35 +8445,6 @@ components:
           minLength: 1
       required:
       - password
-    MembershipRead:
-      type: object
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        user:
-          $ref: '#/components/schemas/BasicUser'
-        organization:
-          type: integer
-          readOnly: true
-        is_active:
-          type: boolean
-          readOnly: true
-        joined_date:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
-        role:
-          allOf:
-          - $ref: '#/components/schemas/RoleEnum'
-          readOnly: true
-        invitation:
-          type: string
-          readOnly: true
-          nullable: true
-      required:
-      - user
     MetaUser:
       anyOf:
       - $ref: '#/components/schemas/User'
@@ -8273,54 +8471,6 @@ components:
         * `in progress` - IN_PROGRESS
         * `completed` - COMPLETED
         * `rejected` - REJECTED
-    OrganizationRead:
-      type: object
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        slug:
-          type: string
-          readOnly: true
-          pattern: ^[-a-zA-Z0-9_]+$
-        name:
-          type: string
-          readOnly: true
-        description:
-          type: string
-          readOnly: true
-        created_date:
-          type: string
-          format: date-time
-          readOnly: true
-        updated_date:
-          type: string
-          format: date-time
-          readOnly: true
-        contact:
-          readOnly: true
-        owner:
-          allOf:
-          - $ref: '#/components/schemas/BasicUser'
-          nullable: true
-      required:
-      - owner
-    OrganizationWriteRequest:
-      type: object
-      properties:
-        slug:
-          type: string
-          minLength: 1
-          maxLength: 16
-          pattern: ^[-a-zA-Z0-9_]+$
-        name:
-          type: string
-          maxLength: 64
-        description:
-          type: string
-        contact: {}
-      required:
-      - slug
     PaginatedAccessTokenReadList:
       type: object
       required:
@@ -8344,6 +8494,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AccessTokenRead'
+    PaginatedAutolabelPresetReadList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AutolabelPresetRead'
     PaginatedCloudStorageReadList:
       type: object
       required:
@@ -8390,29 +8563,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CommentRead'
-    PaginatedInvitationReadList:
-      type: object
-      required:
-      - count
-      - results
-      properties:
-        count:
-          type: integer
-          example: 123
-        next:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=4
-        previous:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=2
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/InvitationRead'
     PaginatedIssueReadList:
       type: object
       required:
@@ -8482,29 +8632,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Label'
-    PaginatedMembershipReadList:
-      type: object
-      required:
-      - count
-      - results
-      properties:
-        count:
-          type: integer
-          example: 123
-        next:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=4
-        previous:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=2
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/MembershipRead'
     PaginatedMetaUserList:
       type: object
       required:
@@ -8528,29 +8655,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MetaUser'
-    PaginatedOrganizationReadList:
-      type: object
-      required:
-      - count
-      - results
-      properties:
-        count:
-          type: integer
-          example: 123
-        next:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=4
-        previous:
-          type: string
-          nullable: true
-          format: uri
-          example: http://api.example.org/accounts/?page=2
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/OrganizationRead'
     PaginatedProjectReadList:
       type: object
       required:
@@ -8705,6 +8809,37 @@ components:
           nullable: true
         markdown:
           type: string
+    PatchedAutolabelPresetWriteRequest:
+      type: object
+      properties:
+        project_id:
+          type: integer
+        name:
+          type: string
+          minLength: 1
+          default: Default
+          maxLength: 256
+        function_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        threshold:
+          type: number
+          format: double
+          nullable: true
+        mapping:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/LabelMappingEntryRequest'
+        conv_mask_to_poly:
+          type: boolean
+          default: false
+        cleanup:
+          type: boolean
+          default: false
+        is_default:
+          type: boolean
+          default: false
     PatchedCloudStorageWriteRequest:
       type: object
       properties:
@@ -8895,25 +9030,6 @@ components:
           items:
             $ref: '#/components/schemas/LabeledIntervalRequest'
           default: []
-    PatchedMembershipWriteRequest:
-      type: object
-      properties:
-        role:
-          $ref: '#/components/schemas/RoleEnum'
-    PatchedOrganizationWriteRequest:
-      type: object
-      properties:
-        slug:
-          type: string
-          minLength: 1
-          maxLength: 16
-          pattern: ^[-a-zA-Z0-9_]+$
-        name:
-          type: string
-          maxLength: 64
-        description:
-          type: string
-        contact: {}
     PatchedProjectWriteRequest:
       type: object
       properties:
@@ -8938,6 +9054,11 @@ components:
         bug_tracker:
           type: string
           maxLength: 2000
+        model_code:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 5
         target_storage:
           allOf:
           - $ref: '#/components/schemas/StorageRequest'
@@ -8998,6 +9119,11 @@ components:
         bug_tracker:
           type: string
           maxLength: 2000
+        model_code:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 5
         labels:
           type: array
           items:
@@ -9032,7 +9158,6 @@ components:
         email:
           type: string
           format: email
-          title: Email address
           maxLength: 254
         groups:
           type: array
@@ -9149,6 +9274,10 @@ components:
         bug_tracker:
           type: string
           readOnly: true
+        model_code:
+          type: string
+          readOnly: true
+          nullable: true
         task_subsets:
           type: array
           items:
@@ -9229,6 +9358,11 @@ components:
         bug_tracker:
           type: string
           maxLength: 2000
+        model_code:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 5
         target_storage:
           allOf:
           - $ref: '#/components/schemas/StorageRequest'
@@ -9490,18 +9624,6 @@ components:
         detail:
           type: string
           readOnly: true
-    RoleEnum:
-      enum:
-      - worker
-      - supervisor
-      - maintainer
-      - owner
-      type: string
-      description: |-
-        * `worker` - Worker
-        * `supervisor` - Supervisor
-        * `maintainer` - Maintainer
-        * `owner` - Owner
     RqId:
       type: object
       properties:
@@ -9567,6 +9689,95 @@ components:
         * `cuboid` - CUBOID
         * `mask` - MASK
         * `skeleton` - SKELETON
+    SnapshotCounts:
+      type: object
+      properties:
+        shapes:
+          type: integer
+          minimum: 0
+        tags:
+          type: integer
+          minimum: 0
+        tracks:
+          type: integer
+          minimum: 0
+        intervals:
+          type: integer
+          minimum: 0
+      required:
+      - intervals
+      - shapes
+      - tags
+      - tracks
+    SnapshotRestoreRequestRequest:
+      type: object
+      properties:
+        task:
+          type: integer
+          minimum: 0
+        job:
+          type: integer
+          minimum: 0
+    SnapshotRestoreResponse:
+      type: object
+      properties:
+        restored_snapshot_id:
+          type: string
+        backup_snapshot_id:
+          type: string
+        task_id:
+          type: integer
+        job_id:
+          type: integer
+          nullable: true
+        annotations_changed:
+          type: boolean
+        counts:
+          $ref: '#/components/schemas/SnapshotCounts'
+      required:
+      - annotations_changed
+      - backup_snapshot_id
+      - counts
+      - job_id
+      - restored_snapshot_id
+      - task_id
+    SnapshotSummary:
+      type: object
+      properties:
+        id:
+          type: string
+        task_id:
+          type: integer
+        job_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        run_finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        function_id:
+          type: string
+          nullable: true
+        reason:
+          type: string
+        annotations_changed:
+          type: boolean
+        counts:
+          $ref: '#/components/schemas/SnapshotCounts'
+      required:
+      - annotations_changed
+      - counts
+      - created_at
+      - function_id
+      - id
+      - job_id
+      - reason
+      - run_finished_at
+      - task_id
     SortingMethod:
       enum:
       - lexicographical
@@ -9591,9 +9802,9 @@ components:
         edited_rate:
           type: number
           format: double
-          nullable: true
           maximum: 1.0
           minimum: 0.0
+          nullable: true
         average_score:
           type: number
           format: double
@@ -10192,6 +10403,14 @@ components:
         bug_tracker:
           type: string
           readOnly: true
+        model_code:
+          type: string
+          readOnly: true
+          nullable: true
+        effective_model_code:
+          type: string
+          readOnly: true
+          nullable: true
         created_date:
           type: string
           format: date-time
@@ -10216,8 +10435,9 @@ components:
           readOnly: true
         data_chunk_size:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
           readOnly: true
         data_original_chunk_type:
@@ -10237,13 +10457,15 @@ components:
           nullable: true
         size:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           readOnly: true
         image_quality:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           readOnly: true
         data:
           type: integer
@@ -10364,15 +10586,22 @@ components:
         bug_tracker:
           type: string
           maxLength: 2000
+        model_code:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 5
         overlap:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
         segment_size:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
         labels:
           type: array
           items:
@@ -10386,8 +10615,9 @@ components:
           $ref: '#/components/schemas/StorageRequest'
         initial_replicas:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: The number of replica jobs for each annotation job. Configured
             at task creation
         consensus_replicas:
@@ -10522,7 +10752,6 @@ components:
         email:
           type: string
           format: email
-          title: Email address
           maxLength: 254
         groups:
           type: array
@@ -10600,6 +10829,44 @@ components:
       required:
       - groups
       - username
+    UserCreateRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          default: ''
+          maxLength: 254
+        first_name:
+          type: string
+          default: ''
+          maxLength: 150
+        last_name:
+          type: string
+          default: ''
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        groups:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - password
+      - username
     UserIdentifiers:
       type: object
       properties:
@@ -10614,6 +10881,15 @@ components:
           maxLength: 150
       required:
       - username
+    UserPasswordRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
     ValidationMode:
       enum:
       - gt
@@ -10717,6 +10993,3 @@ components:
         You can obtain an API key (the token) from the server response on
         the /api/auth/login/ endpoint.
       x-token-prefix: Token
-externalDocs:
-  description: CVAT documentation
-  url: https://docs.cvat.ai/docs/
