@@ -198,3 +198,7 @@ Việc còn lại và số đo: [docs/10-tinh-trang-va-viec-con-lai.md](../docs/
 | Một test export hỏng khi chạy chung | Test mới chạy worker trong tiến trình test, để lại bộ xử lý tín hiệu | Chặn cài bộ xử lý đó trong test |
 | Lệnh chạy nền bị dừng lúc 22:47 | Máy dev gần hết RAM (2 luồng agy, build giao diện và deploy cùng lúc) | Chạy tuần tự phần nặng |
 | Vài test hỏng lúc 23:19 | Máy dev dùng pin nên ngủ 11 phút | Chạy lại, đạt |
+| `--rollback` không quay về được bản cách hai đời khi database đã đổi | Script chỉ tìm backup gắn trực tiếp với bản đó | Lấy backup mới nhất có cùng cấu trúc database; đã thử thật về v1.2.0 trong 52 giây |
+
+- **Bản v1.3.0** (`4cec86e`) lên server lúc 00:17 ngày 03/01. Test backend đạt hết, 24 test giao diện đạt; mọi trang ở hai giao diện không lỗi; chuyển ảnh trung vị 48 ms.
+- **Dọn server:** đã xoá 5 task, 1 project và 3 tài khoản QC. Giữ model `qc_model_yolo26_person` vì `subset01` đang dùng. Lần thử sau cần tạo lại tài khoản và dữ liệu QC.
