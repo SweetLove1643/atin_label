@@ -43,3 +43,9 @@ Do Claude ghi. "Bạn" = chủ sản phẩm quyết. "Claude" = Claude tự quy�
 | 37 | 2026-12-29 | Gỡ Organization ở giao diện và API, giữ bảng dữ liệu | Claude | Phân quyền còn tham chiếu; trên server không có Organization nào |
 | 38 | 2026-12-29 | Dùng agent Claude Sonnet thay agy cho v1.2; khi hạn mức tuần của Claude còn khoảng 50% thì dừng và hỏi bạn chọn model tiếp theo | Bạn | Đọc mức dùng bằng `claude -p "/usage"` trong PowerShell. Lúc bắt đầu: đã dùng 2% |
 | 39 | 2026-12-29 | Xoá các conversation agy và Claude do Claude mở, sau khi dùng xong; điều cần nhớ ghi vào file .md trong repo | Bạn | Chỉ xoá cái có mã ghi trong `dev/agy/state` hoặc thuộc phiên của Claude |
+| 40 | 2027-01-02 | Tag lưu điểm tin cậy, có migration `0112` | Claude | Thay quyết định 27 |
+| 41 | 2027-01-02 | Phím `y` đổi nguồn của nhãn từ auto sang semi-auto | Claude | Lựa chọn được lưu mà không cần thêm cột; "thay nhãn auto" không xoá nhãn đã giữ |
+| 42 | 2027-01-02 | Gỡ test Cypress và CI của CVAT | Bạn | Không còn khớp giao diện; thay bằng script ở `dev/qc/` |
+| 43 | 2027-01-02 | Chỉ sửa IP trong file mới, không viết lại lịch sử git | Bạn | |
+| 44 | 2027-01-02 | Giữ model `qc_model_yolo26_person` khi dọn dữ liệu QC | Claude | Task `subset01` của bạn đang gắn mã model này |
+| 45 | 2027-01-02 | Nhánh chính là `main`, mã nguồn ở GitHub `SweetLove1643/atin_label` | Bạn | |

@@ -184,3 +184,17 @@ Việc còn lại và số đo: [docs/10-tinh-trang-va-viec-con-lai.md](../docs/
 | 8 test `lambda_manager` hỏng sau khi gộp | Test tạo Organization qua API đã đóng | Tạo thẳng trong database, giữ nguyên phần kiểm tra quyền |
 | Ô mã model mất chữ và lỗi khi lưu hỏng | Bước đồng bộ chạy lại lúc trả giá trị cũ | Chỉ đồng bộ khi giá trị thật sự đổi |
 | `atin_project` không còn trên app | Bị xoá lúc 19:54 từ máy này, ngoài các lệnh của Claude | Đã báo bạn; còn trong backup 19:30 |
+
+## 2027-01-02: v1.3.0, làm nốt các điểm còn mở
+
+- **Cách làm:** Claude viết phần lớn; agy làm nhớ zoom, thanh trạng thái audio và báo lỗi file hỏng, Claude đọc lại và sửa.
+- **Tính năng:** re-autolabel từ ảnh đang mở tới ảnh N, nhớ zoom, điểm tin cậy cho tag, phím `y` được lưu, gợi ý hiện lại sau Undo, chọn mask và skeleton theo hình.
+- **Dọn:** bỏ test Cypress và CI của CVAT, bỏ IP nội bộ khỏi file (lịch sử git giữ nguyên), cập nhật `cvat/schema.yml`.
+- **Thử thật trên server:** quay lui bản trước 44 giây; GPU chạy liên tục 4 phút, CVAT cũ không chậm đi; zip hỏng báo lỗi sau 1 giây; đổi mật khẩu đăng xuất phiên khác.
+
+| Lỗi | Nguyên nhân | Xử lý |
+| :-- | :-- | :-- |
+| Import sai label chờ cả phút mới báo | Lỗi dữ liệu cũng bị coi là lỗi tạm thời và thử lại | `ValueError` không thử lại nữa; lỗi kết nối và khoá vẫn thử lại |
+| Một test export hỏng khi chạy chung | Test mới chạy worker trong tiến trình test, để lại bộ xử lý tín hiệu | Chặn cài bộ xử lý đó trong test |
+| Lệnh chạy nền bị dừng lúc 22:47 | Máy dev gần hết RAM (2 luồng agy, build giao diện và deploy cùng lúc) | Chạy tuần tự phần nặng |
+| Vài test hỏng lúc 23:19 | Máy dev dùng pin nên ngủ 11 phút | Chạy lại, đạt |

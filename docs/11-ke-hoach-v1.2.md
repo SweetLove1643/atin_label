@@ -73,11 +73,7 @@ Nguồn: [review_by_onwer.md](review_by_onwer.md), 2026-12-29. **Trạng thái t
 | R6 | Xong |
 
 ## Điểm còn mở
-- Link "Source code" trong cửa sổ About: chờ địa chỉ repo GitHub (AGPL mục 13).
-- Undo một gợi ý đã nhận thì gợi ý không hiện lại; dùng Redo để lấy lại.
-- Mask và skeleton được bấm chọn theo khung chữ nhật bao quanh.
-- Người dùng tự đổi mật khẩu của mình thì các phiên đăng nhập khác chưa bị đăng xuất; admin đặt lại thì có.
+Các điểm khác của bản v1.2.0 đã xử lý trong v1.3.0, xem [RELEASES.md](../RELEASES.md).
 - Issue cũ xem, trả lời, đóng được; không tạo mới được vì đã bỏ chế độ Review.
-- `cvat/schema.yml` và các bài test Cypress của CVAT chưa cập nhật theo app.
-- Repo còn IP nội bộ của server trong `docs/van-hanh.md`, `model-hub/` và `dev/qc/`; nên thay trước khi đưa lên GitHub công khai.
+- Lịch sử git cũ còn IP nội bộ của server; bạn chọn giữ nguyên, file mới thì không ghi IP.
 - Các điểm cũ: [10-tinh-trang-va-viec-con-lai.md](10-tinh-trang-va-viec-con-lai.md).

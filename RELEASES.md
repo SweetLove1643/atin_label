@@ -13,7 +13,7 @@
 - Undo một gợi ý đã nhận thì gợi ý hiện lại.
 - Mask và skeleton được chọn theo đúng hình, không theo khung chữ nhật bao quanh.
 - Phím `y` giữ box kém tin cậy: lựa chọn được lưu, mở lại job vẫn còn. Nguồn của nhãn đổi từ auto sang semi-auto.
-- File zip hỏng báo lỗi ngay, không thử lại nhiều lần.
+- Import file zip hỏng, hoặc nhãn có label mà task không có, báo lỗi sau khoảng 1 giây (trước đây khoảng 60 giây).
 - Tự đổi mật khẩu thì các phiên đăng nhập khác bị đăng xuất. Access token cá nhân vẫn dùng được.
 
 **Khác**
