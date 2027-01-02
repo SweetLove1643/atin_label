@@ -175,7 +175,7 @@ Khi cập nhật, `./deploy.sh`:
    ```
 
 Cơ chế xử lý database khi quay lui:
-- Nếu bản mới có thay đổi migration (`DB_CHANGED=true`), hoặc `django_migrations` hiện tại khác bản mục tiêu, hoặc truyền `--restore-db`: script sẽ **tự tạo một bản backup an toàn** (`pre-rollback-...`), dừng tạm các service backend (`cvat_server`, `cvat_worker_main`, `cvat_worker_annotation`, `cvat_worker_chunks`), khôi phục `database.sql.gz` đi kèm, rồi mới chuyển toàn bộ container về image cũ và chờ healthcheck.
+- Nếu bản mới có thay đổi migration (`DB_CHANGED=true`), hoặc `django_migrations` hiện tại khác bản mục tiêu, hoặc truyền `--restore-db`: script sẽ **tự tạo một bản backup an toàn** (`pre-rollback-...`), dừng tạm các service backend (`cvat_server`, `cvat_worker_main`, `cvat_worker_annotation`, `cvat_worker_chunks`), khôi phục `database.sql.gz` từ bản backup mới nhất có cùng cấu trúc database với bản mục tiêu, rồi mới chuyển toàn bộ container về image cũ và chờ healthcheck.
 - Nếu migration không thay đổi: giữ nguyên dữ liệu mới phát sinh và chỉ đưa các container về image cũ.
 
 ---

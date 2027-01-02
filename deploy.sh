@@ -1442,19 +1442,29 @@ resolve_backup_for_target() {
         fi
     fi
 
-    # Multi-hop fallback: look for a release whose PREV_RELEASE_ID is target_rel
+    # The newest backup that has the schema of the target loses the least data.
+    # Release ids start with their time, so the loop goes from old to new.
+    local target_hash=""
+    target_hash="$(read_env_value "${releases_dir}/${target_rel}.env" "POST_MIGRATIONS_HASH" || true)"
     local rf=""
     local rprev=""
+    local rhash=""
     local rbackup=""
+    local found=""
     for rf in "${releases_dir}"/*.env; do
         [[ -f "${rf}" ]] || continue
         rprev="$(read_env_value "${rf}" "PREV_RELEASE_ID" || true)"
+        rhash="$(read_env_value "${rf}" "PREV_MIGRATIONS_HASH" || true)"
         rbackup="$(read_env_value "${rf}" "PRE_DEPLOY_BACKUP_DIR" || true)"
-        if [[ "${rprev}" == "${target_rel}" && -n "${rbackup}" ]]; then
-            printf '%s' "${rbackup}"
-            return 0
+        [[ -n "${rbackup}" && -f "${rbackup}/database.sql.gz" ]] || continue
+        if [[ "${rprev}" == "${target_rel}" || ( -n "${target_hash}" && "${rhash}" == "${target_hash}" ) ]]; then
+            found="${rbackup}"
         fi
     done
+    if [[ -n "${found}" ]]; then
+        printf '%s' "${found}"
+        return 0
+    fi
 
     # Any other backup holds the schema of a different release.
     return 1
